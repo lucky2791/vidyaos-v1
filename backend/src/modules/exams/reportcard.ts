@@ -2,24 +2,27 @@ import type { Tx } from '../../core/db.js';
 import { notFound } from '../../core/errors.js';
 import { buildPdf, colourOf, dateText, factBox, INK, letterhead, line, MUTED, signatures, table, tint } from '../../core/pdfdesign.js';
 import { studentResults } from './exams.routes.js';
+import { schoolHead } from '../schools/branding.js';
 
 /** Data for one report card per student. Students without published marks in the exam are left out. */
 export async function loadReportCards(tx: Tx, examId: string, studentIds: string[]) {
   const cards = [];
+  let head: Awaited<ReturnType<typeof schoolHead>> | undefined;
   for (const studentId of studentIds) {
     const result = (await studentResults(tx, studentId)).find((r) => r.examId === examId);
     if (!result) continue;
     const [student] = await tx<any[]>`
       select st.first_name, st.last_name, st.admission_no, st.roll_no, c.name as class_name, se.name as section_name, u.name as class_teacher_name,
         s.name as school_name, s.address as school_address, s.city as school_city, s.phone as school_phone, s.email as school_email,
-        s.board, s.brand_color, y.name as year_name, e.grading, e.published_at,
+        s.id as school_id, y.name as year_name, e.grading, e.published_at,
         (select round(100.0 * count(*) filter (where status in ('P','L','H')) / nullif(count(*), 0), 1) from attendance a
           where a.student_id = st.id and a.date between y.starts_on and y.ends_on) as attendance_percent
       from students st join classes c on c.id = st.class_id join sections se on se.id = st.section_id
       join schools s on s.id = st.school_id join exams e on e.id = ${examId} join academic_years y on y.id = e.academic_year_id
       left join users u on u.id = se.class_teacher_id
       where st.id = ${studentId}`;
-    cards.push({ ...student, ...result });
+    head ??= await schoolHead(tx, student.schoolId);
+    cards.push({ ...student, ...result, school: head });
   }
   if (!cards.length) throw notFound('Published result');
   return cards;
@@ -47,11 +50,11 @@ function draw(doc: PDFKit.PDFDocument, r: Card) {
   doc.addPage();
   const M = MARGIN;
   const W = doc.page.width - M * 2;
-  const brand = colourOf(r.brandColor);
+  const brand = colourOf(r.school.brand);
   const frame = () => doc.roundedRect(18, 18, doc.page.width - 36, doc.page.height - 36, 8).lineWidth(0.8).strokeColor(tint(brand, 0.45)).stroke().lineWidth(1);
   frame();
 
-  let y = letterhead(doc, { name: r.schoolName, address: r.schoolAddress, city: r.schoolCity, phone: r.schoolPhone, email: r.schoolEmail, board: r.board, brand }, 'REPORT CARD', `Academic year ${r.yearName}`, M);
+  let y = letterhead(doc, { ...r.school, brand }, 'REPORT CARD', `Academic year ${r.yearName}`, M);
   line(doc, r.examName, M, y, W, { size: 13, bold: true, align: 'center' });
   y += 24;
 

@@ -98,7 +98,9 @@ export function saveXlsx(fileName: string, sheetName: string, head: string[], ro
  * Opens a clean printable page of the table; "Save as PDF" in the print dialog makes the PDF.
  * The window must be opened by the click itself, so pass it in when data is loaded first.
  */
-export function printTable(win: Window | null, title: string, subtitle: string, head: string[], rows: Cell[][]) {
+export interface PrintHead { name: string; details: string; logo: string | null }
+
+export function printTable(win: Window | null, title: string, subtitle: string, head: string[], rows: Cell[][], school?: PrintHead) {
   if (!win) throw new Error('Allow pop-ups for this site to make a PDF.');
   const doc = win.document;
   doc.title = title;
@@ -113,6 +115,19 @@ export function printTable(win: Window | null, title: string, subtitle: string, 
     return el;
   };
   doc.body.replaceChildren();
+  if (school) {
+    const top = add(doc.body, 'div');
+    top.style.cssText = 'display:flex;align-items:center;gap:12px;border-bottom:2px solid #111827;padding-bottom:8px;margin-bottom:10px';
+    if (school.logo) {
+      const img = add(top, 'img');
+      img.src = school.logo;
+      img.alt = '';
+      img.style.cssText = 'width:48px;height:48px;object-fit:contain';
+    }
+    const text = add(top, 'div');
+    add(text, 'h1', school.name);
+    add(text, 'p', school.details).style.margin = '0';
+  }
   add(doc.body, 'h1', title);
   add(doc.body, 'p', subtitle);
   const table = add(doc.body, 'table');

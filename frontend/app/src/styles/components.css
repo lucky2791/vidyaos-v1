@@ -309,3 +309,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .palette-list button[aria-selected='true'] { background: var(--brand-50); color: var(--brand); }
 .palette-list button[aria-selected='true'] svg { color: var(--brand); }
 .palette-foot { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: var(--text-xs); color: var(--text-3); background: var(--surface-2); }
+
+/* A school's own logo and name after sign-in. */
+.school-mark { width: 36px; height: 36px; flex: none; object-fit: contain; border-radius: 8px; }
+.sb-brand img.school-mark { height: 36px; width: 36px; }
+.school-mark.initials { display: grid; place-items: center; background: var(--brand); color: #fff; font-weight: 800; font-size: 13px; border-radius: 99px; }
+.sb-brand-school .t { font-size: 14px; line-height: 1.25; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.m-school { display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top) + 10px) 16px 0; }
+.m-school .t { font-weight: 700; font-size: 14px; line-height: 1.3; min-width: 0; }
+.logo-preview { width: 112px; height: 112px; display: grid; place-items: center; border: 1px dashed var(--border); border-radius: var(--r); background: #fff; overflow: hidden; }
+.logo-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }

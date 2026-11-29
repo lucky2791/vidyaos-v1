@@ -4,6 +4,7 @@ import { authOf, requirePerm, requirePlatform, schoolOf, withTenant } from '../.
 import { notFound } from '../../core/errors.js';
 import { audit, isoDate } from '../../core/util.js';
 import { FEE_COLLECTION, provisionSchool } from './schools.service.js';
+import { readLogo } from './branding.js';
 
 const schoolBody = z.object({
   name: z.string().min(3).max(120),
@@ -77,6 +78,38 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
     await audit(tx, req, { schoolId: req.params.id, userId: authOf(req).userId, action: 'school.updated', entity: 'school', entityId: req.params.id, meta: req.body });
     return row;
   }));
+
+  // ── Logo: every signed-in person of the school sees it ──────────────────
+  app.get('/school/logo', { schema: { tags: ['School'], summary: 'Own school logo as a data URL, or null' } }, async (req) => {
+    schoolOf(req);
+    return withTenant(req, async (tx) => {
+      const [row] = await tx<{ mime: string; data: Buffer }[]>`select mime, data from school_logos where school_id = app_school_id()`;
+      return { logo: row ? `data:${row.mime};base64,${row.data.toString('base64')}` : null };
+    });
+  });
+
+  app.put('/school/logo', {
+    preHandler: requirePerm('settings.write'),
+    schema: { tags: ['School'], summary: 'Set the school logo (PNG or JPEG, up to 300 KB)', body: z.object({ dataUrl: z.string().max(420_000) }) },
+  }, async (req) => {
+    const schoolId = schoolOf(req);
+    const logo = readLogo(req.body.dataUrl);
+    await withTenant(req, async (tx) => {
+      await tx`insert into school_logos (school_id, mime, data) values (${schoolId}, ${logo.mime}, ${logo.data})
+        on conflict (school_id) do update set mime = excluded.mime, data = excluded.data, updated_at = now()`;
+      await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'school.logo_changed', entity: 'school', entityId: schoolId });
+    });
+    return { ok: true };
+  });
+
+  app.delete('/school/logo', { preHandler: requirePerm('settings.write'), schema: { tags: ['School'], summary: 'Remove the school logo' } }, async (req) => {
+    const schoolId = schoolOf(req);
+    await withTenant(req, async (tx) => {
+      await tx`delete from school_logos where school_id = ${schoolId}`;
+      await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'school.logo_removed', entity: 'school', entityId: schoolId });
+    });
+    return { ok: true };
+  });
 
   // ── School admin: own school profile ────────────────────────────────────
   app.get('/school', { schema: { tags: ['School'], summary: 'Own school profile' } }, async (req) => {

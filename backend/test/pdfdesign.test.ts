@@ -14,8 +14,9 @@ const feeLines = (n: number) => Array.from({ length: n }, (_, i) => ({ descripti
 describe('printed documents with awkward data', () => {
   it('receipt: long names and many fee heads', async () => {
     const base: any = {
-      receiptNo: 'RCT-2026-99999', schoolName: school, schoolAddress: 'A very long address line, near the old market, opposite the railway station, Varanasi', schoolCity: 'Varanasi',
-      schoolPhone: '+91 542 000 0000', schoolEmail: 'office@a-very-long-school-domain-name.example', firstName: 'आरव', lastName: 'मौर्य', paidAt: '2026-11-29T05:00:00Z',
+      receiptNo: 'RCT-2026-99999', schoolName: school,
+      school: { name: school, address: 'A very long address line, near the old market, opposite the railway station, Varanasi', city: 'Varanasi',
+        phone: '+91 542 000 0000', email: 'office@a-very-long-school-domain-name.example' }, firstName: 'आरव', lastName: 'मौर्य', paidAt: '2026-11-29T05:00:00Z',
       admissionNo: 'KVP/2026/2316', className: 'Class 12 Science', sectionName: 'A', invoiceNumber: 'INV-2026-00001', periodLabel: 'Apr 2026 to Mar 2027', method: 'bank_transfer',
       reference: 'UTR1234567890123456789012345', amountPaise: 9999999999, subtotalPaise: 9999999999, lateFeePaise: 5000, discountPaise: 2500, paidPaise: 1000, receivedByName: 'Alok Kesarwani',
     };
@@ -30,7 +31,7 @@ describe('printed documents with awkward data', () => {
       lines: feeLines(1), payments: [],
     };
     const head = { name: school, city: 'Varanasi', board: 'UP Board' };
-    expect(pages(keep('invoice-cancelled', await renderInvoicePdf({ inv, school: head }, 'not-a-colour')))).toBe(1);
+    expect(pages(keep('invoice-cancelled', await renderInvoicePdf({ inv, school: { ...head, brand: 'not-a-colour' } })))).toBe(1);
     const payments = Array.from({ length: 12 }, (_, i) => ({ receiptNo: `RCT-${i}`, paidAt: '2026-11-02', method: 'cash', amountPaise: 1000 }));
     const many = keep('invoice-long', await renderInvoicePdf({ inv: { ...inv, status: 'partial', lines: feeLines(30), payments }, school: head }));
     expect(pages(many)).toBe(2);
@@ -38,7 +39,7 @@ describe('printed documents with awkward data', () => {
 
   it('report cards: many subjects, marks-only grading, one student per page', async () => {
     const card = (subjects: number, grading: unknown): any => ({
-      schoolName: school, schoolAddress: 'Lanka', schoolCity: 'Varanasi', brandColor: '#0F766E', board: 'UP Board', yearName: '2026-27', examName: 'वार्षिक परीक्षा (Annual)',
+      school: { name: school, address: 'Lanka', city: 'Varanasi', brand: '#0F766E', board: 'UP Board', logo: Buffer.from('not a picture') }, schoolName: school, yearName: '2026-27', examName: 'वार्षिक परीक्षा (Annual)',
       firstName: 'आरव', lastName: 'मौर्य', admissionNo: 'KVP/1', className: 'Class 12', sectionName: 'A', rollNo: null, classTeacherName: null, attendancePercent: null,
       publishedAt: '2026-11-25', grading,
       subjects: Array.from({ length: subjects }, (_, i) => ({ subject: `Subject ${i + 1} · हिन्दी साहित्य`, maxMarks: 100, marks: i === 0 ? null : 70, absent: i === 0, percent: 70, grade: null, passed: i !== 0 })),

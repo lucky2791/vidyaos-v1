@@ -1241,6 +1241,60 @@
         }
       }
     },
+    "/api/school/logo": {
+      "get": {
+        "summary": "Own school logo as a data URL, or null",
+        "tags": [
+          "School"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "put": {
+        "summary": "Set the school logo (PNG or JPEG, up to 300 KB)",
+        "tags": [
+          "School"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dataUrl": {
+                    "type": "string",
+                    "maxLength": 420000
+                  }
+                },
+                "required": [
+                  "dataUrl"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove the school logo",
+        "tags": [
+          "School"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/school": {
       "get": {
         "summary": "Own school profile",

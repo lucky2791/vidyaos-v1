@@ -2,12 +2,14 @@ import type { Tx } from '../../core/db.js';
 import { buildPdf, colourOf, dateText, factBox, letterhead, line, money, MUTED, signatures, stamp, table, tint } from '../../core/pdfdesign.js';
 import { rupeesInWords } from './fees.domain.js';
 import { getInvoice } from './fees.service.js';
+import { schoolHead } from '../schools/branding.js';
 import { METHOD_NAME } from './receipt.js';
 
 /** The caller must already have checked access to the invoice. */
 export async function loadInvoicePdf(tx: Tx, invoiceId: string) {
   const inv = await getInvoice(tx, invoiceId);
-  const [school] = await tx<any[]>`select s.name, s.address, s.city, s.phone, s.email, s.board from invoices i join schools s on s.id = i.school_id where i.id = ${invoiceId}`;
+  const [row] = await tx<{ schoolId: string }[]>`select school_id from invoices where id = ${invoiceId}`;
+  const school = await schoolHead(tx, row!.schoolId);
   return { inv, school };
 }
 
@@ -16,9 +18,9 @@ const STATUS: Record<string, [string, string]> = {
 };
 
 /** An A4 fee invoice, with the payments made against it. */
-export function renderInvoicePdf({ inv, school }: Awaited<ReturnType<typeof loadInvoicePdf>>, brand = '#2D5BFF'): Promise<Buffer> {
+export function renderInvoicePdf({ inv, school }: Awaited<ReturnType<typeof loadInvoicePdf>>): Promise<Buffer> {
   const M = 44;
-  const color = colourOf(brand);
+  const color = colourOf(school.brand);
   const cancelled = inv.status === 'cancelled';
   return buildPdf({ size: 'A4', margin: M, info: { Title: `Invoice ${inv.number}`, Author: school.name } }, (doc) => {
     const W = doc.page.width - M * 2;

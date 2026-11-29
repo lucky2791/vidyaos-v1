@@ -10,7 +10,7 @@ export const INK = '#111827';
 export const MUTED = '#6B7280';
 const LINE = '#D9DDE3';
 
-export interface SchoolHead { name: string; address?: string | null; city?: string | null; phone?: string | null; email?: string | null; board?: string | null; brand?: string | null }
+export interface SchoolHead { name: string; address?: string | null; city?: string | null; phone?: string | null; email?: string | null; board?: string | null; brand?: string | null; logo?: Buffer | null }
 
 export const colourOf = (brand: string | null | undefined) => (/^#[0-9a-f]{6}$/i.test(brand ?? '') ? brand! : '#2D5BFF');
 
@@ -49,8 +49,15 @@ export function letterhead(doc: PDFKit.PDFDocument, s: SchoolHead, title: string
   doc.rect(0, 0, doc.page.width, 5).fill(brand);
 
   const top = margin - 8;
-  doc.circle(margin + badge / 2, top + badge / 2, badge / 2).fill(brand);
-  line(doc, initials(s.name), margin + 3, top + badge / 2 - (small ? 5.5 : 7), badge - 6, { size: small ? 11 : 14, bold: true, color: '#FFFFFF', align: 'center' });
+  let drawn = false;
+  if (s.logo) {
+    // A picture that cannot be read must not stop a receipt from printing.
+    try { doc.image(s.logo, margin, top, { fit: [badge, badge], align: 'center', valign: 'center' }); drawn = true; } catch { /* initials instead */ }
+  }
+  if (!drawn) {
+    doc.circle(margin + badge / 2, top + badge / 2, badge / 2).fill(brand);
+    line(doc, initials(s.name), margin + 3, top + badge / 2 - (small ? 5.5 : 7), badge - 6, { size: small ? 11 : 14, bold: true, color: '#FFFFFF', align: 'center' });
+  }
 
   const x = margin + badge + 10;
   const w = W - badge - 10 - right - 8;

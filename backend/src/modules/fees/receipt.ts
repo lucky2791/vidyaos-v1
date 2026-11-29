@@ -2,6 +2,7 @@ import type { Tx } from '../../core/db.js';
 import { notFound } from '../../core/errors.js';
 import { buildPdf, colourOf, dateTimeText, factBox, line, money, MUTED, signatures, stamp, table, tint, letterhead } from '../../core/pdfdesign.js';
 import { rupeesInWords } from './fees.domain.js';
+import { schoolHead } from '../schools/branding.js';
 
 export async function loadReceipt(tx: Tx, paymentId: string) {
   const [p] = await tx<any[]>`
@@ -15,18 +16,18 @@ export async function loadReceipt(tx: Tx, paymentId: string) {
     where p.id = ${paymentId}`;
   if (!p) throw notFound('Receipt');
   const lines = await tx<{ description: string; amountPaise: number }[]>`select description, amount_paise from invoice_lines where invoice_id = ${p.invoiceId} order by amount_paise desc`;
-  return { ...p, lines };
+  return { ...p, lines, school: await schoolHead(tx, p.schoolId) };
 }
 
 export const METHOD_NAME: Record<string, string> = { upi: 'UPI', card: 'Card', netbanking: 'Net banking', cash: 'Cash', cheque: 'Cheque', bank_transfer: 'Bank transfer' };
 
 /** An A5 fee receipt. */
-export function renderReceiptPdf(r: Awaited<ReturnType<typeof loadReceipt>>, brand = '#2D5BFF'): Promise<Buffer> {
+export function renderReceiptPdf(r: Awaited<ReturnType<typeof loadReceipt>>): Promise<Buffer> {
   const M = 30;
-  const color = colourOf(brand);
+  const color = colourOf(r.school.brand);
   return buildPdf({ size: 'A5', margin: M, info: { Title: `Receipt ${r.receiptNo}`, Author: r.schoolName } }, (doc) => {
     const W = doc.page.width - M * 2;
-    let y = letterhead(doc, { name: r.schoolName, address: r.schoolAddress, city: r.schoolCity, phone: r.schoolPhone, email: r.schoolEmail, brand: color }, 'FEE RECEIPT', r.receiptNo, M);
+    let y = letterhead(doc, { ...r.school, board: null, brand: color }, 'FEE RECEIPT', r.receiptNo, M);
 
     y = factBox(doc, [
       ['Student', `${r.firstName} ${r.lastName}`.trim()],

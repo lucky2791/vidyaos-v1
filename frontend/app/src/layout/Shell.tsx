@@ -14,6 +14,7 @@ import { CommandPalette } from './CommandPalette';
 import { useTheme } from '@/lib/theme';
 import { useSwUpdate } from '@/sw-register';
 import { fmtDate } from '@/lib/format';
+import { useSchoolLogo } from '@/lib/logo';
 
 /** Unread counts shown on nav badges (circulars + notifications). */
 function useBadges(enabled: boolean) {
@@ -172,14 +173,21 @@ export function DesktopShell({ children }: { children: ReactNode }) {
   return (
     <div className={`d-shell ${collapsed ? 'collapsed' : ''}`}>
       <aside className="sidebar">
-        <div className="sb-brand">
-          <img src="/icons/logo-mark.png" alt="" />
-          <div className="t">Vidya<span>OS</span></div>
-        </div>
-        {auth.me?.school && (
-          <div className="sb-school">
-            <div className="n">{auth.me.school.name}</div>
-            <div className="tiny muted">{auth.me.school.board} · {auth.me.school.city}</div>
+        {auth.me?.school ? (
+          <>
+            <div className="sb-brand sb-brand-school">
+              <SchoolMark />
+              <div className="t" title={auth.me.school.name}>{auth.me.school.name}</div>
+            </div>
+            <div className="sb-school">
+              <div className="tiny muted">{[auth.me.school.board, auth.me.school.city].filter(Boolean).join(' · ')}</div>
+              <div className="tiny muted">Powered by VidyaOS</div>
+            </div>
+          </>
+        ) : (
+          <div className="sb-brand">
+            <img src="/icons/logo-mark.png" alt="" />
+            <div className="t">Vidya<span>OS</span></div>
           </div>
         )}
         <nav className="sb-nav" aria-label="Main navigation">
@@ -226,6 +234,15 @@ export function DesktopShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** The school's logo, or its initials on the school colour. */
+function SchoolMark() {
+  const { me } = useAuth();
+  const logo = useSchoolLogo();
+  if (logo) return <img className="school-mark" src={logo} alt="" />;
+  const initials = (me?.school?.name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  return <span className="school-mark initials" aria-hidden>{initials}</span>;
+}
+
 export function MobileShell({ children }: { children: ReactNode }) {
   const auth = useAuth();
   const badges = useBadges(!auth.isPlatform);
@@ -234,6 +251,12 @@ export function MobileShell({ children }: { children: ReactNode }) {
   return (
     <div className="m-shell">
       <SyncBar />
+      {pathname === '/home' && auth.me?.school && (
+        <div className="m-school">
+          <SchoolMark />
+          <div className="t">{auth.me.school.name}</div>
+        </div>
+      )}
       {children}
       <MobileTabs badges={badges} />
     </div>

@@ -212,7 +212,7 @@ export async function loadMe(db: Db, userId: string, config: Config) {
     const [u] = await tx<any[]>`
       select u.id, u.name, u.email, u.phone, u.designation, u.school_id, u.is_platform_admin, u.last_login_at, u.totp_enabled_at,
              r.key as role_key, r.name as role_name, coalesce(r.permissions, '{}') as permissions,
-             s.name as school_name, s.code as school_code, s.city as school_city, s.board as school_board, s.paid_until,
+             s.name as school_name, s.code as school_code, s.city as school_city, s.board as school_board, s.address as school_address, s.phone as school_phone, s.email as school_email, s.paid_until,
              p.excluded_modules
       from users u left join roles r on r.id = u.role_id left join schools s on s.id = u.school_id left join plans p on p.key = s.plan
       where u.id = ${userId}`;
@@ -247,7 +247,7 @@ export async function loadMe(db: Db, userId: string, config: Config) {
       paymentSetupPending,
       excludedModules: (u.excludedModules ?? []) as string[],
       subscription: u.schoolId ? subscriptionState(u.paidUntil, todayIn('Asia/Kolkata'), config.SUBSCRIPTION_GRACE_DAYS) : null,
-      school: u.schoolId ? { id: u.schoolId, name: u.schoolName, code: u.schoolCode, city: u.schoolCity, board: u.schoolBoard } : null,
+      school: u.schoolId ? { id: u.schoolId, name: u.schoolName, code: u.schoolCode, city: u.schoolCity, board: u.schoolBoard, address: u.schoolAddress, phone: u.schoolPhone, email: u.schoolEmail } : null,
       settings,
       children,
       sections,

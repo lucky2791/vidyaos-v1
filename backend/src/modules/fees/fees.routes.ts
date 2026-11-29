@@ -4,7 +4,6 @@ import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js
 import { badRequest, conflict, notFound } from '../../core/errors.js';
 import { assertOwned } from '../../core/ownership.js';
 import { audit, isoDate, offsetOf, pageQuery, toCsv } from '../../core/util.js';
-import { getSetting } from '../settings/settings.service.js';
 import { applyOverdue, assertInvoiceAccess, generateInvoices, getInvoice, recordPayment } from './fees.service.js';
 import { loadReceipt, renderReceiptPdf } from './receipt.js';
 import { loadInvoicePdf, renderInvoicePdf } from './invoicepdf.js';
@@ -230,23 +229,23 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/fees/invoices/:id/invoice.pdf', { schema: { tags, summary: 'Invoice PDF (parents: own children only)', params: id } },
     async (req, reply) => {
-      const { data, brand } = await withTenant(req, async (tx) => {
+      const { data } = await withTenant(req, async (tx) => {
         await assertInvoiceAccess(tx, authOf(req), req.params.id);
-        return { data: await loadInvoicePdf(tx, req.params.id), brand: await getSetting(tx, schoolOf(req), 'branding.primary_color') };
+        return { data: await loadInvoicePdf(tx, req.params.id) };
       });
-      const pdf = await renderInvoicePdf(data, brand);
+      const pdf = await renderInvoicePdf(data);
       return reply.header('Content-Type', 'application/pdf')
         .header('Content-Disposition', `inline; filename="${data.inv.number}.pdf"`).send(pdf);
     });
 
   app.get('/fees/payments/:id/receipt.pdf', { schema: { tags, summary: 'Receipt PDF (parents: own children only)', params: id } },
     async (req, reply) => {
-      const { receipt, brand } = await withTenant(req, async (tx) => {
+      const { receipt } = await withTenant(req, async (tx) => {
         const r = await loadReceipt(tx, req.params.id);
         await assertInvoiceAccess(tx, authOf(req), r.invoiceId);
-        return { receipt: r, brand: await getSetting(tx, schoolOf(req), 'branding.primary_color') };
+        return { receipt: r };
       });
-      const pdf = await renderReceiptPdf(receipt, brand);
+      const pdf = await renderReceiptPdf(receipt);
       return reply.header('Content-Type', 'application/pdf')
         .header('Content-Disposition', `inline; filename="${receipt.receiptNo}.pdf"`).send(pdf);
     });

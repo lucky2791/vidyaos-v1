@@ -3,6 +3,8 @@ import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, Download, FileSpreadsheet
 import { useClickOutside } from '@/lib/hooks';
 import { printTable, saveXlsx, type Cell } from '@/lib/exportData';
 import { Button, useToast } from '@/ui';
+import { useAuth } from '@/lib/auth';
+import { useSchoolLogo } from '@/lib/logo';
 
 export interface Column<T> {
   key: string;
@@ -46,6 +48,8 @@ const readHidden = (id: string): string[] | null => {
 /** The standard list: sticky heading, sorting, column choice, row selection and export. */
 export function DataTable<T>({ id, title, columns, rows, rowKey, onRowClick, serverSort, exportable, footer }: Props<T>) {
   const toast = useToast();
+  const { me } = useAuth();
+  const logo = useSchoolLogo();
   const [hidden, setHidden] = useState<string[]>(() => readHidden(id) ?? columns.filter((c) => c.hidden).map((c) => c.key));
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -85,7 +89,7 @@ export function DataTable<T>({ id, title, columns, rows, rowKey, onRowClick, ser
       const head = cols.map((c) => c.header);
       const data = list.map((r) => cols.map((c) => c.value!(r)));
       if (kind === 'excel') saveXlsx(exportable!.fileName, title, head, data);
-      else printTable(win, title, `${list.length.toLocaleString('en-IN')} rows · ${new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`, head, data);
+      else printTable(win, title, `${list.length.toLocaleString('en-IN')} rows · ${new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`, head, data, me?.school ? { name: me.school.name, details: [me.school.address, me.school.city, me.school.phone, me.school.email].filter(Boolean).join('  ·  '), logo } : undefined);
       if (kind === 'excel') toast.ok(`${list.length.toLocaleString('en-IN')} rows saved to Excel`);
     } catch (e) {
       win?.close();
