@@ -3,6 +3,7 @@ import type { Db, Tx } from './db.js';
 import { forbidden, unauthorized } from './errors.js';
 import type { Permission } from './permissions.js';
 import type { Config } from '../config.js';
+import type { SchoolCache } from './cache.js';
 
 /** Who is calling. Built once per request from the access token + a fresh DB lookup. */
 export interface AuthContext {
@@ -18,6 +19,7 @@ export interface AuthContext {
 export interface AppDeps {
   db: Db;
   config: Config;
+  cache: SchoolCache;
 }
 
 declare module 'fastify' {

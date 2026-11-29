@@ -18,6 +18,7 @@ import {
 } from 'fastify-type-provider-zod';
 import type { Config } from './config.js';
 import { Db, createSql } from './core/db.js';
+import { SchoolCache } from './core/cache.js';
 import { AppError, fromPgError, unauthorized } from './core/errors.js';
 import type { AuthContext } from './core/context.js';
 import { PARENT_ROLE } from './core/permissions.js';
@@ -58,7 +59,13 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   app.setSerializerCompiler(serializerCompiler);
 
   const db = opts.db ?? new Db(createSql(config.DATABASE_URL_APP, config.DB_POOL_MAX));
-  app.decorate('deps', { db, config });
+  const cache = new SchoolCache();
+  app.decorate('deps', { db, config, cache });
+  // A change made by anyone in a school makes that school's cached summaries stale.
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (req.method !== 'GET' && reply.statusCode < 400 && req.auth?.schoolId) cache.clear(req.auth.schoolId);
+    return payload;
+  });
   app.addHook('onClose', async () => { if (!opts.db) await db.close(); });
 
   // ── Security & platform plugins ──────────────────────────────────────────
