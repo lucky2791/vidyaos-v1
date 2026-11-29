@@ -56,6 +56,7 @@ The window shows the address, for example `https://192.168.0.100:4173`. HTTPS is
 
 Good to know:
 
+- Add `-UseEnv` to use the database and keys in `.env` instead of the local database. The script then never resets or migrates it: back it up and run `npm run db:migrate` yourself after an update. Background work (notifications, OTP, late fees) runs only if `.env` has `RUN_WORKER_IN_PROCESS=true`.
 - A backup is saved to `..\vidyaos-backups` at every start and once a day while the app runs (newest 14 kept). Copy that folder to another disk. To put one back: stop the app, then `powershell -ExecutionPolicy Bypass -File .\deploy\local-restore.ps1 -File <file> -Yes`.
 - The platform admin sees failed jobs, errors and the last backup under **System health**.
 - The computer must stay on and awake. If its address changes, install links change; reserve the address in the router.

@@ -170,13 +170,13 @@ Contact details used in the videos:
 - PDF (receipt, report card) me Hindi text.
 - Pickup QR: parent pass banata hai, staff code/QR check karke bachcha saunpta hai.
 - Local run: `powershell -ExecutionPolicy Bypass -File .\\start-local.ps1` (alag local database).
-- Tests: 97 API tests pass; browser tests 51 pass, 1 skip.
+- Tests: 100 API tests pass; browser suite pass.
 - Load test (50 ek saath, local machine, demo data): screens 1 second se kam; dashboard 30 second cache ke baad ~0.2 s.
 - Security: `npm audit` (production) 0 vulnerabilities (react-router v7). Chat par 20 message/minute ki limit. Professional audit abhi nahi hua.
 - Backup se restore ka drill local par sahi raha.
 - Git repository ban gayi (branch `main`).
 - Super Admin > Integrations: SMS, Razorpay, push aur AI ki keys (database me encrypted). AI: circular draft (Claude). Offline-start browser test sahi Chromium (`npx playwright install chromium`) ke saath pass hota hai.
-- Remote (Railway) database par migrations `006` se `013` **abhi nahi chali**: `npm run db:migrate`.
+- Live (Railway) database par migrations `006` se `013` lag gayi hain (29 Nov 2026), backup lene ke baad.
 
 **Baaki:**
 

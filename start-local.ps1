@@ -1,67 +1,78 @@
-# Runs VidyaOS on this computer with its own local database. The .env file and the
-# remote database are not touched: the variables set here take priority over .env.
+# Runs VidyaOS on this computer. By default it uses its own local database; the .env file
+# and the database named in it are not touched (the variables set here take priority).
 #
 #   powershell -ExecutionPolicy Bypass -File .\start-local.ps1            start (keeps data)
 #   powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Reset     start with fresh demo data
 #   powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Lan       also open it to phones and computers
 #                                                                          on this network, over HTTPS
 #   (-Lan -Ip 192.168.1.20 chooses the address if this computer has several)
+#   powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -UseEnv    use the database and keys in .env
+#                                                                          (can be combined with -Lan)
+#
+# With -UseEnv the database is real: it is never reset or migrated by this script.
+# After updating the code, back it up and run "npm run db:migrate" yourself.
 #
 # Stop the app with Ctrl+C.
-param([switch]$Reset, [switch]$Lan, [string]$Ip)
+param([switch]$Reset, [switch]$Lan, [string]$Ip, [switch]$UseEnv)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+
+if ($UseEnv -and $Reset) { throw '-Reset erases a database. It is not allowed together with -UseEnv.' }
+if ($UseEnv -and -not (Test-Path '.env')) { throw 'There is no .env file in the project folder.' }
 
 $bin = 'C:\Program Files\PostgreSQL\18\bin'
 $data = Join-Path (Split-Path $PSScriptRoot -Parent) 'vidyaos-localdb'
 $port = 55433
+$backups = Join-Path (Split-Path $PSScriptRoot -Parent) 'vidyaos-backups'
+$backupScript = Join-Path $PSScriptRoot 'deploy\local-backup.ps1'
 
-$env:DATABASE_URL = "postgres://owner@127.0.0.1:$port/vidyaos"
-$env:DATABASE_URL_APP = "postgres://vidya_app:localpw123@127.0.0.1:$port/vidyaos"
-$env:APP_DB_PASSWORD = 'localpw123'
-$env:NODE_ENV = 'development'
-$env:OTP_DEV_ECHO = 'true'
-$env:SMS_PROVIDER = 'log'
-$env:RUN_WORKER_IN_PROCESS = 'true'
-$env:AUTH_RATE_LIMIT_PER_MIN = '100'
-# The API and database are reachable from this computer only; the web server forwards /api to it.
+# The API (and a local database) are reachable from this computer only; the web server forwards /api to it.
 $env:HOST = '127.0.0.1'
 $env:VITE_API_PROXY = 'http://127.0.0.1:4000'
 $env:LAN_TLS_KEY = ''
-$backups = Join-Path (Split-Path $PSScriptRoot -Parent) 'vidyaos-backups'
-$env:BACKUP_DIR = $backups
-$backupScript = Join-Path $PSScriptRoot 'deploy\local-backup.ps1'
 $env:LAN_TLS_CERT = ''
 
-$fresh = -not (Test-Path (Join-Path $data 'PG_VERSION'))
-if ($fresh) { & "$bin\initdb.exe" -D $data -U owner -A trust -E UTF8 --locale=C | Out-Null }
+if (-not $UseEnv) {
+    $env:DATABASE_URL = "postgres://owner@127.0.0.1:$port/vidyaos"
+    $env:DATABASE_URL_APP = "postgres://vidya_app:localpw123@127.0.0.1:$port/vidyaos"
+    $env:APP_DB_PASSWORD = 'localpw123'
+    $env:NODE_ENV = 'development'
+    $env:OTP_DEV_ECHO = 'true'
+    $env:SMS_PROVIDER = 'log'
+    $env:RUN_WORKER_IN_PROCESS = 'true'
+    $env:AUTH_RATE_LIMIT_PER_MIN = '100'
+    $env:BACKUP_DIR = $backups
 
-# Push notification keys for this computer only, kept outside the project folder.
-$vapid = Join-Path $data 'vapid.env'
-if (-not (Test-Path $vapid)) {
-    npm run vapid -w apps/api | Where-Object { $_ -match '^VAPID_(PUBLIC|PRIVATE)_KEY=' } | Set-Content -Encoding ascii $vapid
+    $fresh = -not (Test-Path (Join-Path $data 'PG_VERSION'))
+    if ($fresh) { & "$bin\initdb.exe" -D $data -U owner -A trust -E UTF8 --locale=C | Out-Null }
+
+    # Push notification keys for this computer only, kept outside the project folder.
+    $vapid = Join-Path $data 'vapid.env'
+    if (-not (Test-Path $vapid)) {
+        npm run vapid -w apps/api | Where-Object { $_ -match '^VAPID_(PUBLIC|PRIVATE)_KEY=' } | Set-Content -Encoding ascii $vapid
+    }
+    Get-Content $vapid | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v.Trim() }
+
+    & "$bin\pg_ctl.exe" -D $data status | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        # WaitForExit waits for pg_ctl only. (Start-Process -Wait would also wait for the database server itself.)
+        $start = Start-Process -FilePath "$bin\pg_ctl.exe" -ArgumentList "-D `"$data`" -o `"-p $port -h 127.0.0.1`" -l `"$data\server.log`" -w start" -WindowStyle Hidden -PassThru
+        $start.WaitForExit()
+    }
+
+    $exists = & "$bin\psql.exe" -h 127.0.0.1 -p $port -U owner -d postgres -tAc "select 1 from pg_database where datname='vidyaos'"
+    if ($exists -ne '1') {
+        & "$bin\createdb.exe" -h 127.0.0.1 -p $port -U owner vidyaos
+        $Reset = $true
+    }
+
+    # Keep a copy of what is there before it is migrated or replaced.
+    if ($exists -eq '1') { & $backupScript -Dir $backups -Port $port }
+
+    if ($Reset) { npm run db:reset } else { npm run db:migrate }
+    if ($LASTEXITCODE -ne 0) { throw 'Database setup failed.' }
+    if ($exists -ne '1') { & $backupScript -Dir $backups -Port $port }
 }
-Get-Content $vapid | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v.Trim() }
-
-& "$bin\pg_ctl.exe" -D $data status | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    # WaitForExit waits for pg_ctl only. (Start-Process -Wait would also wait for the database server itself.)
-    $start = Start-Process -FilePath "$bin\pg_ctl.exe" -ArgumentList "-D `"$data`" -o `"-p $port -h 127.0.0.1`" -l `"$data\server.log`" -w start" -WindowStyle Hidden -PassThru
-    $start.WaitForExit()
-}
-
-$exists = & "$bin\psql.exe" -h 127.0.0.1 -p $port -U owner -d postgres -tAc "select 1 from pg_database where datname='vidyaos'"
-if ($exists -ne '1') {
-    & "$bin\createdb.exe" -h 127.0.0.1 -p $port -U owner vidyaos
-    $Reset = $true
-}
-
-# Keep a copy of what is there before it is migrated or replaced.
-if ($exists -eq '1') { & $backupScript -Dir $backups -Port $port }
-
-if ($Reset) { npm run db:reset } else { npm run db:migrate }
-if ($LASTEXITCODE -ne 0) { throw 'Database setup failed.' }
-if ($exists -ne '1') { & $backupScript -Dir $backups -Port $port }
 
 $url = 'http://localhost:4173'
 if ($Lan) {
@@ -79,14 +90,14 @@ if ($Lan) {
     $env:OTP_DEV_ECHO = 'false'
     $env:VITE_DEMO_MODE = 'false'
 } else {
-    $env:VITE_DEMO_MODE = 'true'
+    $env:VITE_DEMO_MODE = if ($UseEnv) { 'false' } else { 'true' }
 }
 
 # The web app must be a production build, otherwise the service worker (offline, push) is switched off.
 $env:NODE_ENV = 'production'
 npm run build -w apps/web
 if ($LASTEXITCODE -ne 0) { throw 'Web build failed.' }
-$env:NODE_ENV = 'development'
+if ($UseEnv) { Remove-Item env:NODE_ENV } else { $env:NODE_ENV = 'development' }
 # Phones download this to trust the certificate. It holds no secret (the key stays in the data folder).
 if ($Lan) { Copy-Item (Join-Path $tls 'ca.crt') 'apps\web\dist\vidyaos-ca.crt' -Force }
 
@@ -96,13 +107,19 @@ if ($Lan) {
     Write-Host "Phones:   first install the certificate from $url/vidyaos-ca.crt (see README)"
 }
 Write-Host 'API docs: http://localhost:4000/api/docs'
-Write-Host 'Password for every demo account: Demo@123'
+if ($UseEnv) { Write-Host 'Database: the one in .env (live data)' } else { Write-Host 'Password for every demo account: Demo@123' }
 Write-Host ''
 
 # The API runs in the background of this window; the web server runs in front.
 $api = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c npm run dev -w apps/api' -NoNewWindow -PassThru
-$daily = Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$backupScript`" -Dir `"$backups`" -Port $port -EveryHours 24" -NoNewWindow -PassThru
+$daily = $null
+if (-not $UseEnv) {
+    $daily = Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$backupScript`" -Dir `"$backups`" -Port $port -EveryHours 24" -NoNewWindow -PassThru
+}
 $bind = if ($Lan) { '0.0.0.0' } else { 'localhost' }
 Set-Location apps\web
 try { & npx.cmd vite preview --port 4173 --host $bind --strictPort }
-finally { taskkill /T /F /PID $api.Id | Out-Null; taskkill /T /F /PID $daily.Id | Out-Null }
+finally {
+    taskkill /T /F /PID $api.Id | Out-Null
+    if ($daily) { taskkill /T /F /PID $daily.Id | Out-Null }
+}
