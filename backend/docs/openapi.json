@@ -8564,6 +8564,19 @@
           }
         }
       }
+    },
+    "/api/school/data-export": {
+      "get": {
+        "summary": "Everything the school has entered, as one JSON file (passwords and keys left out)",
+        "tags": [
+          "School"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
     }
   },
   "servers": [

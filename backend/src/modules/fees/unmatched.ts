@@ -1,0 +1,29 @@
+import type { Config } from '../../config.js';
+import type { Tx } from '../../core/db.js';
+import { audit, formatINR } from '../../core/util.js';
+import { notifyUsers } from '../../jobs/notify.js';
+import { balanceOf } from './fees.domain.js';
+
+/**
+ * Razorpay took money that the bill cannot take (already paid at the counter,
+ * cancelled, or less is due). Refusing it would only make Razorpay retry and
+ * leave no trace, so it is noted in the audit log and the people who collect
+ * fees are told to refund or adjust it. Returns true when handled this way.
+ */
+export async function noteUnmatched(tx: Tx, config: Config, schoolId: string, p: { invoiceId: string; amountPaise: number; gatewayPaymentId: string }) {
+  const [recorded] = await tx`select 1 from payments where gateway_payment_id = ${p.gatewayPaymentId}`;
+  if (recorded) return false;
+  const [inv] = await tx<any[]>`select * from invoices where id = ${p.invoiceId} for update`;
+  if (!inv || (inv.status !== 'cancelled' && p.amountPaise <= balanceOf(inv))) return false;
+  const [noted] = await tx`select 1 from audit_log where school_id = ${schoolId} and action = 'payment.needs_review' and meta->>'gatewayPaymentId' = ${p.gatewayPaymentId}`;
+  if (noted) return true;
+  await audit(tx, null, { schoolId, userId: null, action: 'payment.needs_review', entity: 'invoice', entityId: p.invoiceId, meta: { ...p, invoice: inv.number } });
+  const staff = await tx<{ id: string }[]>`select u.id from users u join roles r on r.id = u.role_id where u.status = 'active' and 'fees.collect' = any(r.permissions)`;
+  await notifyUsers(tx, config, schoolId, {
+    userIds: staff.map((s) => s.id), kind: 'payment.review',
+    title: `Online payment needs attention · ${formatINR(p.amountPaise)}`,
+    body: `Razorpay payment ${p.gatewayPaymentId} for ${inv.number} was not added: the bill cannot take it. Refund it from your Razorpay dashboard or adjust it.`,
+    link: '/fees',
+  });
+  return true;
+}

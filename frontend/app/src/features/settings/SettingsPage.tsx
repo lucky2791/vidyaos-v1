@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { RotateCcw, Save } from 'lucide-react';
+import { Download, RotateCcw, Save } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/query';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, download } from '@/lib/api';
 import { useSearchState } from '@/lib/hooks';
 import { Alert, Badge, Button, Card, ErrorState, Field, Input, Select, SkeletonList, Switch, Tabs, errorMessage, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
@@ -132,6 +132,12 @@ function SchoolProfile() {
         <Field label="Address (printed on receipts)" className="full" htmlFor="sp-addr"><Input id="sp-addr" disabled={!editable} value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
         {editable && <div className="full row" style={{ justifyContent: 'flex-end' }}><Button type="submit" variant="primary" icon={<Save />} loading={busy}>Save profile</Button></div>}
       </form>
+      {editable && can('students.export') && (
+        <div className="row-wrap gap-12 mt-16">
+          <div className="grow small muted" style={{ minWidth: 220 }}>All the school’s records as one file, for your own keeping or if you leave VidyaOS. It holds pupils’ details: keep it safe.</div>
+          <Button icon={<Download />} onClick={() => download('/school/data-export', undefined, 'school-data.json').then(() => toast.ok('Data downloaded'), toast.error)}>Download all data</Button>
+        </div>
+      )}
     </Card>
   );
 }

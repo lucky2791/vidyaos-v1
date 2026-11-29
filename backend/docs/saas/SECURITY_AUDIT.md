@@ -27,7 +27,10 @@ Tests for the fixed items are in `backend/test/hardening.test.ts`.
 | M4 spreadsheet formulas, M5 OTP echo in production, M6 demo accounts by default | **Fixed** |
 | M1 forgot password | **Partly fixed** (Phase 1): by OTP to the mobile on the account. Accounts without a mobile still need an administrator; there is no email reset |
 | M2 second factor | **Fixed** (Phase 1): optional for staff; compulsory for platform admins with `REQUIRE_PLATFORM_2FA=true` |
-| M3, M7–M9 | **Open** |
+| M3 late online payment | **Fixed**: noted in the audit log and the fee staff are told. Refunds are still done in Razorpay |
+| M7 public API docs | **Partly fixed**: off in production (`API_DOCS=true` shows them). Content Security Policy still off |
+| M8 export and deletion | **Partly fixed**: a school can download all its data. Deletion is not built: it needs a retention rule from the owner |
+| M9 old data | **Fixed**: daily removal of old codes, sessions and finished jobs |
 
 ### Check existing data
 

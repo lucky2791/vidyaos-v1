@@ -54,4 +54,8 @@
 
 - Website registration and platform onboarding ask how parents will pay (own Razorpay, counter only, decide later). No migration.
 
+## 30 Nov 2026 — remaining medium findings
+
+- Late online payments are noted for review; plan reminders; daily clean-up of old data; API docs off in production (`API_DOCS`); school data download (Settings → School profile). No migration.
+
 Add an entry for each change: what changed, why, migration steps, and how it was verified.

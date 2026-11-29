@@ -10,6 +10,7 @@ import { balanceOf } from './fees.domain.js';
 import { assertInvoiceAccess, getInvoice, recordPayment } from './fees.service.js';
 import { hmac, mockGateway, safeEqual, testPaymentsAllowed } from './gateways.js';
 import { schoolGateway, schoolKeys } from './schoolgateway.js';
+import { noteUnmatched } from './unmatched.js';
 import { applySubscriptionPayment } from '../schools/subscription.service.js';
 import { runtimeConfig } from '../integrations/integrations.service.js';
 import { provisionOrder } from '../public/signup.service.js';
@@ -154,6 +155,7 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
         const [order] = await tx<any[]>`select * from payment_orders where gateway_order_id = ${p.order_id} and gateway = 'razorpay' for update`;
         if (!order) return;
         const method = ['card', 'netbanking', 'upi'].includes(p.method) ? (p.method as 'card') : 'upi';
+        if (await noteUnmatched(tx, config, schoolId, { invoiceId: order.invoiceId, amountPaise: p.amount, gatewayPaymentId: p.id })) return;
         await recordPayment(tx, schoolId, { invoiceId: order.invoiceId, amountPaise: p.amount, method, gateway: 'razorpay', gatewayPaymentId: p.id });
         await tx`update payment_orders set status = 'paid' where id = ${order.id}`;
       });

@@ -24,6 +24,7 @@ import { AppError, fromPgError, unauthorized } from './core/errors.js';
 import { allowedWhenReadOnly, subscriptionState } from './core/subscription.js';
 import { todayIn } from './core/util.js';
 import { schoolMoneyRoutes } from './modules/schools/money.routes.js';
+import { dataExportRoutes } from './modules/schools/export.routes.js';
 import type { AuthContext } from './core/context.js';
 import { PARENT_ROLE } from './core/permissions.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
@@ -109,7 +110,8 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
     },
     transform: jsonSchemaTransform,
   });
-  await app.register(swaggerUi, { routePrefix: '/api/docs' });
+  // The list of every address is for developers, not for the internet.
+  if (config.NODE_ENV !== 'production' || config.API_DOCS) await app.register(swaggerUi, { routePrefix: '/api/docs' });
 
   // ── Authentication: verify JWT, then load the current user fresh from the DB ──
   app.decorateRequest('auth', null as unknown as AuthContext);
@@ -189,7 +191,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   const modules = [
     authRoutes, schoolsRoutes, settingsRoutes, usersRoutes, academicsRoutes, studentsRoutes,
     attendanceRoutes, feesRoutes, paymentsRoutes, circularsRoutes, notificationsRoutes,
-    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes,
+    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes, dataExportRoutes,
   ];
   for (const m of modules) await app.register(m, { prefix: '/api' });
 

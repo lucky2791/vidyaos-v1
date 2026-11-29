@@ -6,6 +6,7 @@ import { getSettings } from '../modules/settings/settings.service.js';
 import { audienceUserIds } from '../modules/comms/audience.js';
 import { guardiansOf, notifyUsers } from './notify.js';
 import { sendSms } from './sms.js';
+import { cleanUp, planReminder } from './housekeeping.js';
 import { runtimeConfig } from '../modules/integrations/integrations.service.js';
 
 type Logger = { info: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
@@ -100,6 +101,7 @@ export function createWorker(db: Db, base: Config, log: Logger) {
         const [ran] = await tx`select 1 from outbox where school_id = ${id} and kind = 'fees.daily' and payload->>'date' = ${today}`;
         if (ran) return;
         const overdue = await applyOverdue(tx, id);
+        await planReminder(tx, config, id, today);
         let reminded = 0;
         const days = s['notifications.fee_reminder_days_before'];
         if (days > 0) {
@@ -122,6 +124,15 @@ export function createWorker(db: Db, base: Config, log: Logger) {
         log.info({ schoolId: id, ...overdue, reminded }, 'daily fee job done');
       });
     }
+  }
+
+  let cleanedOn = '';
+  async function runCleanUp() {
+    const day = new Date().toISOString().slice(0, 10);
+    if (day === cleanedOn) return;
+    const removed = await cleanUp(db);
+    cleanedOn = day;
+    log.info(removed, 'old data removed');
   }
 
   async function tick() {
@@ -159,7 +170,7 @@ export function createWorker(db: Db, base: Config, log: Logger) {
   const loop = async () => {
     while (!stopped) {
       try {
-        if (Date.now() - lastDaily > 10 * 60_000) { lastDaily = Date.now(); await runDailyFees(); }
+        if (Date.now() - lastDaily > 10 * 60_000) { lastDaily = Date.now(); await runDailyFees(); await runCleanUp(); }
         const n = await tick();
         if (n > 0) continue; // drain quickly while there is work
       } catch (err: any) {

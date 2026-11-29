@@ -162,7 +162,7 @@ $daily = $null
 if (-not $UseEnv) {
     $daily = Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$backupScript`" -Dir `"$backups`" -Port $port -EveryHours 24" -NoNewWindow -PassThru
 }
-$bind = if ($Lan) { '0.0.0.0' } else { 'localhost' }
+$bind = if ($Lan) { '0.0.0.0' } else { '127.0.0.1' }
 # Checks the website once it is up (in the background; it waits for the server).
 $seo = Start-Process -FilePath 'cmd.exe' -ArgumentList "/c ping -n 20 127.0.0.1 >nul && cd frontend\website && node scripts\seo-audit.mjs http://127.0.0.1:3000 --out `"$reports`" && node scripts\perf-report.mjs http://127.0.0.1:3000 --out `"$reports`"" -NoNewWindow -PassThru
 Set-Location frontend\app
