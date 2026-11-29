@@ -5,8 +5,10 @@ import { useApi } from '@/lib/query';
 import { api } from '@/lib/api';
 import { useDebounced, useIsMobile } from '@/lib/hooks';
 import { fmtDate, inrShort } from '@/lib/format';
-import { Alert, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Select, SkeletonList, Stat, errorMessage, useToast } from '@/ui';
+import { Link, useNavigate } from 'react-router-dom';
+import { Alert, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Select, SkeletonList, Stat, errorMessage, useConfirm, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
+import { DataTable } from '@/ui/DataTable';
 
 /** Ethersoftex platform console: all tenant schools, onboarding, suspend/plan. */
 export default function SchoolsPage() {
@@ -18,6 +20,12 @@ export default function SchoolsPage() {
   const res = useApi<any[]>(['platform-schools', dq], '/platform/schools', { q: dq });
   const [adding, setAdding] = useState(false);
   const items = res.data ?? [];
+  const navigate = useNavigate();
+  const { ask, dialog } = useConfirm();
+  const suspend = async (s: { id: string; name: string }) => {
+    if (!(await ask({ title: `Suspend ${s.name}?`, body: 'Nobody from this school (staff or parents) can sign in until you activate it again. No data is deleted.', confirm: 'Suspend school', danger: true }))) return;
+    await update(s.id, { status: 'suspended' });
+  };
   const update = async (id: string, body: Record<string, string>) => {
     try { await api(`/platform/schools/${id}`, { method: 'PATCH', body }); toast.ok('School updated'); void qc.invalidateQueries({ queryKey: ['platform-schools'] }); } catch (e) { toast.error(e); }
   };
@@ -25,6 +33,7 @@ export default function SchoolsPage() {
 
   return (
     <Page title="Schools" sub="All tenants on the VidyaOS platform" actions={<Button variant="primary" icon={<Plus />} onClick={() => setAdding(true)}>Onboard school</Button>}>
+      {dialog}
       <div className="stack">
         <div className={mobile ? 'm-kpis' : 'grid grid-4'}>
           <Stat icon={<Building2 />} label="Schools" value={items.length} sub={`${items.filter((s) => s.status === 'active').length} active`} />
@@ -36,27 +45,28 @@ export default function SchoolsPage() {
           <div className="toolbar"><div className="input-icon"><Search /><Input placeholder="Search by name or code" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search schools" /></div></div>
           {res.error && !res.data ? <ErrorState error={res.error} onRetry={() => res.refetch()} /> : !res.data ? <SkeletonList /> : items.length === 0 ? <Empty title="No schools" /> : mobile ? (
             <div>{items.map((s) => (
-              <div key={s.id} className="m-item" style={{ cursor: 'default' }}>
+              <Link key={s.id} to={`/schools/${s.id}`} className="m-item">
                 <span className="m-icon"><Building2 /></span>
                 <div className="grow"><div className="t">{s.name}</div><div className="s">{s.code} · {s.city} · {s.students} students</div></div>
                 <Badge tone={s.status === 'active' ? 'ok' : 'bad'}>{s.status}</Badge>
-              </div>
+              </Link>
             ))}</div>
           ) : (
-            <table className="table">
-              <thead><tr><th>School</th><th>Code</th><th>Plan</th><th className="t-right">Students</th><th className="t-right">Staff</th><th className="t-right">Fees (30d)</th><th>Since</th><th>Status</th><th /></tr></thead>
-              <tbody>{items.map((s) => (
-                <tr key={s.id}>
-                  <td><div className="bold">{s.name}</div><div className="tiny muted">{s.city}, {s.state} · {s.board}</div></td>
-                  <td className="mono">{s.code}</td>
-                  <td><Select value={s.plan} onChange={(e) => update(s.id, { plan: e.target.value })} aria-label="Plan" style={{ height: 32, width: 120 }}><option value="trial">Trial</option><option value="standard">Standard</option><option value="premium">Premium</option></Select></td>
-                  <td className="t-right num">{s.students}</td><td className="t-right num">{s.staff}</td><td className="t-right num">{inrShort(s.collected30dPaise)}</td>
-                  <td className="small">{fmtDate(s.createdAt)}</td>
-                  <td><Badge tone={s.status === 'active' ? 'ok' : 'bad'}>{s.status}</Badge></td>
-                  <td>{s.status === 'active' ? <Button size="sm" variant="ghost" icon={<Pause />} onClick={() => update(s.id, { status: 'suspended' })}>Suspend</Button> : <Button size="sm" variant="ghost" icon={<Play />} onClick={() => update(s.id, { status: 'active' })}>Activate</Button>}</td>
-                </tr>
-              ))}</tbody>
-            </table>
+            <DataTable
+              id="schools" title="Schools" rows={items} rowKey={(s) => s.id} onRowClick={(s) => navigate(`/schools/${s.id}`)}
+              exportable={{ fileName: 'schools' }}
+              columns={[
+                { key: 'school', header: 'School', required: true, sortBy: (s) => s.name, value: (s) => s.name, cell: (s) => <><div className="bold">{s.name}</div><div className="tiny muted">{s.city}, {s.state} · {s.board}</div></> },
+                { key: 'code', header: 'Code', sortBy: (s) => s.code, value: (s) => s.code, cell: (s) => <span className="mono">{s.code}</span> },
+                { key: 'plan', header: 'Plan', sortBy: (s) => s.plan, value: (s) => s.plan, cell: (s) => <Select value={s.plan} onClick={(e) => e.stopPropagation()} onChange={(e) => update(s.id, { plan: e.target.value })} aria-label="Plan" style={{ height: 32, width: 120 }}><option value="trial">Trial</option><option value="standard">Standard</option><option value="premium">Premium</option></Select> },
+                { key: 'students', header: 'Students', align: 'right', sortBy: (s) => s.students, value: (s) => s.students, cell: (s) => s.students },
+                { key: 'staff', header: 'Staff', align: 'right', sortBy: (s) => s.staff, value: (s) => s.staff, cell: (s) => s.staff },
+                { key: 'fees', header: 'Fees (30d)', align: 'right', sortBy: (s) => Number(s.collected30dPaise), value: (s) => Number(s.collected30dPaise) / 100, cell: (s) => inrShort(s.collected30dPaise) },
+                { key: 'since', header: 'Since', sortBy: (s) => s.createdAt, value: (s) => fmtDate(s.createdAt), cell: (s) => <span className="small">{fmtDate(s.createdAt)}</span> },
+                { key: 'status', header: 'Status', sortBy: (s) => s.status, value: (s) => s.status, cell: (s) => <Badge tone={s.status === 'active' ? 'ok' : 'bad'}>{s.status}</Badge> },
+                { key: 'actions', header: 'Actions', required: true, cell: (s) => s.status === 'active' ? <Button size="sm" variant="ghost" icon={<Pause />} onClick={(e) => { e.stopPropagation(); void suspend(s); }}>Suspend</Button> : <Button size="sm" variant="ghost" icon={<Play />} onClick={(e) => { e.stopPropagation(); void update(s.id, { status: 'active' }); }}>Activate</Button> },
+              ]}
+            />
           )}
         </Card>
       </div>

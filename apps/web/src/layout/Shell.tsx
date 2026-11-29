@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bell, ChevronsLeft, ChevronsRight, CloudOff, Download, LogOut, RefreshCw, Search, User, X } from 'lucide-react';
+import { ArrowLeft, Bell, ChevronDown, ChevronsLeft, ChevronsRight, CloudOff, Command, Download, LogOut, Monitor, Moon, RefreshCw, Search, Sun, User, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/query';
 import { useClickOutside, useDebounced, useInstallPrompt, useIsMobile, useOnline, useOutbox } from '@/lib/hooks';
@@ -10,6 +10,8 @@ import { fullName } from '@/lib/format';
 import { Avatar, Button, useToast } from '@/ui';
 import { navFor, type NavItem } from './nav';
 import { MobileTabs } from './MobileTabs';
+import { CommandPalette } from './CommandPalette';
+import { useTheme } from '@/lib/theme';
 import { useSwUpdate } from '@/sw-register';
 
 /** Unread counts shown on nav badges (circulars + notifications). */
@@ -125,6 +127,22 @@ export function DesktopShell({ children }: { children: ReactNode }) {
     return out;
   }, [items]);
   const toggle = () => { setCollapsed((c) => { localStorage.setItem('vos.sidebar', c ? 'open' : 'collapsed'); return !c; }); };
+  const [shut, setShut] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('vos.sidebar.shut') ?? '[]'); } catch { return []; } });
+  const toggleGroup = (g: string) => setShut((list) => {
+    const next = list.includes(g) ? list.filter((x) => x !== g) : [...list, g];
+    localStorage.setItem('vos.sidebar.shut', JSON.stringify(next));
+    return next;
+  });
+  const [palette, setPalette] = useState(false);
+  const theme = useTheme();
+  const ThemeIcon = theme.theme === 'dark' ? Moon : theme.theme === 'light' ? Sun : Monitor;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette((v) => !v); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   return (
     <div className={`d-shell ${collapsed ? 'collapsed' : ''}`}>
@@ -142,8 +160,9 @@ export function DesktopShell({ children }: { children: ReactNode }) {
         <nav className="sb-nav" aria-label="Main navigation">
           {groups.map((g) => (
             <div key={g.group || 'main'}>
-              {g.group && <div className="sb-group">{g.group}</div>}
-              {g.items.map((i) => (
+              {g.group && <button type="button" className="sb-group" aria-expanded={!shut.includes(g.group)} onClick={() => toggleGroup(g.group)}>{g.group}<ChevronDown /></button>}
+              {/* A closed group still shows when the sidebar is only icons, so nothing is unreachable. */}
+              {(collapsed || !shut.includes(g.group)) && g.items.map((i) => (
                 <NavLink key={i.to} to={i.to} end={i.to === '/' || i.to === '/fees'} className={({ isActive }) => `sb-link ${isActive ? 'active' : ''}`} title={i.label}>
                   <i.icon /><span className="lbl">{i.label}</span>
                   {i.badge && badges[i.badge] > 0 && <span className="count">{badges[i.badge] > 99 ? '99+' : badges[i.badge]}</span>}
@@ -163,6 +182,10 @@ export function DesktopShell({ children }: { children: ReactNode }) {
         <header className="topbar">
           {auth.isParent || auth.isPlatform ? <div className="grow" /> : <GlobalSearch />}
           <div className="grow" />
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPalette(true)} aria-label="Go to a screen (Ctrl+K)" title="Go to a screen">
+            <Command /><span className="kbd">Ctrl K</span>
+          </button>
+          <button type="button" className="btn btn-ghost btn-icon" onClick={theme.cycle} aria-label={`${theme.label}. Change theme`} title={theme.label}><ThemeIcon /></button>
           {!auth.isPlatform && (
             <Link to="/notifications" className="btn btn-ghost btn-icon" aria-label={`Notifications (${badges.notifications} unread)`} style={{ position: 'relative' }}>
               <Bell />
@@ -173,6 +196,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
         </header>
         <main className="d-content" id="main">{children}</main>
       </div>
+      <CommandPalette open={palette} onClose={() => setPalette(false)} />
     </div>
   );
 }

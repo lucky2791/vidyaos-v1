@@ -4,10 +4,11 @@ import { ChevronRight, Download, FileUp, Plus, Search, SlidersHorizontal, UserPl
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/query';
 import { useDebounced, useIsMobile, useSearchState } from '@/lib/hooks';
-import { download } from '@/lib/api';
+import { api, download } from '@/lib/api';
 import { fullName, inr } from '@/lib/format';
 import { Avatar, Badge, Button, Card, Empty, ErrorState, Input, Modal, Pager, Select, SkeletonList, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
+import { DataTable, allPages } from '@/ui/DataTable';
 import { ClassSelect, SectionSelect } from '../shared';
 import { StudentForm } from './StudentForm';
 import { ImportStudents } from './ImportStudents';
@@ -103,24 +104,20 @@ export default function StudentsPage() {
           <Select value={f.sort} onChange={(e) => setF({ sort: e.target.value })} aria-label="Sort"><option value="class">Sort: class & roll</option><option value="name">Sort: name</option><option value="admission">Sort: admission no.</option><option value="recent">Sort: recently added</option></Select>
         </div>
         {res.error && !res.data ? <ErrorState error={res.error} onRetry={() => res.refetch()} /> : !res.data ? <SkeletonList /> : items.length === 0 ? <Empty title="No students found">Try a different search or filter.</Empty> : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead><tr><th>Student</th><th>Admission no.</th><th>Class</th><th>Roll</th><th>Parent</th><th>Status</th><th className="t-right">Fee due</th></tr></thead>
-              <tbody>
-                {items.map((s) => (
-                  <tr key={s.id} className="clickable" onClick={() => navigate(`/students/${s.id}`)}>
-                    <td><div className="row"><Avatar size="sm" name={fullName(s)} /><span className="bold">{fullName(s)}</span></div></td>
-                    <td className="mono">{s.admissionNo}</td>
-                    <td>{s.className}-{s.sectionName}</td>
-                    <td className="num">{s.rollNo ?? '—'}</td>
-                    <td>{s.guardianName ? <><div className="small">{s.guardianName}</div><div className="tiny muted">{s.guardianPhone}</div></> : <span className="muted">—</span>}</td>
-                    <td><Badge tone={STATUS_TONE[s.status]}>{s.status}</Badge></td>
-                    <td className="t-right num">{s.duePaise > 0 ? <span className="bold" style={{ color: s.overduePaise > 0 ? 'var(--bad)' : undefined }} title={s.overduePaise > 0 ? `${inr(s.overduePaise)} overdue` : 'Not yet overdue'}>{inr(s.duePaise)}{s.overduePaise > 0 && <span className="tiny" style={{ display: 'block', fontWeight: 600 }}>{inr(s.overduePaise)} overdue</span>}</span> : <span className="muted">—</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            id="students" title="Students" rows={items} rowKey={(s) => s.id} onRowClick={(s) => navigate(`/students/${s.id}`)}
+            serverSort={{ value: f.sort, onChange: (sort) => setF({ sort, page: '1' }) }}
+            exportable={can('students.export') ? { fileName: 'students', all: () => allPages((p, size) => api('/students', { query: { ...params, page: p, pageSize: size } })) } : undefined}
+            columns={[
+              { key: 'name', header: 'Student', required: true, serverSort: 'name', value: (s) => fullName(s), cell: (s) => <div className="row"><Avatar size="sm" name={fullName(s)} /><span className="bold">{fullName(s)}</span></div> },
+              { key: 'admission', header: 'Admission no.', serverSort: 'admission', value: (s) => s.admissionNo, cell: (s) => <span className="mono">{s.admissionNo}</span> },
+              { key: 'class', header: 'Class', serverSort: 'class', value: (s) => `${s.className}-${s.sectionName}`, cell: (s) => `${s.className}-${s.sectionName}` },
+              { key: 'roll', header: 'Roll', value: (s) => s.rollNo, cell: (s) => <span className="num">{s.rollNo ?? '—'}</span> },
+              { key: 'parent', header: 'Parent', value: (s) => [s.guardianName, s.guardianPhone].filter(Boolean).join(' · '), cell: (s) => s.guardianName ? <><div className="small">{s.guardianName}</div><div className="tiny muted">{s.guardianPhone}</div></> : <span className="muted">—</span> },
+              { key: 'status', header: 'Status', value: (s) => s.status, cell: (s) => <Badge tone={STATUS_TONE[s.status]}>{s.status}</Badge> },
+              { key: 'due', header: 'Fee due', align: 'right', value: (s) => s.duePaise / 100, cell: (s) => s.duePaise > 0 ? <span className="bold" style={{ color: s.overduePaise > 0 ? 'var(--bad)' : undefined }} title={s.overduePaise > 0 ? `${inr(s.overduePaise)} overdue` : 'Not yet overdue'}>{inr(s.duePaise)}{s.overduePaise > 0 && <span className="tiny" style={{ display: 'block', fontWeight: 600 }}>{inr(s.overduePaise)} overdue</span>}</span> : <span className="muted">—</span> },
+            ]}
+          />
         )}
         <Pager page={page} pageSize={pageSize} total={res.data?.total ?? 0} onPage={(p) => setF({ page: String(p) })} />
       </Card>

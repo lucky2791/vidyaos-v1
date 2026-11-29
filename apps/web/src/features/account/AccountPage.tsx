@@ -6,7 +6,8 @@ import { useInstallPrompt, useOutbox } from '@/lib/hooks';
 import { discardOp } from '@/lib/outbox';
 import { currentSubscription, isIOS, isStandalone, pushSupported, subscribePush, unsubscribePush } from '@/lib/push';
 import { fmtDateTime } from '@/lib/format';
-import { Alert, Avatar, Badge, Button, Card, Field, Input, Switch, errorMessage, useToast } from '@/ui';
+import { Alert, Avatar, Badge, Button, Card, Field, Input, Segmented, Switch, errorMessage, useToast } from '@/ui';
+import { setTheme, useTheme } from '@/lib/theme';
 import { Page } from '@/layout/Shell';
 
 export default function AccountPage() {
@@ -75,9 +76,22 @@ export default function AccountPage() {
           </div>
         </Card>
 
+        <Appearance />
         <ChangePassword />
       </div>
     </Page>
+  );
+}
+
+function Appearance() {
+  const { theme } = useTheme();
+  return (
+    <Card title="Appearance">
+      <div className="col gap-12">
+        <Segmented ariaLabel="Theme" value={theme} onChange={setTheme} items={[{ value: 'system', label: 'Same as device' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
+        <div className="small muted">Saved on this device only.</div>
+      </div>
+    </Card>
   );
 }
 

@@ -86,7 +86,8 @@ export function LineChart({ data, height = 220, format = (v) => String(v), min, 
         })}
         <path d={area} fill={`url(#g${gid})`} />
         <path d={path} className="line" />
-        {pts.map((p, i) => (i % step === 0 || i === pts.length - 1) && <text key={i} x={p.x} y={H - 8} textAnchor="middle">{p.d.label}</text>)}
+        {/* The last date is always shown; the one before it is skipped when they would overlap. */}
+        {pts.map((p, i) => ((i % step === 0 && pts.length - 1 - i >= step * 0.6) || i === pts.length - 1) && <text key={i} x={p.x} y={H - 8} textAnchor="middle">{p.d.label}</text>)}
         {tip && pts.length > 0 && <circle cx={(tip.x / 100) * W} cy={(tip.y / 100) * H} r={4.5} fill="var(--surface)" stroke="var(--brand)" strokeWidth={2.5} />}
       </svg>
       {tip && <div className="chart-tip" style={{ left: `${tip.x}%`, top: `${tip.y}%` }}>{tip.text}</div>}

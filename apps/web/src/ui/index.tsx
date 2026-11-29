@@ -3,7 +3,7 @@ import {
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Info, Inbox, Loader2, RefreshCw, WifiOff, X, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Info, Inbox, Loader2, RefreshCw, TrendingDown, TrendingUp, WifiOff, X, XCircle } from 'lucide-react';
 import { ApiError, OfflineError } from '@/lib/api';
 import { useIsMobile } from '@/lib/hooks';
 import { initials } from '@/lib/format';
@@ -74,14 +74,42 @@ export function Card({ title, actions, children, footer, className = '', pad }: 
   );
 }
 
-export function Stat({ label, value, sub, icon, children }: { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; children?: ReactNode }) {
+export function Stat({ label, value, sub, icon, children, change, spark }: {
+  label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; children?: ReactNode;
+  /** A difference from an earlier period; `note` says which, so the number is never a guess. */
+  change?: { value: number; unit: string; note: string };
+  /** Recent values, oldest first. */
+  spark?: number[];
+}) {
   return (
     <div className="card stat">
       <div className="k">{icon}{label}</div>
-      <div className="v">{value}</div>
+      <div className="row between">
+        <div className="v">{value}</div>
+        {change && Number.isFinite(change.value) && (
+          <span className={`trend ${change.value >= 0 ? 'up' : 'down'}`} title={change.note}>
+            {change.value >= 0 ? <TrendingUp /> : <TrendingDown />}
+            {change.value > 0 ? '+' : ''}{change.value.toFixed(1)}{change.unit}
+            <span className="sr-only"> {change.note}</span>
+          </span>
+        )}
+      </div>
       {sub && <div className="s">{sub}</div>}
+      {spark && spark.length > 1 && <Sparkline values={spark} />}
       {children}
     </div>
+  );
+}
+
+function Sparkline({ values }: { values: number[] }) {
+  const lo = Math.min(...values);
+  const span = Math.max(...values) - lo || 1;
+  const points = values.map((v, i) => `${(i * 100) / (values.length - 1)},${32 - ((v - lo) / span) * 28}`).join(' ');
+  return (
+    <svg className="spark" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true">
+      <polygon points={`0,36 ${points} 100,36`} fill="var(--brand)" opacity="0.1" />
+      <polyline points={points} fill="none" stroke="var(--brand)" strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
   );
 }
 

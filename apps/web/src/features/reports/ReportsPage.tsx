@@ -8,6 +8,7 @@ import { fmtDate, fullName, inr, inrShort, METHOD_LABEL, pct, todayLocal } from 
 import { Badge, Button, Card, Empty, ErrorState, Input, SkeletonList, Stat, Tabs, useToast } from '@/ui';
 import { BarChart, Donut } from '@/ui/charts';
 import { Page } from '@/layout/Shell';
+import { DataTable } from '@/ui/DataTable';
 import { ClassSelect, SectionSelect } from '../shared';
 
 type Tab = 'attendance' | 'collection' | 'defaulters';
@@ -19,7 +20,7 @@ export default function ReportsPage() {
   if (can('reports.read')) tabs.push({ value: 'collection', label: 'Fee collection' }, { value: 'defaulters', label: 'Fee defaulters' });
   const tab = (tabs.find((t) => t.value === f.tab)?.value ?? 'attendance') as Tab;
   return (
-    <Page title="Reports" sub="Filter, review and export to Excel (CSV)">
+    <Page title="Reports" sub="Filter, review and export to Excel or PDF">
       <div className="stack">
         <Tabs value={tab} onChange={(v) => setF({ tab: v })} items={tabs} />
         {tab === 'attendance' && <AttendanceReport f={f} setF={setF} />}
@@ -69,19 +70,20 @@ function AttendanceReport({ f, setF }: FP) {
             </Link>
           ))}</div>
         ) : (
-          <div className="table-wrap" style={{ maxHeight: 620 }}>
-            <table className="table">
-              <thead><tr><th>Student</th><th>Class</th><th className="t-right">Days</th><th className="t-right">Present</th><th className="t-right">Absent</th><th className="t-right">Late</th><th className="t-right">Half</th><th className="t-right">%</th></tr></thead>
-              <tbody>{d.items.map((r: any) => (
-                <tr key={r.id}>
-                  <td><Link to={`/students/${r.id}`} className="bold">{fullName(r)}</Link> <span className="tiny muted mono">{r.admissionNo}</span></td>
-                  <td>{r.className}-{r.sectionName}</td>
-                  <td className="t-right num">{r.days}</td><td className="t-right num">{r.present}</td><td className="t-right num">{r.absent}</td><td className="t-right num">{r.late}</td><td className="t-right num">{r.halfDay}</td>
-                  <td className="t-right"><Badge tone={r.low ? 'bad' : 'ok'}>{pct(r.percent)}</Badge></td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
+          <DataTable
+            id="report-attendance" title="Attendance report" rows={d.items as any[]} rowKey={(r) => r.id}
+            exportable={{ fileName: 'attendance-report' }}
+            columns={[
+              { key: 'student', header: 'Student', required: true, sortBy: (r) => fullName(r), value: (r) => fullName(r), cell: (r) => <><Link to={`/students/${r.id}`} className="bold">{fullName(r)}</Link> <span className="tiny muted mono">{r.admissionNo}</span></> },
+              { key: 'class', header: 'Class', sortBy: (r) => `${r.className}-${r.sectionName}`, value: (r) => `${r.className}-${r.sectionName}`, cell: (r) => `${r.className}-${r.sectionName}` },
+              { key: 'days', header: 'Days', align: 'right', sortBy: (r) => r.days, value: (r) => r.days, cell: (r) => r.days },
+              { key: 'present', header: 'Present', align: 'right', sortBy: (r) => r.present, value: (r) => r.present, cell: (r) => r.present },
+              { key: 'absent', header: 'Absent', align: 'right', sortBy: (r) => r.absent, value: (r) => r.absent, cell: (r) => r.absent },
+              { key: 'late', header: 'Late', align: 'right', sortBy: (r) => r.late, value: (r) => r.late, cell: (r) => r.late },
+              { key: 'half', header: 'Half', align: 'right', sortBy: (r) => r.halfDay, value: (r) => r.halfDay, cell: (r) => r.halfDay },
+              { key: 'percent', header: '%', align: 'right', sortBy: (r) => Number(r.percent ?? -1), value: (r) => Number(r.percent ?? 0), cell: (r) => <Badge tone={r.low ? 'bad' : 'ok'}>{pct(r.percent)}</Badge> },
+            ]}
+          />
         )}
       </Card>
     </>
@@ -139,19 +141,19 @@ function DefaultersReport({ f, setF }: FP) {
             </div>
           ))}</div>
         ) : (
-          <div className="table-wrap" style={{ maxHeight: 620 }}>
-            <table className="table">
-              <thead><tr><th>Student</th><th>Class</th><th className="t-right">Invoices</th><th>Oldest due</th><th className="t-right">Days overdue</th><th>Guardian</th><th className="t-right">Due</th></tr></thead>
-              <tbody>{d.items.map((r: any) => (
-                <tr key={r.id}>
-                  <td><Link to={`/students/${r.id}`} className="bold">{fullName(r)}</Link></td><td>{r.className}-{r.sectionName}</td>
-                  <td className="t-right num">{r.invoices}</td><td>{fmtDate(r.oldestDue)}</td><td className="t-right num">{r.daysOverdue}</td>
-                  <td>{r.guardianName}<div className="tiny muted">{r.guardianPhone && <a href={`tel:${r.guardianPhone}`}>{r.guardianPhone}</a>}</div></td>
-                  <td className="t-right bold num" style={{ color: 'var(--bad)' }}>{inr(r.duePaise)}</td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
+          <DataTable
+            id="report-defaulters" title="Fee defaulters" rows={d.items as any[]} rowKey={(r) => r.id}
+            exportable={{ fileName: 'fee-defaulters' }}
+            columns={[
+              { key: 'student', header: 'Student', required: true, sortBy: (r) => fullName(r), value: (r) => fullName(r), cell: (r) => <Link to={`/students/${r.id}`} className="bold">{fullName(r)}</Link> },
+              { key: 'class', header: 'Class', sortBy: (r) => `${r.className}-${r.sectionName}`, value: (r) => `${r.className}-${r.sectionName}`, cell: (r) => `${r.className}-${r.sectionName}` },
+              { key: 'invoices', header: 'Invoices', align: 'right', sortBy: (r) => r.invoices, value: (r) => r.invoices, cell: (r) => r.invoices },
+              { key: 'oldest', header: 'Oldest due', sortBy: (r) => r.oldestDue, value: (r) => fmtDate(r.oldestDue), cell: (r) => fmtDate(r.oldestDue) },
+              { key: 'days', header: 'Days overdue', align: 'right', sortBy: (r) => r.daysOverdue, value: (r) => r.daysOverdue, cell: (r) => r.daysOverdue },
+              { key: 'guardian', header: 'Guardian', value: (r) => [r.guardianName, r.guardianPhone].filter(Boolean).join(' · '), cell: (r) => <>{r.guardianName}<div className="tiny muted">{r.guardianPhone && <a href={`tel:${r.guardianPhone}`}>{r.guardianPhone}</a>}</div></> },
+              { key: 'due', header: 'Due', align: 'right', sortBy: (r) => r.duePaise, value: (r) => r.duePaise / 100, cell: (r) => <span className="bold" style={{ color: 'var(--bad)' }}>{inr(r.duePaise)}</span> },
+            ]}
+          />
         )}
       </Card>
     </>

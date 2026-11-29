@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronRight, Download, LayoutGrid, LogOut, Search, X } from 'lucide-react';
+import { ChevronRight, Download, LayoutGrid, LogOut, Monitor, Moon, Search, Sun, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useInstallPrompt } from '@/lib/hooks';
 import { Avatar } from '@/ui';
 import { navFor, tabsFor, type NavItem } from './nav';
+import { useTheme } from '@/lib/theme';
 
 type Badges = { notifications: number; circulars: number };
 
@@ -65,6 +66,8 @@ export function MobileTabs({ badges }: { badges: Badges }) {
 function Launcher({ badges, onClose }: { badges: Badges; onClose: () => void }) {
   const auth = useAuth();
   const install = useInstallPrompt();
+  const theme = useTheme();
+  const ThemeIcon = theme.theme === 'dark' ? Moon : theme.theme === 'light' ? Sun : Monitor;
   const { pathname } = useLocation();
   const [q, setQ] = useState('');
   const panel = useRef<HTMLDivElement>(null);
@@ -125,6 +128,7 @@ function Launcher({ badges, onClose }: { badges: Badges; onClose: () => void }) 
         </div>
         <div className="m-menu-foot">
           {install.available && <button type="button" onClick={() => install.prompt()}><Download />Install app</button>}
+          <button type="button" onClick={theme.cycle}><ThemeIcon />{theme.label.replace(' theme', '')}</button>
           <button type="button" className="out" onClick={() => auth.logout()}><LogOut />Sign out</button>
         </div>
       </div>

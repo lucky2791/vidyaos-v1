@@ -27,6 +27,14 @@ export default function Dashboard() {
 
   const att = d.attendance;
   const fees = d.fees;
+  // Both come from data already on this screen: nothing is estimated.
+  const daily: number[] = att?.trend?.map((t: any) => Number(t.percent)) ?? [];
+  const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+  // Not shown beside an empty figure (a holiday, or nothing marked yet).
+  const attendanceChange = daily.length >= 14 && att?.presentPercent != null
+    ? { value: average(daily.slice(-7)) - average(daily.slice(-14, -7)), unit: ' pts', note: 'last 7 school days compared with the 7 before' }
+    : undefined;
+  const months: number[] = fees?.monthly?.map((m: any) => Number(m.collectedPaise)) ?? [];
   const sub = `${fmtDate(d.today, 'long')}${att?.holiday ? ` · Holiday: ${att.holiday}` : ''}`;
 
   if (mobile) {
@@ -102,11 +110,11 @@ export default function Dashboard() {
         <div className="grid grid-4">
           {d.students && <Stat icon={<GraduationCap />} label="Active students" value={d.students.active.toLocaleString('en-IN')} sub={`${d.students.newThisMonth} new this month · ${d.students.girls} girls, ${d.students.boys} boys`} />}
           {att && (
-            <Stat icon={<CalendarCheck />} label="Present today" value={pct(att.presentPercent)} sub={`${att.sectionsMarked} of ${att.sectionsTotal} sections fully marked`}>
+            <Stat icon={<CalendarCheck />} label="Present today" value={pct(att.presentPercent)} change={attendanceChange} sub={`${att.sectionsMarked} of ${att.sectionsTotal} sections fully marked`}>
               <Meter value={att.sectionsTotal ? (100 * att.sectionsMarked) / att.sectionsTotal : 0} />
             </Stat>
           )}
-          {fees && <Stat icon={<Wallet />} label="Collected this month" value={inrShort(fees.collectedMonthPaise)} sub={`${inr(fees.collectedTodayPaise)} today`} />}
+          {fees && <Stat icon={<Wallet />} label="Collected this month" value={inrShort(fees.collectedMonthPaise)} sub={`${inr(fees.collectedTodayPaise)} today · line: last ${months.length} months`} spark={months} />}
           {fees && <Stat icon={<IndianRupee />} label="Outstanding" value={inrShort(fees.outstandingPaise)} sub={<span style={{ color: 'var(--bad)' }}>{inrShort(fees.overduePaise)} overdue · {fees.overdueStudents} students</span>} />}
           {!fees && att && <Stat icon={<AlertTriangle />} label={`Below ${att.lowThreshold}% (30 days)`} value={att.lowAttendance.length} sub="Students needing follow-up" />}
           {!fees && <Stat icon={<Megaphone />} label="Unread alerts" value={d.comms.unreadNotifications} sub="Notifications for you" />}

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Download, FileText, Search } from 'lucide-react';
 import { useApi } from '@/lib/query';
-import { download, openPdf } from '@/lib/api';
+import { api, download, openPdf } from '@/lib/api';
 import { useDebounced, useIsMobile, useSearchState } from '@/lib/hooks';
 import { useAuth } from '@/lib/auth';
 import { fmtDateTime, fullName, inr, METHOD_LABEL, todayLocal } from '@/lib/format';
 import { Badge, Button, Card, Empty, ErrorState, Input, Pager, Select, SkeletonList, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
+import { DataTable, allPages } from '@/ui/DataTable';
 
 export default function PaymentsPage() {
   const { can } = useAuth();
@@ -45,22 +46,20 @@ export default function PaymentsPage() {
             </button>
           ))}</div>
         ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead><tr><th>Receipt</th><th>Date</th><th>Student</th><th>Invoice</th><th>Method</th><th>Collected by</th><th className="t-right">Amount</th><th /></tr></thead>
-              <tbody>{items.map((p) => (
-                <tr key={p.id}>
-                  <td className="mono">{p.receiptNo}</td><td className="nowrap">{fmtDateTime(p.paidAt)}</td>
-                  <td><div className="bold">{fullName(p)}</div><div className="tiny muted">{p.className}-{p.sectionName}</div></td>
-                  <td><div className="mono small">{p.invoiceNumber}</div><div className="tiny muted">{p.periodLabel}</div></td>
-                  <td><Badge tone={p.gateway ? 'brand' : ''}>{METHOD_LABEL[p.method]}{p.gateway ? ' · online' : ''}</Badge>{p.reference && <div className="tiny muted">{p.reference}</div>}</td>
-                  <td className="small">{p.receivedByName ?? <span className="muted">Parent app</span>}</td>
-                  <td className="t-right bold num">{inr(p.amountPaise)}</td>
-                  <td><Button size="sm" variant="ghost" icon={<FileText />} onClick={() => openPdf(`/fees/payments/${p.id}/receipt.pdf`)}>Receipt</Button></td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
+          <DataTable
+            id="payments" title="Payments" rows={items} rowKey={(p) => p.id}
+            exportable={can('reports.read') ? { fileName: 'payments', all: () => allPages((n, size) => api('/fees/payments', { query: { ...params, page: n, pageSize: size } })) } : undefined}
+            columns={[
+              { key: 'receipt', header: 'Receipt', required: true, value: (p) => p.receiptNo, cell: (p) => <span className="mono">{p.receiptNo}</span> },
+              { key: 'date', header: 'Date', value: (p) => fmtDateTime(p.paidAt), cell: (p) => <span className="nowrap">{fmtDateTime(p.paidAt)}</span> },
+              { key: 'student', header: 'Student', value: (p) => `${fullName(p)} (${p.className}-${p.sectionName})`, cell: (p) => <><div className="bold">{fullName(p)}</div><div className="tiny muted">{p.className}-{p.sectionName}</div></> },
+              { key: 'invoice', header: 'Invoice', value: (p) => `${p.invoiceNumber} ${p.periodLabel}`, cell: (p) => <><div className="mono small">{p.invoiceNumber}</div><div className="tiny muted">{p.periodLabel}</div></> },
+              { key: 'method', header: 'Method', value: (p) => `${METHOD_LABEL[p.method]}${p.gateway ? ' (online)' : ''}${p.reference ? ` ${p.reference}` : ''}`, cell: (p) => <><Badge tone={p.gateway ? 'brand' : ''}>{METHOD_LABEL[p.method]}{p.gateway ? ' · online' : ''}</Badge>{p.reference && <div className="tiny muted">{p.reference}</div>}</> },
+              { key: 'by', header: 'Collected by', value: (p) => p.receivedByName ?? 'Parent app', cell: (p) => <span className="small">{p.receivedByName ?? <span className="muted">Parent app</span>}</span> },
+              { key: 'amount', header: 'Amount', align: 'right', value: (p) => p.amountPaise / 100, cell: (p) => <span className="bold">{inr(p.amountPaise)}</span> },
+              { key: 'open', header: 'Receipt PDF', required: true, cell: (p) => <Button size="sm" variant="ghost" icon={<FileText />} onClick={() => openPdf(`/fees/payments/${p.id}/receipt.pdf`)}>Receipt</Button> },
+            ]}
+          />
         )}
         <Pager page={page} pageSize={pageSize} total={res.data?.total ?? 0} onPage={(p) => setF({ page: String(p) })} />
       </Card>

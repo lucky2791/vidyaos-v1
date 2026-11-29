@@ -19,8 +19,13 @@ export function navFor(auth: Auth): NavItem[] {
   if (auth.isPlatform) {
     return [
       { to: '/', label: 'Schools', icon: Building2, group: 'Platform' },
-      { to: '/integrations', label: 'Integrations', icon: KeyRound, group: 'Platform' },
-      { to: '/health', label: 'System health', icon: Activity, group: 'Platform' },
+      { to: '/overview', label: 'Overview', icon: LayoutDashboard, group: 'Platform' },
+      { to: '/billing', label: 'Usage & billing', icon: IndianRupee, group: 'Platform' },
+      { to: '/announcements', label: 'Announcements', icon: Megaphone, group: 'Platform' },
+      { to: '/admins', label: 'Platform admins', icon: Users, group: 'Control' },
+      { to: '/platform-audit', label: 'Audit log', icon: ShieldCheck, group: 'Control' },
+      { to: '/integrations', label: 'Integrations', icon: KeyRound, group: 'Control' },
+      { to: '/health', label: 'System health', icon: Activity, group: 'Control' },
       { to: '/account', label: 'My account', icon: User, group: 'Account' },
     ];
   }
@@ -72,7 +77,7 @@ export function navFor(auth: Auth): NavItem[] {
 /** The four tabs beside the menu button of the phone's bottom bar. Everything else is in the menu. */
 export function tabsFor(auth: Auth): NavItem[] {
   if (auth.isPlatform) {
-    return [{ to: '/', label: 'Schools', icon: Building2 }, { to: '/integrations', label: 'Keys', icon: KeyRound }, { to: '/health', label: 'Health', icon: Activity }, { to: '/account', label: 'Account', icon: User }];
+    return [{ to: '/', label: 'Schools', icon: Building2 }, { to: '/overview', label: 'Overview', icon: LayoutDashboard }, { to: '/billing', label: 'Billing', icon: IndianRupee }, { to: '/health', label: 'Health', icon: Activity }];
   }
   if (auth.isParent) {
     return [

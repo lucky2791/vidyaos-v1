@@ -9,6 +9,7 @@ import { useDebounced, useIsMobile, useSearchState } from '@/lib/hooks';
 import { fmtDate, fullName, inr, inrShort, INVOICE_TONE } from '@/lib/format';
 import { Alert, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Pager, Select, SkeletonList, Stat, errorMessage, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
+import { DataTable, allPages } from '@/ui/DataTable';
 import { ClassSelect, useClasses } from '../shared';
 
 const STATUSES = [
@@ -96,21 +97,20 @@ export default function InvoicesPage() {
               </button>
             ))}</div>
           ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>Invoice</th><th>Student</th><th>Class</th><th>Period</th><th>Due date</th><th>Status</th><th className="t-right">Total</th><th className="t-right">Balance</th></tr></thead>
-                <tbody>{items.map((i) => (
-                  <tr key={i.id} className="clickable" onClick={() => navigate(`/fees/invoices/${i.id}`)}>
-                    <td className="mono">{i.number}</td>
-                    <td><div className="bold">{fullName(i)}</div><div className="tiny muted mono">{i.admissionNo}</div></td>
-                    <td>{i.className}-{i.sectionName}</td><td>{i.periodLabel}</td><td>{fmtDate(i.dueDate)}</td>
-                    <td><Badge tone={INVOICE_TONE[i.status]}>{i.status}</Badge></td>
-                    <td className="t-right num">{inr(i.totalPaise)}</td>
-                    <td className="t-right num bold" style={{ color: i.status === 'overdue' ? 'var(--bad)' : i.totalPaise - i.paidPaise > 0 ? undefined : 'var(--ok)' }}>{inr(i.totalPaise - i.paidPaise)}</td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
+            <DataTable
+              id="invoices" title="Invoices" rows={items} rowKey={(i) => i.id} onRowClick={(i) => navigate(`/fees/invoices/${i.id}`)}
+              exportable={can('reports.read') ? { fileName: 'invoices', all: () => allPages((p, size) => api('/fees/invoices', { query: { ...params, page: p, pageSize: size } })) } : undefined}
+              columns={[
+                { key: 'number', header: 'Invoice', required: true, value: (i) => i.number, cell: (i) => <span className="mono">{i.number}</span> },
+                { key: 'student', header: 'Student', value: (i) => fullName(i), cell: (i) => <><div className="bold">{fullName(i)}</div><div className="tiny muted mono">{i.admissionNo}</div></> },
+                { key: 'class', header: 'Class', value: (i) => `${i.className}-${i.sectionName}`, cell: (i) => `${i.className}-${i.sectionName}` },
+                { key: 'period', header: 'Period', value: (i) => i.periodLabel, cell: (i) => i.periodLabel },
+                { key: 'due', header: 'Due date', value: (i) => fmtDate(i.dueDate), cell: (i) => fmtDate(i.dueDate) },
+                { key: 'status', header: 'Status', value: (i) => i.status, cell: (i) => <Badge tone={INVOICE_TONE[i.status]}>{i.status}</Badge> },
+                { key: 'total', header: 'Total', align: 'right', value: (i) => i.totalPaise / 100, cell: (i) => inr(i.totalPaise) },
+                { key: 'balance', header: 'Balance', align: 'right', value: (i) => (i.totalPaise - i.paidPaise) / 100, cell: (i) => <span className="bold" style={{ color: i.status === 'overdue' ? 'var(--bad)' : i.totalPaise - i.paidPaise > 0 ? undefined : 'var(--ok)' }}>{inr(i.totalPaise - i.paidPaise)}</span> },
+              ]}
+            />
           )}
           <Pager page={page} pageSize={pageSize} total={res.data?.total ?? 0} onPage={(p) => setF({ page: String(p) })} />
         </Card>

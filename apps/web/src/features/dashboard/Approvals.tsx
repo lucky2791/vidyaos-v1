@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/query';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
-import { Button, Card, Empty, useToast } from '@/ui';
+import { Button, Card, useToast } from '@/ui';
 
 interface Pending { id: string; type: 'student' | 'staff'; title: string; fromDate: string; toDate: string; reason: string }
 interface Approvals { leaves: Pending[]; leaveTotal: number; draftExams: number; unreadMessages: number; unmarkedSections: number }
@@ -50,7 +50,7 @@ function Content() {
 
   return (
     <Card title="Waiting for you" pad={false}>
-      {nothing && <Empty icon={<CheckCircle2 />} title="Nothing pending" />}
+      {nothing && <div className="m-item" style={{ cursor: 'default', minHeight: 52 }}><span className="m-icon" style={{ background: 'var(--ok-bg)', color: 'var(--ok)' }}><CheckCircle2 /></span><span className="grow t">Nothing pending</span></div>}
       {d.leaves.map((l) => (
         <div key={l.id} className="m-item" style={{ cursor: 'default', flexWrap: 'wrap' }}>
           <div className="grow" style={{ minWidth: 180 }}>

@@ -8,6 +8,7 @@ import { useDebounced, useIsMobile, useSearchState } from '@/lib/hooks';
 import { timeAgo } from '@/lib/format';
 import { Alert, Avatar, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Pager, Select, SkeletonList, Tabs, Textarea, errorMessage, useConfirm, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
+import { DataTable, allPages } from '@/ui/DataTable';
 
 export default function StaffPage() {
   const [f, setF] = useSearchState({ tab: 'staff', q: '', roleId: '', page: '1' });
@@ -60,25 +61,23 @@ function Staff({ f, setF }: { f: Record<string, string>; setF: (p: Record<string
             </button>
           ))}</div>
         ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead><tr><th>Name</th><th>Role</th><th>Contact</th><th>Class teacher of</th><th>Last sign-in</th><th>Status</th>{can('users.write') && <th />}</tr></thead>
-              <tbody>{items.map((u) => (
-                <tr key={u.id}>
-                  <td><div className="row"><Avatar size="sm" name={u.name} /><div><div className="bold">{u.name}</div><div className="tiny muted">{u.designation}</div></div></div></td>
-                  <td><Badge tone="brand">{u.roleName}</Badge></td>
-                  <td><div className="small">{u.email}</div><div className="tiny muted">{u.phone}</div></td>
-                  <td className="small">{u.sections.length ? u.sections.join(', ') : <span className="muted">—</span>}</td>
-                  <td className="small muted">{u.lastLoginAt ? timeAgo(u.lastLoginAt) : 'Never'}</td>
-                  <td><Badge tone={u.status === 'active' ? 'ok' : ''}>{u.status}</Badge></td>
-                  {can('users.write') && <td className="t-right nowrap">
+          <DataTable
+            id="staff" title="Staff" rows={items} rowKey={(u) => u.id}
+            exportable={can('users.write') ? { fileName: 'staff', all: () => allPages((n, size) => api('/users', { query: { ...params, page: n, pageSize: size } })) } : undefined}
+            columns={[
+              { key: 'name', header: 'Name', required: true, value: (u) => u.name, cell: (u) => <div className="row"><Avatar size="sm" name={u.name} /><div><div className="bold">{u.name}</div><div className="tiny muted">{u.designation}</div></div></div> },
+              { key: 'role', header: 'Role', value: (u) => u.roleName, cell: (u) => <Badge tone="brand">{u.roleName}</Badge> },
+              { key: 'contact', header: 'Contact', value: (u) => [u.email, u.phone].filter(Boolean).join(' · '), cell: (u) => <><div className="small">{u.email}</div><div className="tiny muted">{u.phone}</div></> },
+              { key: 'sections', header: 'Class teacher of', value: (u) => u.sections.join(', '), cell: (u) => <span className="small">{u.sections.length ? u.sections.join(', ') : <span className="muted">—</span>}</span> },
+              { key: 'login', header: 'Last sign-in', value: (u) => (u.lastLoginAt ? timeAgo(u.lastLoginAt) : 'Never'), cell: (u) => <span className="small muted">{u.lastLoginAt ? timeAgo(u.lastLoginAt) : 'Never'}</span> },
+              { key: 'status', header: 'Status', value: (u) => u.status, cell: (u) => <Badge tone={u.status === 'active' ? 'ok' : ''}>{u.status}</Badge> },
+              ...(can('users.write') ? [{ key: 'actions', header: 'Actions', required: true, align: 'right' as const, cell: (u: any) => <div className="nowrap">
                     <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => setEditing(u)}>Edit</Button>
                     {u.id !== me?.user.id && <Button size="sm" variant="ghost" icon={<KeyRound />} onClick={() => reset(u)}>Reset</Button>}
-                  </td>}
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
+                  
+              </div> }] : []),
+            ]}
+          />
         )}
         <Pager page={page} pageSize={25} total={res.data?.total ?? 0} onPage={(p) => setF({ page: String(p) })} />
       </Card>
