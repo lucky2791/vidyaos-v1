@@ -91,7 +91,7 @@ Then edit `.env` with these values:
 | `JWT_SECRET` | Long random string |
 | `OTP_DEV_ECHO` | `false` |
 | `RUN_WORKER_IN_PROCESS` | `true` |
-| `SERVE_WEB_DIST` | `/opt/vidyaos/apps/web/dist` |
+| `SERVE_WEB_DIST` | `/opt/vidyaos/frontend/app/dist` |
 | `PUBLIC_APP_URL` / `CORS_ORIGINS` | `https://your-domain` |
 | VAPID, SMS and Razorpay keys | Your keys |
 
@@ -119,7 +119,7 @@ With `RUN_WORKER_IN_PROCESS=true`, one process does everything. When you run the
 | `SERVE_WEB_DIST` | Path of the built PWA, so the API serves it on the same origin |
 | `OTP_DEV_ECHO` | `true` returns the OTP in the API response. **Development only.** |
 | `SMS_PROVIDER`, `SMS_WEBHOOK_URL`, `SMS_WEBHOOK_TOKEN` | `log`, or `webhook`: POSTs `{to, message, template, vars}` to your DLT-registered SMS provider or bridge |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push keys. Generate with `npm run vapid -w apps/api`. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push keys. Generate with `npm run vapid -w backend`. |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Live payments. Webhook URL: `https://DOMAIN/api/payments/webhook/razorpay`, event `payment.captured`. |
 | `MOCK_GATEWAY_SECRET` | Signing key for the test gateway |
 | `AUTH_RATE_LIMIT_PER_MIN`, `API_RATE_LIMIT_PER_MIN` | Per-IP limits (defaults 10 and 600) |

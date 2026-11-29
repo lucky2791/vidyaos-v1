@@ -6,7 +6,7 @@ After=network.target postgresql.service
 [Service]
 Type=simple
 User=vidyaos
-WorkingDirectory=/opt/vidyaos/apps/api
+WorkingDirectory=/opt/vidyaos/backend
 EnvironmentFile=/opt/vidyaos/.env
 ExecStartPre=/usr/bin/node dist/scripts/migrate.js
 ExecStart=/usr/bin/node dist/main.js

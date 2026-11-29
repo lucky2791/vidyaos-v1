@@ -2,11 +2,11 @@ node_modules/
 dist/
 dist-e2e/
 .next/
-apps/site/out/
+frontend/website/out/
 next-env.d.ts
 *.tsbuildinfo
 .env.local
 .env
-apps/web/test-results/
-apps/web/playwright-report/
+frontend/app/test-results/
+frontend/app/playwright-report/
 *.log

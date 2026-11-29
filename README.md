@@ -26,6 +26,15 @@ The platform admin also has an **Integrations** screen for the SMS, Razorpay, pu
 
 **School buses:** routes, stops and riders; a driver screen to start a trip and mark who got on and off; parents follow the bus on a map. The driver's phone must keep the app open with the screen on. Demo driver: `driver@kvp.school`.
 
+## Folders
+
+| Folder | What it is |
+| --- | --- |
+| `backend/` | API, database migrations, background worker, tests |
+| `frontend/app/` | The school app (installable web app) used after signing in |
+| `frontend/website/` | The public marketing website |
+| `deploy/`, `docs/` | Server setup files and documentation |
+
 ## Run on Windows with one command
 
 ```powershell
@@ -79,20 +88,20 @@ sudo -u postgres psql -c "create database vidyaos owner vidya_owner;"
 
 # 3. Environment
 cp .env.example .env                       # then set JWT_SECRET (openssl rand -hex 32)
-npm run vapid -w apps/api                  # paste the two VAPID_* lines into .env (push notifications)
+npm run vapid -w backend                  # paste the two VAPID_* lines into .env (push notifications)
 
 # 4. Schema + demo data
 npm run db:reset                           # migrate (fresh) + seed
 
 # 5. Run (two terminals)
-npm run dev -w apps/api                    # API      → http://localhost:4000  (docs: /api/docs)
-npm run dev -w apps/web                    # Web/PWA  → http://localhost:5173
+npm run dev -w backend                    # API      → http://localhost:4000  (docs: /api/docs)
+npm run dev -w frontend/app                    # Web/PWA  → http://localhost:5173
 ```
 
 To test the installable PWA and offline mode locally, use the production build. The service worker only runs in builds.
 
 ```bash
-npm run build -w apps/web && npm run preview -w apps/web   # → http://localhost:4173
+npm run build -w frontend/app && npm run preview -w frontend/app   # → http://localhost:4173
 ```
 
 ### Demo accounts
@@ -177,14 +186,14 @@ vidyaos/
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev -w apps/api` | API with reload, worker inside the process (`RUN_WORKER_IN_PROCESS=true`) |
-| `npm run dev -w apps/web` | Vite dev server (proxies `/api` to :4000) |
+| `npm run dev -w backend` | API with reload, worker inside the process (`RUN_WORKER_IN_PROCESS=true`) |
+| `npm run dev -w frontend/app` | Vite dev server (proxies `/api` to :4000) |
 | `npm run db:migrate` / `npm run db:seed` / `npm run db:reset` | Schema, demo data, or both from scratch |
 | `npm test` | API test suite. Uses a separate `<db>_test` database that is reset on every run. |
-| `npm run build -w apps/web && npm run test:e2e -w apps/web` | Browser tests on desktop + mobile. Set `PW_CHROME_PATH` to use an installed Chrome. |
-| `npm run openapi -w apps/api` | Writes `docs/openapi.json` |
-| `npm run icons -w apps/web` | Regenerates icons and splash screens from the logo |
-| `npm run build` | Production builds of API (`apps/api/dist`) and PWA (`apps/web/dist`) |
+| `npm run build -w frontend/app && npm run test:e2e -w frontend/app` | Browser tests on desktop + mobile. Set `PW_CHROME_PATH` to use an installed Chrome. |
+| `npm run openapi -w backend` | Writes `docs/openapi.json` |
+| `npm run icons -w frontend/app` | Regenerates icons and splash screens from the logo |
+| `npm run build` | Production builds of API (`backend/dist`) and PWA (`frontend/app/dist`) |
 
 For the API test database, create it once:
 

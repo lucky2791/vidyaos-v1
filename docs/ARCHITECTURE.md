@@ -5,8 +5,8 @@
 ![request flow: PWA → Caddy/nginx → Fastify API → PostgreSQL; worker → outbox → Web Push/SMS](./architecture.svg)
 
 - **One TypeScript monorepo** (npm workspaces):
-  - `apps/api` is a modular-monolith API.
-  - `apps/web` is one React PWA. It serves every role on every screen size.
+  - `backend` is a modular-monolith API.
+  - `frontend/app` is one React PWA. It serves every role on every screen size.
 - **PostgreSQL is the system of record and the job queue.** Background jobs live in an `outbox` table, so production needs no Redis.
 - **Multi-tenant through row-level security (RLS).** Every request runs in a transaction that sets `app.school_id`. Postgres policies on every school table then hide other schools' rows. They also refuse writes to other schools' rows, even if application code has a bug.
 

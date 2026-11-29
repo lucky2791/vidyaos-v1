@@ -56,7 +56,7 @@ if (-not $UseEnv) {
     # Push notification keys for this computer only, kept outside the project folder.
     $vapid = Join-Path $data 'vapid.env'
     if (-not (Test-Path $vapid)) {
-        npm run vapid -w apps/api | Where-Object { $_ -match '^VAPID_(PUBLIC|PRIVATE)_KEY=' } | Set-Content -Encoding ascii $vapid
+        npm run vapid -w backend | Where-Object { $_ -match '^VAPID_(PUBLIC|PRIVATE)_KEY=' } | Set-Content -Encoding ascii $vapid
     }
     Get-Content $vapid | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v.Trim() }
 
@@ -109,11 +109,11 @@ if ($UseEnv) {
 
 # The web app must be a production build, otherwise the service worker (offline, push) is switched off.
 $env:NODE_ENV = 'production'
-npm run build -w apps/web
+npm run build -w frontend/app
 if ($LASTEXITCODE -ne 0) { throw 'Web build failed.' }
 if ($UseEnv) { Remove-Item env:NODE_ENV } else { $env:NODE_ENV = 'development' }
 # Phones download this to trust the certificate. It holds no secret (the key stays in the data folder).
-if ($Lan -and -not $Http) { Copy-Item (Join-Path $tls 'ca.crt') 'apps\web\dist\vidyaos-ca.crt' -Force }
+if ($Lan -and -not $Http) { Copy-Item (Join-Path $tls 'ca.crt') 'frontend\app\dist\vidyaos-ca.crt' -Force }
 
 Write-Host ''
 Write-Host "App:      $url"
@@ -125,13 +125,13 @@ if ($UseEnv) { Write-Host 'Database: the one in .env (live data)' } else { Write
 Write-Host ''
 
 # The API runs in the background of this window; the web server runs in front.
-$api = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c npm run dev -w apps/api' -NoNewWindow -PassThru
+$api = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c npm run dev -w backend' -NoNewWindow -PassThru
 $daily = $null
 if (-not $UseEnv) {
     $daily = Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$backupScript`" -Dir `"$backups`" -Port $port -EveryHours 24" -NoNewWindow -PassThru
 }
 $bind = if ($Lan) { '0.0.0.0' } else { 'localhost' }
-Set-Location apps\web
+Set-Location frontend\app
 try { & npx.cmd vite preview --port 4173 --host $bind --strictPort }
 finally {
     taskkill /T /F /PID $api.Id | Out-Null
