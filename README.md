@@ -62,7 +62,7 @@ Good to know:
 - The platform admin sees failed jobs, errors and the last backup under **System health**.
 - The computer must stay on and awake. If its address changes, install links change; reserve the address in the router.
 - Keep `..\vidyaos-localdb\lan\ca.key` private.
-- The demo accounts all use a known password. Use `-Lan` only on a network you trust, and do not enter real student data into the demo database.
+- With the demo database the login page lists the demo accounts and their password, and shows the OTP, so that testing is easy. Anyone on the network can therefore sign in, also as platform admin: use `-Lan` only on a network you trust, and do not enter real student data or real API keys into the demo database. With `-UseEnv` none of this is shown.
 - Outside this network (parents at home, a bus on the road) the app cannot be reached. That needs a server with a domain: see `DEPLOYMENT.md`.
 
 ## Quick start (local)

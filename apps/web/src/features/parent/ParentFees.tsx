@@ -48,6 +48,7 @@ export default function ParentFees() {
                       <div className="s">{i.number} · due {fmtDate(i.dueDate, 'short')}{i.lateFeePaise ? ` · late fee ${inr(i.lateFeePaise)}` : ''}</div>
                     </div>
                     <div className="right"><div className="bold num">{inr(unpaid ? i.balancePaise : i.totalPaise)}</div><Badge tone={INVOICE_TONE[i.status]}>{i.status === 'partial' ? 'part paid' : i.status}</Badge></div>
+                    <Button size="sm" variant="ghost" icon={<FileText />} aria-label={`Invoice PDF ${i.periodLabel}`} onClick={() => openPdf(`/fees/invoices/${i.id}/invoice.pdf`)}>PDF</Button>
                     {unpaid && online && <Button variant="primary" size="sm" onClick={() => setPaying({ ...i, studentName: `${child.firstName} ${child.lastName}` })}>Pay</Button>}
                   </div>
                 );

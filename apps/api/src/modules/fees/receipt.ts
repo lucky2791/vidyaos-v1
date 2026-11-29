@@ -1,10 +1,7 @@
-import PDFDocument from 'pdfkit';
 import type { Tx } from '../../core/db.js';
 import { notFound } from '../../core/errors.js';
-import { withHindi } from '../../core/pdf.js';
+import { buildPdf, colourOf, dateTimeText, factBox, line, money, MUTED, signatures, stamp, table, tint, letterhead } from '../../core/pdfdesign.js';
 import { rupeesInWords } from './fees.domain.js';
-
-const inr = (paise: number) => 'Rs. ' + (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export async function loadReceipt(tx: Tx, paymentId: string) {
   const [p] = await tx<any[]>`
@@ -21,65 +18,45 @@ export async function loadReceipt(tx: Tx, paymentId: string) {
   return { ...p, lines };
 }
 
-/** Renders an A5 fee receipt as a PDF buffer. */
+export const METHOD_NAME: Record<string, string> = { upi: 'UPI', card: 'Card', netbanking: 'Net banking', cash: 'Cash', cheque: 'Cheque', bank_transfer: 'Bank transfer' };
+
+/** An A5 fee receipt. */
 export function renderReceiptPdf(r: Awaited<ReturnType<typeof loadReceipt>>, brand = '#2D5BFF'): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const doc = withHindi(new PDFDocument({ size: 'A5', margin: 36, info: { Title: `Receipt ${r.receiptNo}`, Author: r.schoolName } }));
-    const chunks: Buffer[] = [];
-    doc.on('data', (c) => chunks.push(c));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
+  const M = 30;
+  const color = colourOf(brand);
+  return buildPdf({ size: 'A5', margin: M, info: { Title: `Receipt ${r.receiptNo}`, Author: r.schoolName } }, (doc) => {
+    const W = doc.page.width - M * 2;
+    let y = letterhead(doc, { name: r.schoolName, address: r.schoolAddress, city: r.schoolCity, phone: r.schoolPhone, email: r.schoolEmail, brand: color }, 'FEE RECEIPT', r.receiptNo, M);
 
-    const W = doc.page.width - 72;
-    doc.rect(0, 0, doc.page.width, 86).fill(brand);
-    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(16).text(r.schoolName, 36, 26, { width: W });
-    doc.font('Helvetica').fontSize(8.5).text([r.schoolAddress, r.schoolCity].filter(Boolean).join(', ') || ' ', { width: W });
-    doc.text([r.schoolPhone, r.schoolEmail].filter(Boolean).join('  ·  ') || ' ', { width: W });
-
-    doc.fillColor('#111827').font('Helvetica-Bold').fontSize(13).text('FEE RECEIPT', 36, 104);
-    doc.font('Helvetica').fontSize(9).fillColor('#4B5563');
-    const meta: [string, string][] = [
-      ['Receipt no.', r.receiptNo],
-      ['Date', new Date(r.paidAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })],
+    y = factBox(doc, [
       ['Student', `${r.firstName} ${r.lastName}`.trim()],
+      ['Date', dateTimeText(r.paidAt)],
       ['Admission no.', r.admissionNo],
       ['Class', `${r.className} - ${r.sectionName}`],
       ['Invoice', `${r.invoiceNumber} (${r.periodLabel})`],
-      ['Paid by', `${r.method.replace('_', ' ').toUpperCase()}${r.reference ? ` · ${r.reference}` : ''}${r.gatewayPaymentId ? ` · ${r.gatewayPaymentId}` : ''}`],
-    ];
-    let y = 128;
-    for (const [k, v] of meta) {
-      doc.fillColor('#6B7280').text(k, 36, y, { width: 90 });
-      doc.fillColor('#111827').text(v, 130, y, { width: W - 94 });
-      y += 15;
-    }
+      ['Paid by', `${METHOD_NAME[r.method] ?? r.method}${r.reference ? ` | ${r.reference}` : r.gatewayPaymentId ? ` | ${r.gatewayPaymentId}` : ''}`],
+    ], M, y, W, color) + 10;
 
-    y += 8;
-    doc.moveTo(36, y).lineTo(36 + W, y).strokeColor('#E5E7EB').stroke();
-    y += 8;
-    doc.font('Helvetica-Bold').fillColor('#374151').text('Fee head', 36, y).text('Amount', 36, y, { width: W, align: 'right' });
-    y += 16;
-    doc.font('Helvetica').fillColor('#111827');
-    const rows: [string, number][] = [...r.lines.map((l: any) => [l.description, l.amountPaise] as [string, number])];
-    if (r.lateFeePaise) rows.push(['Late fee', r.lateFeePaise]);
-    if (r.discountPaise) rows.push(['Discount', -r.discountPaise]);
-    for (const [d, a] of rows) {
-      doc.text(d, 36, y, { width: W - 100 }).text(inr(a), 36, y, { width: W, align: 'right' });
-      y += 14;
-    }
-    y += 4;
-    doc.moveTo(36, y).lineTo(36 + W, y).strokeColor('#E5E7EB').stroke();
-    y += 10;
-    doc.font('Helvetica-Bold').fontSize(11).fillColor(brand).text('Amount received', 36, y).text(inr(r.amountPaise), 36, y, { width: W, align: 'right' });
-    y += 18;
-    doc.font('Helvetica-Oblique').fontSize(8.5).fillColor('#4B5563').text(rupeesInWords(r.amountPaise), 36, y, { width: W });
-    y += 18;
+    const rows: string[][] = r.lines.map((l: any, i: number) => [String(i + 1), l.description, money(l.amountPaise)]);
+    if (r.lateFeePaise) rows.push(['', 'Late fee', money(r.lateFeePaise)]);
+    if (r.discountPaise) rows.push(['', 'Concession', `- ${money(r.discountPaise)}`]);
+    y = table(doc, [{ label: '#', width: 8 }, { label: 'Fee head (this invoice)', width: 62 }, { label: 'Amount (Rs.)', width: 30, align: 'right' }], rows, M, y, W, {
+      brand: color, rowHeight: 16, size: 8.5, bottom: 190, footer: ['', 'Invoice total', money(r.subtotalPaise + r.lateFeePaise - r.discountPaise)],
+    }) + 10;
+
+    doc.roundedRect(M, y, W, 42, 6).fillAndStroke(tint(color, 0.1), color);
+    line(doc, 'AMOUNT RECEIVED', M + 10, y + 7, W / 2, { size: 7, color: MUTED });
+    line(doc, `Rs. ${money(r.amountPaise)}`, M + W / 2, y + 7, W / 2 - 10, { size: 15, bold: true, color, align: 'right' });
+    line(doc, rupeesInWords(r.amountPaise), M + 10, y + 28, W - 20, { size: 8 });
+    y += 50;
+
     const balance = Math.max(0, r.subtotalPaise + r.lateFeePaise - r.discountPaise - r.paidPaise);
-    doc.font('Helvetica').fontSize(9).fillColor('#111827').text(`Invoice balance after all payments: ${inr(balance)}`, 36, y);
+    line(doc, 'Balance on this invoice after all payments', M, y, W - 100, { size: 8.5, color: MUTED });
+    line(doc, `Rs. ${money(balance)}`, M + W - 100, y, 100, { size: 9, bold: true, align: 'right' });
+    y += 22;
 
-    doc.fontSize(7.5).fillColor('#9CA3AF').text(
-      `Computer-generated receipt${r.receivedByName ? ` · Collected by ${r.receivedByName}` : ''} · Powered by VidyaOS`,
-      36, doc.page.height - 50, { width: W, align: 'center' });
-    doc.end();
-  });
+    stamp(doc, balance === 0 ? 'PAID' : 'PART PAID', balance === 0 ? '#047857' : '#B45309', M + 4, Math.min(y, doc.page.height - 100));
+    if (r.receivedByName) line(doc, r.receivedByName, doc.page.width - M - 140, doc.page.height - 71, 140, { size: 8.5, align: 'center' });
+    signatures(doc, ['Received by / Authorised signatory'], M, doc.page.height - 58);
+  }, { note: 'Computer-generated receipt. Please keep it for your records. Powered by VidyaOS', margin: M, pageNumbers: true });
 }

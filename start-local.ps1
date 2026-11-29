@@ -94,12 +94,15 @@ if ($Lan) {
     }
     $env:PUBLIC_APP_URL = $url
     $env:CORS_ORIGINS = $url
-    # Others on the network must not be able to read an OTP off the screen or see the demo logins.
-    # (The code is printed in this window instead.)
-    $env:OTP_DEV_ECHO = 'false'
+}
+
+# The demo database is for testing: the login page lists its accounts, also on the network.
+# With the real database neither those accounts nor an OTP are ever shown on screen.
+if ($UseEnv) {
     $env:VITE_DEMO_MODE = 'false'
+    if ($Lan) { $env:OTP_DEV_ECHO = 'false' }
 } else {
-    $env:VITE_DEMO_MODE = if ($UseEnv) { 'false' } else { 'true' }
+    $env:VITE_DEMO_MODE = 'true'
 }
 
 # The web app must be a production build, otherwise the service worker (offline, push) is switched off.

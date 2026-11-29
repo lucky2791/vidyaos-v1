@@ -59,6 +59,14 @@ describe('fees API', () => {
     const pdf = await call(a, 'GET', `/api/fees/payments/${p2.body.paymentId}/receipt.pdf`);
     expect(pdf.headers['content-type']).toBe('application/pdf');
     expect(pdf.raw.startsWith('%PDF')).toBe(true);
+    const invoice = await call(a, 'GET', `/api/fees/invoices/${inv.id}/invoice.pdf`);
+    expect(invoice.headers['content-type']).toBe('application/pdf');
+    expect(invoice.raw.startsWith('%PDF')).toBe(true);
+    // Another school's staff and a parent of another child cannot print it.
+    expect((await call(await login('accounts@gvc.school'), 'GET', `/api/fees/invoices/${inv.id}/invoice.pdf`)).status).toBe(404);
+    const parent = await parentLogin();
+    const mine = (await call(parent, 'GET', '/api/parent/home')).body.children.map((c: any) => c.id);
+    if (!mine.includes(inv.studentId)) expect((await call(parent, 'GET', `/api/fees/invoices/${inv.id}/invoice.pdf`)).status).toBe(404);
   });
 
   it('online payment: order → test checkout → verify (idempotent), tampered signature refused', async () => {

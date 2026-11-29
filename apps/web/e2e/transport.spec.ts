@@ -6,6 +6,7 @@ const noTiles = (page: Page) => page.route('**/tile.openstreetmap.org/**', (r) =
 const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 
 test('driver runs a trip and the parent follows the bus', async ({ page, browser }, info) => {
+  test.setTimeout(90_000); // two people, two devices
   const errors = trackErrors(page);
   const context = await browser.newContext({ ...info.project.use, permissions: ['geolocation'], geolocation: { latitude: 25.3109, longitude: 82.9877 } });
   const driver = await context.newPage();

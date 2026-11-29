@@ -22,7 +22,7 @@ export default function InvoiceDetail() {
   return (
     <Page title={inv.number} back="/fees" sub={`${inv.periodLabel} · ${fullName(inv)} · ${inv.className}-${inv.sectionName}`} crumbs={<><Link to="/fees">Fees</Link> / {inv.number}</>}
       actions={<>
-        <Button icon={<Printer />} onClick={() => window.print()}>Print</Button>
+        <Button icon={<Printer />} onClick={() => openPdf(`/fees/invoices/${id}/invoice.pdf`)}>Print invoice</Button>
         {open && can('fees.write') && <Button icon={<BadgePercent />} onClick={() => setModal('discount')}>Concession</Button>}
         {open && can('fees.write') && inv.paidPaise === 0 && <Button icon={<Ban />} onClick={() => setModal('cancel')}>Cancel</Button>}
         {open && can('fees.collect') && <Button variant="primary" icon={<HandCoins />} onClick={() => setModal('collect')}>Collect payment</Button>}

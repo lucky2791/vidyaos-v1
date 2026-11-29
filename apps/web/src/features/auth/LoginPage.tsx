@@ -10,6 +10,7 @@ const DEMO_ACCOUNTS = [
   { label: 'Principal', id: 'principal@kvp.school' },
   { label: 'Accountant', id: 'accounts@kvp.school' },
   { label: 'Class teacher', id: 'teacher@kvp.school' },
+  { label: 'Bus driver', id: 'driver@kvp.school' },
   { label: 'Parent (2 schools)', id: '9876500001' },
   { label: 'Platform admin', id: 'admin@ethersoftex.org' },
 ];

@@ -6,6 +6,7 @@ import { audit, isoDate, offsetOf, pageQuery, toCsv } from '../../core/util.js';
 import { getSetting } from '../settings/settings.service.js';
 import { applyOverdue, assertInvoiceAccess, generateInvoices, getInvoice, recordPayment } from './fees.service.js';
 import { loadReceipt, renderReceiptPdf } from './receipt.js';
+import { loadInvoicePdf, renderInvoicePdf } from './invoicepdf.js';
 
 const id = z.object({ id: z.string().uuid() });
 const frequency = z.enum(['monthly', 'quarterly', 'annual', 'one_time']);
@@ -222,6 +223,17 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
         { key: 'reference', label: 'reference' }, { key: 'amount', label: 'amount_inr' }, { key: 'receivedByName', label: 'received_by' },
       ]);
       return reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="payments.csv"').send(csv);
+    });
+
+  app.get('/fees/invoices/:id/invoice.pdf', { schema: { tags, summary: 'Invoice PDF (parents: own children only)', params: id } },
+    async (req, reply) => {
+      const { data, brand } = await withTenant(req, async (tx) => {
+        await assertInvoiceAccess(tx, authOf(req), req.params.id);
+        return { data: await loadInvoicePdf(tx, req.params.id), brand: await getSetting(tx, schoolOf(req), 'branding.primary_color') };
+      });
+      const pdf = await renderInvoicePdf(data, brand);
+      return reply.header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `inline; filename="${data.inv.number}.pdf"`).send(pdf);
     });
 
   app.get('/fees/payments/:id/receipt.pdf', { schema: { tags, summary: 'Receipt PDF (parents: own children only)', params: id } },

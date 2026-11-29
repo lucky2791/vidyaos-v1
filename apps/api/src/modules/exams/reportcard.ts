@@ -1,7 +1,6 @@
-import PDFDocument from 'pdfkit';
 import type { Tx } from '../../core/db.js';
 import { notFound } from '../../core/errors.js';
-import { withHindi } from '../../core/pdf.js';
+import { buildPdf, colourOf, dateText, factBox, INK, letterhead, line, MUTED, signatures, table, tint } from '../../core/pdfdesign.js';
 import { studentResults } from './exams.routes.js';
 
 /** Data for one report card per student. Students without published marks in the exam are left out. */
@@ -13,7 +12,7 @@ export async function loadReportCards(tx: Tx, examId: string, studentIds: string
     const [student] = await tx<any[]>`
       select st.first_name, st.last_name, st.admission_no, st.roll_no, c.name as class_name, se.name as section_name, u.name as class_teacher_name,
         s.name as school_name, s.address as school_address, s.city as school_city, s.phone as school_phone, s.email as school_email,
-        s.board, s.brand_color, y.name as year_name,
+        s.board, s.brand_color, y.name as year_name, e.grading, e.published_at,
         (select round(100.0 * count(*) filter (where status in ('P','L','H')) / nullif(count(*), 0), 1) from attendance a
           where a.student_id = st.id and a.date between y.starts_on and y.ends_on) as attendance_percent
       from students st join classes c on c.id = st.class_id join sections se on se.id = st.section_id
@@ -28,77 +27,102 @@ export async function loadReportCards(tx: Tx, examId: string, studentIds: string
 
 type Card = Awaited<ReturnType<typeof loadReportCards>>[number];
 
+const MARGIN = 44;
+
 /** One A4 page per student. */
 export function renderReportCards(cards: Card[]): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const doc = withHindi(new PDFDocument({ size: 'A4', margin: 48, autoFirstPage: false, info: { Title: `Report card · ${cards[0].examName}`, Author: cards[0].schoolName } }));
-    const chunks: Buffer[] = [];
-    doc.on('data', (c) => chunks.push(c));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
+  return buildPdf({ size: 'A4', margin: MARGIN, autoFirstPage: false, info: { Title: `Report card · ${cards[0].examName}`, Author: cards[0].schoolName } }, (doc) => {
     for (const card of cards) draw(doc, card);
-    doc.end();
-  });
+  }, { note: 'Powered by VidyaOS', margin: MARGIN });
+}
+
+/** "A1 91-100, A2 81-90 ..." for the grading table the result was published with. */
+function scaleOf(grading: Card['grading']) {
+  if (!grading || grading.mode === 'marks') return [];
+  const bands = [...grading.bands].sort((a: any, b: any) => b.minPercent - a.minPercent);
+  return bands.map((b: any, i: number) => [b.grade, `${b.minPercent}-${i === 0 ? 100 : bands[i - 1].minPercent - 1}`] as [string, string]);
 }
 
 function draw(doc: PDFKit.PDFDocument, r: Card) {
   doc.addPage();
-  const L = 48;
-  const W = doc.page.width - 96;
-  const brand = r.brandColor || '#2D5BFF';
-  doc.rect(0, 0, doc.page.width, 100).fill(brand);
-  doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(19).text(r.schoolName, L, 28, { width: W });
-  doc.font('Helvetica').fontSize(9).text([r.schoolAddress, r.schoolCity].filter(Boolean).join(', ') || ' ', { width: W });
-  doc.text([r.schoolPhone, r.schoolEmail, r.board].filter(Boolean).join('  ·  ') || ' ', { width: W });
+  const M = MARGIN;
+  const W = doc.page.width - M * 2;
+  const brand = colourOf(r.brandColor);
+  const frame = () => doc.roundedRect(18, 18, doc.page.width - 36, doc.page.height - 36, 8).lineWidth(0.8).strokeColor(tint(brand, 0.45)).stroke().lineWidth(1);
+  frame();
 
-  doc.fillColor('#111827').font('Helvetica-Bold').fontSize(14).text(`REPORT CARD · ${r.examName}`, L, 124, { width: W });
-  doc.font('Helvetica').fontSize(9).fillColor('#6B7280').text(`Academic year ${r.yearName}`, { width: W });
+  let y = letterhead(doc, { name: r.schoolName, address: r.schoolAddress, city: r.schoolCity, phone: r.schoolPhone, email: r.schoolEmail, board: r.board, brand }, 'REPORT CARD', `Academic year ${r.yearName}`, M);
+  line(doc, r.examName, M, y, W, { size: 13, bold: true, align: 'center' });
+  y += 24;
 
-  const meta: [string, string][] = [
+  y = factBox(doc, [
     ['Student', `${r.firstName} ${r.lastName}`.trim()],
     ['Admission no.', r.admissionNo],
-    ['Class', `${r.className} - ${r.sectionName}${r.rollNo ? `  ·  Roll ${r.rollNo}` : ''}`],
+    ['Class', `${r.className} - ${r.sectionName}`],
+    ['Roll no.', r.rollNo ? String(r.rollNo) : '-'],
     ['Class teacher', r.classTeacherName ?? '-'],
-    ['Attendance (year)', r.attendancePercent === null ? '-' : `${r.attendancePercent}%`],
+    ['Attendance (this year)', r.attendancePercent === null ? '-' : `${r.attendancePercent}%`],
+  ], M, y, W, brand, 3) + 14;
+
+  const graded = r.subjects.some((s: any) => s.grade);
+  // Long subject lists use tighter rows and may continue on a second page.
+  y = table(doc, [
+    { label: 'Subject', width: 40 }, { label: 'Max marks', width: 15, align: 'right' }, { label: 'Obtained', width: 15, align: 'right' },
+    { label: 'Percent', width: 14, align: 'right' }, { label: graded ? 'Grade' : 'Result', width: 16, align: 'center' },
+  ], r.subjects.map((s: any) => [
+    s.subject, String(s.maxMarks), s.absent ? 'AB' : String(Number(s.marks)), s.absent ? '-' : `${s.percent}%`, s.grade ?? (s.passed ? 'Pass' : 'Not passed'),
+  ]), M, y, W, {
+    brand, rowHeight: r.subjects.length > 10 ? 18 : 22, size: 10, bottom: 70,
+    footer: ['Total', String(r.total.maxMarks), String(Number(r.total.marks)), `${r.total.percent}%`, r.total.grade ?? '-'],
+  }) + 16;
+
+  // Everything below the marks stays together.
+  if (y > doc.page.height - 300) {
+    doc.addPage();
+    frame();
+    // A second page must still say whose it is.
+    line(doc, `${`${r.firstName} ${r.lastName}`.trim()}  |  ${r.admissionNo}  |  ${r.examName} (continued)`, M, 40, W, { size: 9, bold: true });
+    y = 62;
+  }
+
+  const tiles: [string, string, string?][] = [
+    ['Percentage', `${r.total.percent}%`], ['Overall grade', r.total.grade ?? '-'],
+    ['Result', r.total.passed ? 'PASS' : 'NOT PASSED', r.total.passed ? '#047857' : '#B91C1C'],
   ];
-  let y = 172;
-  doc.fontSize(10);
-  for (const [k, v] of meta) {
-    doc.fillColor('#6B7280').text(k, L, y, { width: 110 });
-    doc.fillColor('#111827').text(v, L + 120, y, { width: W - 120 });
-    y += 17;
+  const tw = (W - 20) / 3;
+  tiles.forEach(([label, value, tone], i) => {
+    const x = M + i * (tw + 10);
+    doc.roundedRect(x, y, tw, 48, 6).fillAndStroke(tint(brand, 0.08), tint(brand, 0.35));
+    line(doc, label.toUpperCase(), x, y + 8, tw, { size: 7, color: MUTED, align: 'center' });
+    line(doc, value, x + 6, y + 22, tw - 12, { size: 17, bold: true, color: tone ?? INK, align: 'center' });
+  });
+  y += 62;
+
+  const scale = scaleOf(r.grading);
+  if (scale.length) {
+    line(doc, 'Grade scale (percent)', M, y, W, { size: 8, bold: true, color: MUTED });
+    y += 13;
+    const sw = W / Math.max(scale.length, 6);
+    // More grades than fit in one row wrap to the next.
+    const perRow = Math.min(scale.length, 10);
+    scale.forEach(([grade, range], i) => {
+      const w = scale.length > 10 ? W / perRow : sw;
+      const x = M + (i % perRow) * w;
+      const top = y + Math.floor(i / perRow) * 28;
+      doc.rect(x, top, w, 26).lineWidth(0.6).strokeColor('#D9DDE3').stroke().lineWidth(1);
+      line(doc, grade, x + 2, top + 4, w - 4, { size: 9, bold: true, align: 'center' });
+      line(doc, range, x + 2, top + 16, w - 4, { size: 7, color: MUTED, align: 'center' });
+    });
+    y += Math.ceil(scale.length / perRow) * 28 + 10;
   }
 
-  const row = (cells: string[], bold = false) => {
-    doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(10).fillColor('#111827');
-    doc.text(cells[0], L, y, { width: 210, lineBreak: false, ellipsis: true });
-    doc.text(cells[1], L + 215, y, { width: 80, align: 'right' });
-    doc.text(cells[2], L + 300, y, { width: 80, align: 'right' });
-    doc.text(cells[3], L + 385, y, { width: W - 385, align: 'right' });
-    y += 18;
-  };
-  const rule = () => { doc.moveTo(L, y).lineTo(L + W, y).strokeColor('#E5E7EB').stroke(); y += 8; };
-  y += 12;
-  rule();
-  row(['Subject', 'Max marks', 'Obtained', 'Grade'], true);
-  rule();
-  for (const s of r.subjects) {
-    // Long mark lists continue on a new page.
-    if (y > doc.page.height - 170) { doc.addPage(); y = 60; }
-    row([s.subject, String(s.maxMarks), s.absent ? 'AB' : String(s.marks), s.grade ?? (s.passed ? '-' : 'Not passed')]);
+  const remarksH = Math.min(70, doc.page.height - 135 - y);
+  if (remarksH > 34) {
+    doc.roundedRect(M, y, W, remarksH, 6).lineWidth(0.8).strokeColor('#C9CED6').stroke().lineWidth(1);
+    line(doc, "Class teacher's remarks", M + 10, y + 8, W - 20, { size: 8, bold: true, color: MUTED });
+    for (let ry = y + 38; ry < y + remarksH - 6; ry += 20) doc.moveTo(M + 10, ry).lineTo(M + W - 10, ry).lineWidth(0.5).dash(1, { space: 2 }).strokeColor('#9CA3AF').stroke().undash().lineWidth(1);
   }
-  rule();
-  row(['Total', String(r.total.maxMarks), String(r.total.marks), r.total.grade ?? '-'], true);
-  y += 8;
-  doc.font('Helvetica-Bold').fontSize(12).fillColor(brand)
-    .text(`Percentage: ${r.total.percent}%     Result: ${r.total.passed ? 'PASS' : 'NOT PASSED'}`, L, y, { width: W });
 
-  const sign = doc.page.height - 110;
-  doc.font('Helvetica').fontSize(9).fillColor('#6B7280');
-  for (const [i, label] of ['Class teacher', 'Principal', 'Parent'].entries()) {
-    const x = L + i * (W / 3);
-    doc.moveTo(x, sign).lineTo(x + W / 3 - 30, sign).strokeColor('#9CA3AF').stroke();
-    doc.text(label, x, sign + 6, { width: W / 3 - 30, align: 'center' });
-  }
-  doc.fontSize(7.5).fillColor('#9CA3AF').text('Powered by VidyaOS', L, doc.page.height - 62, { width: W, align: 'center' });
+  signatures(doc, ['Class teacher', 'Principal', 'Parent / Guardian'], M, doc.page.height - 78);
+  if (r.publishedAt) line(doc, `Result declared on ${dateText(r.publishedAt)}`, M, doc.page.height - 56, W, { size: 7.5, color: MUTED, align: 'center' });
 }

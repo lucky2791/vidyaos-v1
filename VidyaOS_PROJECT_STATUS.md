@@ -170,7 +170,7 @@ Contact details used in the videos:
 - PDF (receipt, report card) me Hindi text.
 - Pickup QR: parent pass banata hai, staff code/QR check karke bachcha saunpta hai.
 - Local run: `powershell -ExecutionPolicy Bypass -File .\\start-local.ps1` (alag local database).
-- Tests: 100 API tests pass; browser suite pass.
+- Tests: 103 API tests pass; browser suite 52 pass, 1 skip (bus test alag se dobara pass).
 - Load test (50 ek saath, local machine, demo data): screens 1 second se kam; dashboard 30 second cache ke baad ~0.2 s.
 - Security: `npm audit` (production) 0 vulnerabilities (react-router v7). Chat par 20 message/minute ki limit. Professional audit abhi nahi hua.
 - Backup se restore ka drill local par sahi raha.
