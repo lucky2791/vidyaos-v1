@@ -63,7 +63,7 @@ export function razorpayGateway(keyId: string, keySecret: string): Gateway {
 export function gatewayFor(name: 'mock' | 'razorpay', config: Config): Gateway {
   if (name === 'razorpay') {
     if (!config.RAZORPAY_KEY_ID || !config.RAZORPAY_KEY_SECRET) {
-      throw new AppError(503, 'GATEWAY_NOT_CONFIGURED', 'Razorpay is selected but its keys are not configured on the server.');
+      throw new AppError(503, 'GATEWAY_NOT_CONFIGURED', 'Razorpay is selected but its keys are not set up. Ask the platform administrator.');
     }
     return razorpayGateway(config.RAZORPAY_KEY_ID, config.RAZORPAY_KEY_SECRET);
   }

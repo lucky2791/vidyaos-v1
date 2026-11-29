@@ -6,10 +6,11 @@ import { getSettings } from '../modules/settings/settings.service.js';
 import { audienceUserIds } from '../modules/comms/audience.js';
 import { guardiansOf, notifyUsers } from './notify.js';
 import { sendSms } from './sms.js';
+import { runtimeConfig } from '../modules/integrations/integrations.service.js';
 
 type Logger = { info: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
 type Job = { id: number; schoolId: string | null; kind: string; payload: any; attempts: number };
-type Handler = (tx: Tx, job: Job) => Promise<void>;
+type Handler = (tx: Tx, job: Job, config: Config) => Promise<void>;
 
 const MAX_ATTEMPTS = 5;
 
@@ -18,14 +19,14 @@ const MAX_ATTEMPTS = 5;
  * Jobs are claimed with FOR UPDATE SKIP LOCKED, so several workers can run safely.
  * Failed jobs retry with exponential backoff, then stop at MAX_ATTEMPTS.
  */
-export function createWorker(db: Db, config: Config, log: Logger) {
+export function createWorker(db: Db, base: Config, log: Logger) {
   const handlers: Record<string, Handler> = {
-    'sms.otp': async (_tx, job) => {
+    'sms.otp': async (_tx, job, config) => {
       const { phone, code } = job.payload;
       await sendSms(config, (m) => log.info({ job: job.id }, m), phone, `${code} is your VidyaOS login OTP. It is valid for 5 minutes. Do not share it.`, 'otp', { code });
     },
 
-    'attendance.absent': async (tx, job) => {
+    'attendance.absent': async (tx, job, config) => {
       const { date, studentIds } = job.payload as { date: string; studentIds: string[] };
       const rows = await guardiansOf(tx, studentIds);
       for (const studentId of studentIds) {
@@ -40,7 +41,7 @@ export function createWorker(db: Db, config: Config, log: Logger) {
       }
     },
 
-    'circular.published': async (tx, job) => {
+    'circular.published': async (tx, job, config) => {
       const [c] = await tx<any[]>`select id, title, body, audience, class_ids, created_by, priority from circulars where id = ${job.payload.circularId}`;
       if (!c) return; // withdrawn before delivery
       const users = (await audienceUserIds(tx, c)).filter((u) => u !== c.createdBy);
@@ -51,7 +52,7 @@ export function createWorker(db: Db, config: Config, log: Logger) {
       });
     },
 
-    'payment.received': async (tx, job) => {
+    'payment.received': async (tx, job, config) => {
       const [p] = await tx<any[]>`
         select p.id, p.amount_paise, p.receipt_no, p.student_id, st.first_name from payments p join students st on st.id = p.student_id where p.id = ${job.payload.paymentId}`;
       if (!p) return;
@@ -63,7 +64,7 @@ export function createWorker(db: Db, config: Config, log: Logger) {
       });
     },
 
-    'homework.published': async (tx, job) => {
+    'homework.published': async (tx, job, config) => {
       const [h] = await tx<any[]>`select section_id, subject, title, due_date from homework where id = ${job.payload.homeworkId}`;
       if (!h) return; // removed before delivery
       const students = await tx<{ id: string }[]>`select id from students where section_id = ${h.sectionId} and status = 'active'`;
@@ -80,7 +81,7 @@ export function createWorker(db: Db, config: Config, log: Logger) {
       }
     },
 
-    notify: async (tx, job) => {
+    notify: async (tx, job, config) => {
       await notifyUsers(tx, config, job.schoolId!, job.payload);
     },
   };
@@ -88,6 +89,7 @@ export function createWorker(db: Db, config: Config, log: Logger) {
   /** Daily fee job per school: overdue + late fee, then due-soon reminders (once per invoice). */
   async function runDailyFees() {
     const schools = await db.system((tx) => tx<{ id: string }[]>`select id from schools where status = 'active'`);
+    const config = await runtimeConfig(db, base);
     for (const { id } of schools) {
       await db.tenant({ schoolId: id, userId: null }, async (tx) => {
         const s = await getSettings(tx, id, ['school.timezone', 'notifications.fee_reminder_days_before']);
@@ -130,7 +132,8 @@ export function createWorker(db: Db, config: Config, log: Logger) {
       const handler = handlers[job.kind];
       try {
         if (!handler) throw new Error(`No handler for job kind "${job.kind}"`);
-        const run = (tx: Tx) => handler(tx, job);
+        const config = await runtimeConfig(db, base);
+        const run = (tx: Tx) => handler(tx, job, config);
         await (job.schoolId ? db.tenant({ schoolId: job.schoolId, userId: null }, run) : db.system(run));
         await db.system((tx) => tx`update outbox set status = 'done', done_at = now(), last_error = null where id = ${job.id}`);
       } catch (err: any) {
@@ -157,7 +160,7 @@ export function createWorker(db: Db, config: Config, log: Logger) {
       } catch (err: any) {
         log.error({ err: err?.message }, 'worker loop error');
       }
-      await new Promise((r) => setTimeout(r, config.WORKER_POLL_MS));
+      await new Promise((r) => setTimeout(r, base.WORKER_POLL_MS));
     }
   };
   return {
@@ -166,7 +169,7 @@ export function createWorker(db: Db, config: Config, log: Logger) {
     runDailyFees,
     start() {
       done = loop();
-      log.info({ pollMs: config.WORKER_POLL_MS }, 'worker started');
+      log.info({ pollMs: base.WORKER_POLL_MS }, 'worker started');
       return this;
     },
     async stop() { stopped = true; await done; },

@@ -174,12 +174,25 @@
 | `GET` | `/api/parent/children/{id}/attendance` | Month calendar for my child |
 | `GET` | `/api/parent/children/{id}/invoices` | Invoices of my child |
 | `GET` | `/api/parent/payments` | Payment history for all my children |
+| `GET` | `/api/parent/children/{id}/timetable` | Weekly timetable of my child |
+| `GET` | `/api/parent/children/{id}/homework` | Recent homework of my child |
+| `GET` | `/api/parent/children/{id}/leaves` | Leave requests of my child |
+| `POST` | `/api/parent/children/{id}/leaves` | Ask for leave for my child |
+| `POST` | `/api/parent/leaves/{id}/cancel` | Cancel my pending leave request |
+| `GET` | `/api/parent/children/{id}/results` | Published exam results of my child |
+| `GET` | `/api/parent/children/{id}/results/{examId}/report-card.pdf` | Report card of my child |
+| `GET` | `/api/parent/children/{id}/messages` | Chat with the class teacher of my child |
+| `POST` | `/api/parent/children/{id}/messages` | Write to the class teacher |
+| `GET` | `/api/parent/children/{id}/pickup-passes` | Pickup passes of my child from today |
+| `POST` | `/api/parent/children/{id}/pickup-passes` | Make a pickup pass |
+| `POST` | `/api/parent/pickup-passes/{id}/cancel` | Cancel an unused pickup pass |
 
 ## Dashboard
 
 | Method | Path | Summary |
 | --- | --- | --- |
 | `GET` | `/api/dashboard` | Role-aware dashboard: school KPIs, fee and attendance trends, teacher worklist |
+| `GET` | `/api/approvals` | Work waiting for the owner or principal |
 
 ## Reports
 
@@ -194,3 +207,92 @@
 | Method | Path | Summary |
 | --- | --- | --- |
 | `GET` | `/api/audit` | Immutable audit log of every change in this school |
+
+## Timetable
+
+| Method | Path | Summary |
+| --- | --- | --- |
+| `GET` | `/api/timetable/periods` | School periods (bell timings) |
+| `PUT` | `/api/timetable/periods` | Replace the period list. Removing a period also removes its classes. |
+| `GET` | `/api/timetable/sections/{id}` | Weekly timetable of a section |
+| `GET` | `/api/timetable/mine` | My own teaching week |
+| `GET` | `/api/timetable/teachers` | Staff who can be given a period |
+| `PUT` | `/api/timetable/sections/{id}/slots` | Set or clear one slot (empty subject clears it) |
+
+## Homework
+
+| Method | Path | Summary |
+| --- | --- | --- |
+| `GET` | `/api/homework/sections` | Sections I can give homework to |
+| `GET` | `/api/homework` | Homework, newest first |
+| `POST` | `/api/homework` | Give homework (notifies parents of the section) |
+| `DELETE` | `/api/homework/{id}` | Remove homework (author or timetable manager) |
+
+## Leave
+
+| Method | Path | Summary |
+| --- | --- | --- |
+| `GET` | `/api/leaves` | Leave requests I can decide, pending first |
+| `POST` | `/api/leaves/{id}/decide` | Approve or reject a pending request (notifies the parent) |
+
+## Exams
+
+| Method | Path | Summary |
+| --- | --- | --- |
+| `GET` | `/api/grading` | Grading table of the school |
+| `PUT` | `/api/grading` | Choose CBSE grades, a custom table, or marks only |
+| `GET` | `/api/exams` | Exams of the current academic year |
+| `POST` | `/api/exams` | Create an exam |
+| `DELETE` | `/api/exams/{id}` | Delete a draft exam with no marks |
+| `GET` | `/api/exams/{id}` | Subjects of an exam, with marking progress per section |
+| `PUT` | `/api/exams/{id}/papers` | Add subjects (or change max marks) for one or more classes |
+| `DELETE` | `/api/exams/papers/{id}` | Remove a subject that has no marks |
+| `GET` | `/api/exams/papers/{id}/marks` | Mark sheet of one subject for one section |
+| `PUT` | `/api/exams/papers/{id}/marks` | Save marks. A blank entry (no marks, not absent) clears the student. |
+| `GET` | `/api/exams/{id}/report-cards.pdf` | Report cards of one section (exam managers or the class teacher) |
+| `POST` | `/api/exams/{id}/publish` | Publish results to parents |
+| `POST` | `/api/exams/{id}/unpublish` | Hide results again to correct marks |
+
+## Messages
+
+| Method | Path | Summary |
+| --- | --- | --- |
+| `GET` | `/api/messages/threads` | Conversations I can see; with q, search students to start one |
+| `GET` | `/api/messages/students/{id}` | One conversation (marks it read) |
+| `POST` | `/api/messages/students/{id}` | Write to the parents of a student |
+
+## Staff HR
+
+| Method | Path | Summary |
+| --- | --- | --- |
+| `GET` | `/api/hr/me` | My leave requests and my attendance this month |
+| `POST` | `/api/hr/leaves` | Ask for my own leave |
+| `GET` | `/api/hr/leaves` | Staff leave requests, pending first |
+| `POST` | `/api/hr/leaves/{id}/cancel` | Cancel my pending request |
+| `POST` | `/api/hr/leaves/{id}/decide` | Approve or reject a colleague's request |
+| `GET` | `/api/hr/attendance` | All staff with their status on a date |
+| `PUT` | `/api/hr/attendance` | Save staff attendance for a date |
+
+## Pickup
+
+| Method | Path | Summary |
+| --- | --- | --- |
+| `GET` | `/api/pickup/today` | Passes valid today |
+| `GET` | `/api/pickup/lookup` | Find today's pass by its 6-digit code |
+| `POST` | `/api/pickup/{id}/confirm` | Record that the child was handed over (once) |
+
+## Integrations (platform)
+
+| Method | Path | Summary |
+| --- | --- | --- |
+| `GET` | `/api/platform/integrations` | Keys of outside services (secrets are masked) |
+| `PUT` | `/api/platform/integrations` | Save keys. A string saves it, null removes the saved value, a missing key is left alone. |
+| `POST` | `/api/platform/integrations/push/generate` | Create new push keys (devices must turn notifications on again) |
+| `POST` | `/api/platform/integrations/test` | Check a saved key by calling the service |
+
+## AI
+
+| Method | Path | Summary |
+| --- | --- | --- |
+| `GET` | `/api/ai/status` | Is AI set up, and how many requests are left this month |
+| `POST` | `/api/ai/circular-draft` | Draft a circular (a person must check it before publishing) |

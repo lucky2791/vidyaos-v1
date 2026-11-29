@@ -5837,6 +5837,161 @@
           }
         }
       }
+    },
+    "/api/platform/integrations": {
+      "get": {
+        "summary": "Keys of outside services (secrets are masked)",
+        "tags": [
+          "Integrations (platform)"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "put": {
+        "summary": "Save keys. A string saves it, null removes the saved value, a missing key is left alone.",
+        "tags": [
+          "Integrations (platform)"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "values": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 500
+                    }
+                  }
+                },
+                "required": [
+                  "values"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/platform/integrations/push/generate": {
+      "post": {
+        "summary": "Create new push keys (devices must turn notifications on again)",
+        "tags": [
+          "Integrations (platform)"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/platform/integrations/test": {
+      "post": {
+        "summary": "Check a saved key by calling the service",
+        "tags": [
+          "Integrations (platform)"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "ai",
+                      "razorpay",
+                      "sms"
+                    ]
+                  },
+                  "phone": {
+                    "type": "string",
+                    "pattern": "^\\+?\\d{10,15}$"
+                  }
+                },
+                "required": [
+                  "target"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/ai/status": {
+      "get": {
+        "summary": "Is AI set up, and how many requests are left this month",
+        "tags": [
+          "AI"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/ai/circular-draft": {
+      "post": {
+        "summary": "Draft a circular (a person must check it before publishing)",
+        "tags": [
+          "AI"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "instruction": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 800
+                  },
+                  "language": {
+                    "default": "english",
+                    "type": "string",
+                    "enum": [
+                      "english",
+                      "hindi",
+                      "both"
+                    ]
+                  }
+                },
+                "required": [
+                  "instruction"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
     }
   },
   "servers": [

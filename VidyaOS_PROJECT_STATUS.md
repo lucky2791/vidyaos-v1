@@ -1,7 +1,7 @@
 # VidyaOS — Project status (ab tak kya hua, kya bacha hai)
 
 **Product:** VidyaOS, a school management SaaS by Ethersoftex Pvt Ltd.
-**Updated:** 28 Nov 2026
+**Updated:** 29 Nov 2026
 **Current version:** v1.0, the Phase 0–2 slice of the rebuild
 
 ---
@@ -170,12 +170,13 @@ Contact details used in the videos:
 - PDF (receipt, report card) me Hindi text.
 - Pickup QR: parent pass banata hai, staff code/QR check karke bachcha saunpta hai.
 - Local run: `powershell -ExecutionPolicy Bypass -File .\\start-local.ps1` (alag local database).
-- Tests: 86 API tests pass; browser tests 43 pass, 1 skip.
+- Tests: 92 API tests pass; browser tests 45 pass, 1 skip.
 - Load test (50 ek saath, local machine, demo data): screens 1 second se kam; dashboard 30 second cache ke baad ~0.2 s.
 - Security: `npm audit` (production) 0 vulnerabilities (react-router v7). Chat par 20 message/minute ki limit. Professional audit abhi nahi hua.
 - Backup se restore ka drill local par sahi raha.
-- Git repository ban gayi (branch `main`). Offline-start browser test sahi Chromium (`npx playwright install chromium`) ke saath pass hota hai.
-- Remote (Railway) database par migrations `006` se `011` **abhi nahi chali**: `npm run db:migrate`.
+- Git repository ban gayi (branch `main`).
+- Super Admin > Integrations: SMS, Razorpay, push aur AI ki keys (database me encrypted). AI: circular draft (Claude). Offline-start browser test sahi Chromium (`npx playwright install chromium`) ke saath pass hota hai.
+- Remote (Railway) database par migrations `006` se `012` **abhi nahi chali**: `npm run db:migrate`.
 
 **Baaki:**
 
@@ -184,11 +185,11 @@ Contact details used in the videos:
 
 ### C. Phase 4 — exams, comms, HR, AI (plan: weeks 15–21)
 
-- Exams and report cards (marks, grades, PDF).
-- Inbox and chat (parent ↔ teacher).
-- Staff HR: attendance and leave (payroll comes later).
-- Owner/principal app: KPIs and approvals.
-- AI: insights, "Ask Vidya", circular drafts (with approval and credit caps).
+- Exams and report cards (marks, grades, PDF) — ✅ ho gaya.
+- Inbox and chat (parent ↔ teacher) — ✅ ho gaya.
+- Staff HR: attendance and leave — ✅ ho gaya (payroll baad me).
+- Owner/principal app: KPIs and approvals — ✅ ho gaya.
+- AI: insights, "Ask Vidya" — **baaki**. (Circular draft ban gaya hai; asli key se check karna baaki.)
 
 ### D. Phase 5 — hardening aur launch (plan: weeks 21–24)
 

@@ -40,6 +40,7 @@ const ParentResults = lazy(() => import('./features/exams/ParentResults'));
 const MessagesPage = lazy(() => import('./features/messages/MessagesPage'));
 const HrPage = lazy(() => import('./features/hr/HrPage'));
 const PickupPage = lazy(() => import('./features/pickup/PickupPage'));
+const IntegrationsPage = lazy(() => import('./features/platform/IntegrationsPage'));
 
 function Guard({ perm, children }: { perm: string[]; children: ReactNode }) {
   const { can } = useAuth();
@@ -75,6 +76,7 @@ export function App() {
   const routes = auth.isPlatform ? (
     <>
       <Route path="/" element={<SchoolsPage />} />
+      <Route path="/integrations" element={<IntegrationsPage />} />
       <Route path="/account" element={<AccountPage />} />
       <Route path="/more" element={<MorePage />} />
     </>

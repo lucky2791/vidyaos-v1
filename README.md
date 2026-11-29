@@ -20,7 +20,9 @@ Every screen, button and form in this release talks to the real API and database
 
 ## Added after 1.0 (Phase 3 and 4)
 
-Timetable, homework, student leave, exams and marks (CBSE, custom or marks-only grading), report card PDF with Hindi text, parent to class teacher chat, staff leave and attendance, pickup QR, and a "Waiting for you" card for the owner or principal. Migrations `006` to `011`.
+Timetable, homework, student leave, exams and marks (CBSE, custom or marks-only grading), report card PDF with Hindi text, parent to class teacher chat, staff leave and attendance, pickup QR, and a "Waiting for you" card for the owner or principal. Migrations `006` to `012`.
+
+The platform admin also has an **Integrations** screen for the SMS, Razorpay, push and AI keys (secrets are stored encrypted; set `SECRETS_KEY` first). With an AI key saved, staff can draft a circular with Claude and check it before publishing.
 
 ## Run on Windows with one command
 

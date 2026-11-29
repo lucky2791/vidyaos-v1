@@ -19,6 +19,8 @@ const schema = z.object({
   DB_POOL_MAX: z.coerce.number().int().default(10),
 
   JWT_SECRET: z.string().min(32),
+  /** Encrypts keys saved on the Integrations screen. Defaults to JWT_SECRET; changing it means saving the keys again. */
+  SECRETS_KEY: z.string().min(32).optional(),
   JWT_ACCESS_TTL: z.string().default('15m'),
   REFRESH_TTL_DAYS: z.coerce.number().int().default(30),
 

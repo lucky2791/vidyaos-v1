@@ -10,6 +10,7 @@ import { fmtDateTime, timeAgo } from '@/lib/format';
 import { Alert, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Pager, Segmented, Select, SkeletonList, Textarea, errorMessage, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
 import { useClasses } from '../shared';
+import { AiDraft } from './AiDraft';
 
 export const AUDIENCE_LABEL: Record<string, string> = { all: 'Everyone', parents: 'All parents', staff: 'Staff only', classes: 'Selected classes' };
 export const PRIORITY_TONE: Record<string, string> = { normal: '', important: 'warn', urgent: 'bad' };
@@ -93,6 +94,7 @@ function CircularForm({ onClose }: { onClose: () => void }) {
     <Modal open onClose={onClose} wide title="New circular" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="circ-form" loading={busy}>Publish & notify</Button></>}>
       <form id="circ-form" className="col gap-12" onSubmit={submit}>
         {err && <Alert tone="bad">{err}</Alert>}
+        <AiDraft onDraft={(d) => setF((x) => ({ ...x, ...d }))} />
         <Field label="Title" htmlFor="c-title"><Input id="c-title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={140} placeholder="e.g. School closed on Monday" /></Field>
         <Field label="Message" htmlFor="c-body"><Textarea id="c-body" value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} required rows={7} /></Field>
         <div className="form-grid">

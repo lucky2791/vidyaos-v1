@@ -11,12 +11,15 @@ export interface NotifyInput {
   link?: string;
 }
 
-let vapidReady = false;
+/** The keys can be changed while the server runs, so they are applied before every send. */
 function ensureVapid(config: Config) {
-  if (vapidReady || !config.VAPID_PUBLIC_KEY || !config.VAPID_PRIVATE_KEY) return vapidReady;
-  webpush.setVapidDetails(config.VAPID_SUBJECT, config.VAPID_PUBLIC_KEY, config.VAPID_PRIVATE_KEY);
-  vapidReady = true;
-  return true;
+  if (!config.VAPID_PUBLIC_KEY || !config.VAPID_PRIVATE_KEY) return false;
+  try {
+    webpush.setVapidDetails(config.VAPID_SUBJECT, config.VAPID_PUBLIC_KEY, config.VAPID_PRIVATE_KEY);
+    return true;
+  } catch {
+    return false; // unusable keys: in-app notifications still work
+  }
 }
 
 /**

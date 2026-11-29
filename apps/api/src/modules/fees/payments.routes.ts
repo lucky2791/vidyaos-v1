@@ -9,6 +9,7 @@ import { getSettings } from '../settings/settings.service.js';
 import { balanceOf } from './fees.domain.js';
 import { assertInvoiceAccess, getInvoice, recordPayment } from './fees.service.js';
 import { gatewayFor, hmac, mockGateway, safeEqual } from './gateways.js';
+import { runtimeConfig } from '../integrations/integrations.service.js';
 
 /**
  * Online fee payment:
@@ -34,6 +35,7 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
       const a = authOf(req);
       const schoolId = schoolOf(req);
       if (!a.isParent && !a.permissions.has('fees.collect')) throw forbidden();
+      const rc = await runtimeConfig(db, config);
       return withTenant(req, async (tx) => {
         await assertInvoiceAccess(tx, a, req.body.invoiceId);
         const s = await getSettings(tx, schoolId, ['payments.online_enabled', 'payments.gateway', 'fees.allow_partial_payment']);
@@ -46,7 +48,7 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
         if (amount > balance) throw badRequest('Amount is more than the balance.');
         if (amount < balance && !s['fees.allow_partial_payment']) throw badRequest('Part payment is not allowed. Please pay the full balance.');
 
-        const gateway = gatewayFor(s['payments.gateway'] as 'mock' | 'razorpay', config);
+        const gateway = gatewayFor(s['payments.gateway'] as 'mock' | 'razorpay', rc);
         const order = await gateway.createOrder({ amountPaise: amount, receipt: inv.number, notes: { invoiceId: inv.id, schoolId } });
         await tx`insert into payment_orders (school_id, invoice_id, amount_paise, gateway, gateway_order_id, created_by)
                  values (${schoolId}, ${inv.id}, ${amount}, ${gateway.name}, ${order.id}, ${a.userId})`;
@@ -89,11 +91,12 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
     }, async (req) => {
       const a = authOf(req);
       const schoolId = schoolOf(req);
+      const rc = await runtimeConfig(db, config);
       return withTenant(req, async (tx) => {
         const [order] = await tx<any[]>`select * from payment_orders where gateway_order_id = ${req.body.orderId} for update`;
         if (!order) throw notFound('Order');
         await assertInvoiceAccess(tx, a, order.invoiceId);
-        const gateway = gatewayFor(order.gateway, config);
+        const gateway = gatewayFor(order.gateway, rc);
         if (!gateway.verifySignature(req.body.orderId, req.body.paymentId, req.body.signature)) {
           throw new AppError(400, 'BAD_SIGNATURE', 'Payment could not be verified. If money was deducted it will be recorded automatically or refunded by the bank.');
         }
@@ -114,7 +117,8 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
     scope.post('/payments/webhook/razorpay', { schema: { tags, summary: 'Razorpay webhook (payment.captured)', security: [] } }, async (req, reply) => {
       const raw = req.body as string;
       const sig = String(req.headers['x-razorpay-signature'] ?? '');
-      if (!config.RAZORPAY_WEBHOOK_SECRET || !safeEqual(hmac(config.RAZORPAY_WEBHOOK_SECRET, raw), sig)) {
+      const { RAZORPAY_WEBHOOK_SECRET: secret } = await runtimeConfig(db, config);
+      if (!secret || !safeEqual(hmac(secret, raw), sig)) {
         return reply.status(400).send({ error: { code: 'BAD_SIGNATURE', message: 'Invalid webhook signature.' } });
       }
       const event = JSON.parse(raw);

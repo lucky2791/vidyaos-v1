@@ -3,9 +3,10 @@ import { z } from 'zod';
 import { authOf, schoolOf, withTenant } from '../../core/context.js';
 import { AppError } from '../../core/errors.js';
 import { enqueue, offsetOf, pageQuery } from '../../core/util.js';
+import { runtimeConfig } from '../integrations/integrations.service.js';
 
 export const notificationsRoutes: FastifyPluginAsyncZod = async (app) => {
-  const { config } = app.deps;
+  const { db, config } = app.deps;
   app.addHook('onRequest', app.authenticate);
 
   app.get('/notifications', {
@@ -34,8 +35,9 @@ export const notificationsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   // ── Web push ──────────────────────────────────────────────────────────
   app.get('/push/vapid-key', { schema: { tags: ['Push'], summary: 'Public VAPID key for PushManager.subscribe' } }, async () => {
-    if (!config.VAPID_PUBLIC_KEY) throw new AppError(503, 'PUSH_NOT_CONFIGURED', 'Push notifications are not configured on this server.');
-    return { publicKey: config.VAPID_PUBLIC_KEY };
+    const { VAPID_PUBLIC_KEY: publicKey } = await runtimeConfig(db, config);
+    if (!publicKey) throw new AppError(503, 'PUSH_NOT_CONFIGURED', 'Push notifications are not configured on this server.');
+    return { publicKey };
   });
 
   app.post('/push/subscribe', {

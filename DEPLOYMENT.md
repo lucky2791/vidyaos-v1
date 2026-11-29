@@ -155,6 +155,7 @@ The app verifies every payment signature on the server. The webhook also records
 
   After restoring, compare row counts (students, payments, sum of payment amounts) with the live database, and check that `vidya_app` sees no students until a school is set. A drill on 29 Nov 2026 with demo data matched on both.
 
+- **Integration keys:** SMS, Razorpay, push and AI keys can be entered by the platform admin on the **Integrations** screen. They are stored in the database, secrets encrypted with `SECRETS_KEY` (or `JWT_SECRET` if that is empty). Set a separate `SECRETS_KEY` before saving keys, and keep a copy of it: a restored backup needs the same value to read them. A saved key overrides the same environment variable.
 - **Health:** `GET /api/health` checks the database. Docker's `HEALTHCHECK` uses it too.
 - **Logs:** structured JSON (pino) on stdout. Authorization and cookie headers are redacted.
 - **Failed jobs:** run `select kind, last_error, attempts from outbox where status = 'failed';`.

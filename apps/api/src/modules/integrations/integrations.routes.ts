@@ -1,0 +1,120 @@
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import * as webpush from 'web-push';
+import { z } from 'zod';
+import { authOf, requirePlatform } from '../../core/context.js';
+import type { Tx } from '../../core/db.js';
+import { AppError, badRequest } from '../../core/errors.js';
+import { audit } from '../../core/util.js';
+import { sendSms } from '../../jobs/sms.js';
+import { checkAiKey } from '../ai/ai.service.js';
+import { FIELDS, encrypt, runtimeConfig, savedValues, type Field } from './integrations.service.js';
+
+/** Why a value cannot be saved, or null when it is fine. */
+function problem(f: Field, v: string): string | null {
+  if (f.options && !f.options.some((o) => o.value === v)) return 'Pick one of the listed values.';
+  if (f.type === 'number' && !(/^\d{1,6}$/.test(v) && Number(v) <= 100_000)) return 'Enter a whole number from 0 to 100000.';
+  if (f.key === 'sms.webhook_url' && !/^https:\/\/\S+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/.test(v)) return 'Use an https:// address.';
+  if (f.key === 'push.subject' && !/^(mailto:|https:\/\/)\S+$/.test(v)) return 'Start with mailto: or https://';
+  if (f.key === 'push.public_key' && !/^[A-Za-z0-9_-]{87}$/.test(v)) return 'This does not look like a VAPID public key.';
+  if (f.key === 'push.private_key' && !/^[A-Za-z0-9_-]{43}$/.test(v)) return 'This does not look like a VAPID private key.';
+  return null;
+}
+
+export const integrationsRoutes: FastifyPluginAsyncZod = async (app) => {
+  const { db, config } = app.deps;
+  app.addHook('onRequest', app.authenticate);
+  app.addHook('preHandler', requirePlatform);
+  const tags = ['Integrations (platform)'];
+
+  async function view(tx: Tx) {
+    const saved = await savedValues(tx, config);
+    return FIELDS.map(({ env, ...f }) => {
+      const mine = saved.get(f.key);
+      const fromEnv = env ? config[env] : undefined;
+      const value = mine ?? (fromEnv === undefined ? '' : String(fromEnv));
+      return {
+        ...f,
+        source: mine !== undefined ? 'saved' : value ? 'server' : 'none',
+        // A secret is only ever shown as its last four characters.
+        value: f.type === 'secret' ? '' : value,
+        hint: f.type === 'secret' && value ? `••••${value.length > 8 ? value.slice(-4) : ''}` : null,
+      };
+    });
+  }
+
+  async function save(tx: Tx, userId: string, f: Field, value: string | null) {
+    if (value === null) {
+      await tx`delete from platform_settings where key = ${f.key}`;
+      return;
+    }
+    const stored = f.type === 'secret' ? encrypt(config, value) : value;
+    await tx`insert into platform_settings (key, value, updated_by) values (${f.key}, ${stored}, ${userId})
+      on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`;
+  }
+
+  app.get('/platform/integrations', { schema: { tags, summary: 'Keys of outside services (secrets are masked)' } },
+    async () => db.system(view));
+
+  app.put('/platform/integrations', {
+    schema: {
+      tags, summary: 'Save keys. A string saves it, null removes the saved value, a missing key is left alone.',
+      body: z.object({ values: z.record(z.string(), z.string().trim().max(500).nullable()) }),
+    },
+  }, async (req) => {
+    const a = authOf(req);
+    const changes = Object.entries(req.body.values).map(([key, raw]) => {
+      const f = FIELDS.find((x) => x.key === key);
+      if (!f) throw badRequest(`Unknown setting: ${key}`);
+      const value = raw === '' ? null : raw;
+      const why = value === null ? null : problem(f, value);
+      if (why) throw badRequest(`${f.label}: ${why}`);
+      return { f, value };
+    });
+    return db.system(async (tx) => {
+      for (const c of changes) await save(tx, a.userId, c.f, c.value);
+      // Only the names of the changed settings are logged, never their values.
+      await audit(tx, req, { schoolId: null, userId: a.userId, action: 'integrations.updated', entity: 'platform', meta: { keys: changes.map((c) => c.f.key) } });
+      return view(tx);
+    });
+  });
+
+  app.post('/platform/integrations/push/generate', { schema: { tags, summary: 'Create new push keys (devices must turn notifications on again)' } },
+    async (req) => db.system(async (tx) => {
+      const a = authOf(req);
+      const keys = webpush.generateVAPIDKeys();
+      await save(tx, a.userId, FIELDS.find((f) => f.key === 'push.public_key')!, keys.publicKey);
+      await save(tx, a.userId, FIELDS.find((f) => f.key === 'push.private_key')!, keys.privateKey);
+      await audit(tx, req, { schoolId: null, userId: a.userId, action: 'integrations.push_keys_generated', entity: 'platform' });
+      return view(tx);
+    }));
+
+  app.post('/platform/integrations/test', {
+    config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
+    schema: { tags, summary: 'Check a saved key by calling the service', body: z.object({ target: z.enum(['ai', 'razorpay', 'sms']), phone: z.string().regex(/^\+?\d{10,15}$/).optional() }) },
+  }, async (req) => {
+    const rc = await runtimeConfig(db, config);
+    const { target, phone } = req.body;
+    if (target === 'ai') {
+      if (!rc.AI_API_KEY) throw badRequest('Save an API key first.');
+      await checkAiKey(rc);
+      return { message: 'The key works and the model is available.' };
+    }
+    if (target === 'razorpay') {
+      if (!rc.RAZORPAY_KEY_ID || !rc.RAZORPAY_KEY_SECRET) throw badRequest('Save the key ID and secret first.');
+      const res = await fetch('https://api.razorpay.com/v1/payments?count=1', {
+        headers: { Authorization: 'Basic ' + Buffer.from(`${rc.RAZORPAY_KEY_ID}:${rc.RAZORPAY_KEY_SECRET}`).toString('base64') },
+        signal: AbortSignal.timeout(15_000),
+      }).catch(() => null);
+      if (!res?.ok) throw new AppError(502, 'TEST_FAILED', res ? `Razorpay answered with HTTP ${res.status}.` : 'Razorpay could not be reached.');
+      return { message: 'Razorpay accepted the keys.' };
+    }
+    if (rc.SMS_PROVIDER !== 'webhook' || !rc.SMS_WEBHOOK_URL) throw badRequest('Set delivery to webhook and save the URL first.');
+    if (!phone) throw badRequest('Enter a mobile number for the test message.');
+    try {
+      await sendSms(rc, () => {}, phone, 'VidyaOS test message.', 'test', {});
+    } catch (err: any) {
+      throw new AppError(502, 'TEST_FAILED', `The SMS webhook did not accept the message (${String(err?.message).slice(0, 80)}).`);
+    }
+    return { message: 'The webhook accepted the message.' };
+  });
+};
