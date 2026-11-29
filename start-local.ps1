@@ -25,6 +25,13 @@ $env:AUTH_RATE_LIMIT_PER_MIN = '100'
 $fresh = -not (Test-Path (Join-Path $data 'PG_VERSION'))
 if ($fresh) { & "$bin\initdb.exe" -D $data -U owner -A trust -E UTF8 --locale=C | Out-Null }
 
+# Push notification keys for this computer only, kept outside the project folder.
+$vapid = Join-Path $data 'vapid.env'
+if (-not (Test-Path $vapid)) {
+    npm run vapid -w apps/api | Where-Object { $_ -match '^VAPID_(PUBLIC|PRIVATE)_KEY=' } | Set-Content -Encoding ascii $vapid
+}
+Get-Content $vapid | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v.Trim() }
+
 & "$bin\pg_ctl.exe" -D $data status | Out-Null
 if ($LASTEXITCODE -ne 0) {
     # WaitForExit waits for pg_ctl only. (Start-Process -Wait would also wait for the database server itself.)

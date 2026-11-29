@@ -147,8 +147,13 @@ The app verifies every payment signature on the server. The webhook also records
   It writes a nightly `pg_dump`, keeps 14 days, and works with both Docker and plain installs. Copy the backup folder off-server, for example to S3. **Test a restore every month:**
 
   ```
-  pg_restore -d vidyaos_restore_test file.dump
+  createdb vidyaos_restore_test
+  pg_restore -d vidyaos_restore_test --exit-on-error file.dump
   ```
+
+  On a **new server**, create the role the app uses before restoring, because a database dump does not contain roles: `create role vidya_app login password '…';`
+
+  After restoring, compare row counts (students, payments, sum of payment amounts) with the live database, and check that `vidya_app` sees no students until a school is set. A drill on 29 Nov 2026 with demo data matched on both.
 
 - **Health:** `GET /api/health` checks the database. Docker's `HEALTHCHECK` uses it too.
 - **Logs:** structured JSON (pino) on stdout. Authorization and cookie headers are redacted.

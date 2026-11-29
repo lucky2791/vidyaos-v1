@@ -170,9 +170,11 @@ Contact details used in the videos:
 - PDF (receipt, report card) me Hindi text.
 - Pickup QR: parent pass banata hai, staff code/QR check karke bachcha saunpta hai.
 - Local run: `powershell -ExecutionPolicy Bypass -File .\\start-local.ps1` (alag local database).
-- Tests: 84 API tests pass; browser tests 43 pass, 1 skip.
-- Load test (50 ek saath, local machine, demo data): zyadatar screens 1 second se kam; dashboard abhi dheema (~3.6 s), caching chahiye.
-- Security check: `npm audit` me react-router ki 2 moderate issues (upgrade = v7, breaking change). Chat par 20 message/minute ki limit. Offline-start browser test sahi Chromium (`npx playwright install chromium`) ke saath pass hota hai.
+- Tests: 86 API tests pass; browser tests 43 pass, 1 skip.
+- Load test (50 ek saath, local machine, demo data): screens 1 second se kam; dashboard 30 second cache ke baad ~0.2 s.
+- Security: `npm audit` (production) 0 vulnerabilities (react-router v7). Chat par 20 message/minute ki limit. Professional audit abhi nahi hua.
+- Backup se restore ka drill local par sahi raha.
+- Git repository ban gayi (branch `main`). Offline-start browser test sahi Chromium (`npx playwright install chromium`) ke saath pass hota hai.
 - Remote (Railway) database par migrations `006` se `011` **abhi nahi chali**: `npm run db:migrate`.
 
 **Baaki:**
