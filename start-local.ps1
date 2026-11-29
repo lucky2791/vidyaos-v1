@@ -6,6 +6,8 @@
 #   powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Lan       also open it to phones and computers
 #                                                                          on this network, over HTTPS
 #   (-Lan -Ip 192.168.1.20 chooses the address if this computer has several)
+#   powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Lan -Http  plain http on the network (no certificate);
+#                                                                          phones then get no location, install, offline or push
 #   powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -UseEnv    use the database and keys in .env
 #                                                                          (can be combined with -Lan)
 #
@@ -13,10 +15,13 @@
 # After updating the code, back it up and run "npm run db:migrate" yourself.
 #
 # Stop the app with Ctrl+C.
-param([switch]$Reset, [switch]$Lan, [string]$Ip, [switch]$UseEnv)
+param([switch]$Reset, [switch]$Lan, [string]$Ip, [switch]$UseEnv, [switch]$Http)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
+# Passwords travel unencrypted over http, so it is not offered for the live database.
+if ($Http -and $UseEnv) { throw '-Http cannot be combined with -UseEnv: real passwords and data would cross the network unencrypted.' }
+if ($Http -and -not $Lan) { throw '-Http only applies with -Lan (this computer already uses http).' }
 if ($UseEnv -and $Reset) { throw '-Reset erases a database. It is not allowed together with -UseEnv.' }
 if ($UseEnv -and -not (Test-Path '.env')) { throw 'There is no .env file in the project folder.' }
 
@@ -78,11 +83,15 @@ $url = 'http://localhost:4173'
 if ($Lan) {
     if (-not $Ip) { $Ip = (Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1).IPv4Address.IPAddress }
     if (-not $Ip) { throw 'No network connection found. Connect to Wi-Fi or give the address with -Ip.' }
-    $tls = Join-Path $data 'lan'
-    & (Join-Path $PSScriptRoot 'deploy\lan-cert.ps1') -Dir $tls -Ip $Ip
-    $env:LAN_TLS_KEY = Join-Path $tls 'server.key'
-    $env:LAN_TLS_CERT = Join-Path $tls 'server.crt'
-    $url = "https://${Ip}:4173"
+    if ($Http) {
+        $url = "http://${Ip}:4173"
+    } else {
+        $tls = Join-Path $data 'lan'
+        & (Join-Path $PSScriptRoot 'deploy\lan-cert.ps1') -Dir $tls -Ip $Ip
+        $env:LAN_TLS_KEY = Join-Path $tls 'server.key'
+        $env:LAN_TLS_CERT = Join-Path $tls 'server.crt'
+        $url = "https://${Ip}:4173"
+    }
     $env:PUBLIC_APP_URL = $url
     $env:CORS_ORIGINS = $url
     # Others on the network must not be able to read an OTP off the screen or see the demo logins.
@@ -99,11 +108,11 @@ npm run build -w apps/web
 if ($LASTEXITCODE -ne 0) { throw 'Web build failed.' }
 if ($UseEnv) { Remove-Item env:NODE_ENV } else { $env:NODE_ENV = 'development' }
 # Phones download this to trust the certificate. It holds no secret (the key stays in the data folder).
-if ($Lan) { Copy-Item (Join-Path $tls 'ca.crt') 'apps\web\dist\vidyaos-ca.crt' -Force }
+if ($Lan -and -not $Http) { Copy-Item (Join-Path $tls 'ca.crt') 'apps\web\dist\vidyaos-ca.crt' -Force }
 
 Write-Host ''
 Write-Host "App:      $url"
-if ($Lan) {
+if ($Lan -and -not $Http) {
     Write-Host "Phones:   first install the certificate from $url/vidyaos-ca.crt (see README)"
 }
 Write-Host 'API docs: http://localhost:4000/api/docs'
