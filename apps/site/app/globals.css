@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body { @apply bg-white text-slate-800 antialiased; }
+  h1, h2, h3 { @apply text-navy font-bold tracking-tight; }
+  :focus-visible { @apply outline outline-2 outline-offset-2 outline-brand; }
+}
+
+@layer components {
+  .wrap { @apply mx-auto w-full max-w-6xl px-4 sm:px-6; }
+  .section { @apply py-14 sm:py-20; }
+  .h2 { @apply text-2xl sm:text-4xl; }
+  .lead { @apply mt-3 max-w-2xl text-base text-slate-600 sm:text-lg; }
+  .card { @apply rounded-xl2 border border-slate-200 bg-white p-6 shadow-card; }
+  .btn { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition; }
+  .btn-primary { @apply btn bg-brand text-white hover:bg-blue-700; }
+  .btn-light { @apply btn border border-slate-300 bg-white text-navy hover:bg-slate-50; }
+  .btn-ghost-dark { @apply btn border border-white/40 text-white hover:bg-white/10; }
+  .hero-bg { background: radial-gradient(70% 90% at 90% 0%, #4f46e5 0%, transparent 60%), linear-gradient(160deg, #1d3fae, #172554 65%); }
+  .field { @apply mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900; }
+}
+
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

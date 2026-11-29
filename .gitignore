@@ -1,6 +1,11 @@
 node_modules/
 dist/
 dist-e2e/
+.next/
+apps/site/out/
+next-env.d.ts
+*.tsbuildinfo
+.env.local
 .env
 apps/web/test-results/
 apps/web/playwright-report/
