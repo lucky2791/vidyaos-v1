@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "VidyaOS front end: the school app (app/) and the public website (website/)",
+  "type": "module",
   "workspaces": [
     "app",
     "website"
@@ -13,6 +14,14 @@
   "scripts": {
     "build": "npm run build -w app && npm run build -w website",
     "test:e2e": "npm run test:e2e -w app",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint . --max-warnings 0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "typescript-eslint": "^8.74.0"
   }
 }

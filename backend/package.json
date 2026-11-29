@@ -18,7 +18,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "start:migrate": "node --env-file-if-exists=.env dist/scripts/migrate.js",
-    "start:seed": "node --env-file-if-exists=.env dist/scripts/seed.js"
+    "start:seed": "node --env-file-if-exists=.env dist/scripts/seed.js",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -41,13 +42,17 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^26.6.11",
     "@types/pdfkit": "^0.17.7",
     "@types/web-push": "^3.6.4",
+    "eslint": "^9.39.5",
+    "globals": "^17.14.0",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"
   },
   "engines": {

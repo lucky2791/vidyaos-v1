@@ -7,6 +7,7 @@ import { audit, todayIn } from '../../core/util.js';
 import { encrypt, runtimeConfig } from '../integrations/integrations.service.js';
 import { gstPercent, quote, signupGateway, type Plan } from '../public/signup.service.js';
 import { applySubscriptionPayment } from './subscription.service.js';
+import { renderTaxInvoice } from './taxinvoice.js';
 
 /** A school's own payment account for fees, and its VidyaOS plan. */
 export const schoolMoneyRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -93,13 +94,21 @@ export const schoolMoneyRoutes: FastifyPluginAsyncZod = async (app) => {
     const payments = await withTenant(req, (tx) => tx`
       select id, plan_key, cycle, students, amount_paise, gst_paise, gateway, gateway_payment_id, period_from, period_to, paid_at
       from subscription_payments where status = 'paid' order by paid_at desc limit 50`);
+    const invoices = await withTenant(req, (tx) => tx`select id, number, issued_on, (data->>'totalPaise')::int as total_paise from platform_invoices order by created_at desc limit 100`);
     const gateway = signupGateway(rc);
     return {
       plan: { key: data.school.plan, name: data.school.planName, studentLimit: data.school.studentLimit },
-      students, gstPercent: data.gst, choices: data.choices, payments,
+      students, gstPercent: data.gst, choices: data.choices, payments, invoices,
       ...subscriptionState(data.school.paidUntil, todayIn('Asia/Kolkata'), config.SUBSCRIPTION_GRACE_DAYS),
       canPayOnline: !!gateway, testPayments: gateway?.name === 'mock',
     };
+  });
+
+  app.get('/subscription/invoices/:id.pdf', { schema: { tags, summary: 'A tax invoice for a plan payment', params: z.object({ id: z.string().uuid() }) } }, async (req, reply) => {
+    schoolOf(req);
+    const [inv] = await withTenant(req, (tx) => tx<any[]>`select number, issued_on, data from platform_invoices where id = ${req.params.id}`);
+    if (!inv) throw notFound('Invoice');
+    return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `inline; filename="${String(inv.number).replace(/\//g, '-')}.pdf"`).send(await renderTaxInvoice(inv));
   });
 
   app.post('/subscription/order', {

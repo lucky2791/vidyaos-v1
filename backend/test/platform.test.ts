@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { call, closeApp, getApp, login, ownerDb, parentLogin, worker } from './helpers.js';
+import { call, closeApp, getApp, login, parentLogin, worker } from './helpers.js';
 
 describe('platform console', () => {
   let platform: string, admin: string, parent: string, school: any;

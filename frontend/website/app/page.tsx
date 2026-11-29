@@ -1,5 +1,4 @@
-import { ArrowRight, BarChart3, CalendarCheck, CheckCircle2, GraduationCap, Headphones, IndianRupee, Lock, Monitor, Rocket, School, ShieldCheck, Smartphone, UserRound, WifiOff, Zap } from 'lucide-react';
-import Image from 'next/image';
+import { ArrowRight, BarChart3, CheckCircle2, GraduationCap, Headphones, IndianRupee, Lock, Monitor, Rocket, School, ShieldCheck, Smartphone, UserRound, WifiOff, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { DemoForm } from '@/components/DemoForm';
 import { Hero } from '@/components/Hero';
@@ -8,7 +7,6 @@ import { Reveal } from '@/components/Reveal';
 import { Showcase } from '@/components/Showcase';
 import { ContactButtons, Faq, Icon, JsonLd, KeyFacts } from '@/components/ui';
 import { company, featureGroups, highlights, keyFacts, onboarding, problems, securityPoints, trust } from '@/content/site';
-import { APP_URL } from '@/lib/config';
 import { loadPlans } from '@/lib/plans';
 import { faqLd, meta, softwareLd, websiteLd } from '@/lib/seo';
 

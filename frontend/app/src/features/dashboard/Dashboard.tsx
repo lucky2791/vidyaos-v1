@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/query';
 import { useIsMobile } from '@/lib/hooks';
 import { fmtDate, fmtDateTime, fullName, inr, inrShort, METHOD_LABEL, pct, timeAgo } from '@/lib/format';
-import { Avatar, Badge, Button, Card, Empty, ErrorState, Meter, Skeleton, Stat } from '@/ui';
+import { Avatar, Badge, Card, Empty, ErrorState, Meter, Skeleton, Stat } from '@/ui';
 import { BarChart, Donut, LineChart } from '@/ui/charts';
 import { Page } from '@/layout/Shell';
 import { InstallCard, PushCard } from '@/features/account/Prompts';

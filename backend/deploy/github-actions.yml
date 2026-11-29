@@ -1,0 +1,29 @@
+# Automatic checks on GitHub. GitHub only reads workflows from the project folder, so
+# to switch this on, copy this file to .github/workflows/ci.yml in the repository.
+# Not yet run: the code is not on GitHub.
+name: checks
+on: [push, pull_request]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: owner, POSTGRES_PASSWORD: ownerpw, POSTGRES_DB: vidyaos }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U owner" --health-interval 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://owner:ownerpw@127.0.0.1:5432/vidyaos
+      DATABASE_URL_APP: postgres://vidya_app:ci_app_password@127.0.0.1:5432/vidyaos
+      APP_DB_PASSWORD: ci_app_password
+      JWT_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: PGPASSWORD=ownerpw createdb -h 127.0.0.1 -U owner vidyaos_test
+      - run: npm ci && npm run lint && npm run typecheck && npm test && npm run build
+        working-directory: backend
+      - run: npm ci && npm run lint && npm run typecheck && npm run build
+        working-directory: frontend

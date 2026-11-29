@@ -14,7 +14,18 @@ export interface NavItem {
 type Auth = ReturnType<typeof useAuth>;
 
 /** Sidebar / "More" menu items the current user may open. */
+/** Menu entries of parts the school's plan leaves out are not shown. */
+const MODULE_OF: Record<string, string> = {
+  '/timetable': 'timetable', '/homework': 'homework', '/exams': 'exams', '/results': 'exams', '/messages': 'messages',
+  '/transport': 'transport', '/bus': 'transport', '/pickup': 'pickup', '/hr': 'hr', '/ask': 'ai',
+};
+const inPlan = (auth: Auth) => (item: NavItem) => !auth.me?.excludedModules?.includes(MODULE_OF[item.to] ?? '');
+
 export function navFor(auth: Auth): NavItem[] {
+  return allNav(auth).filter(inPlan(auth));
+}
+
+function allNav(auth: Auth): NavItem[] {
   if (auth.isPlatform) {
     return [
       { to: '/home', label: 'Schools', icon: Building2, group: 'Platform' },
@@ -78,6 +89,10 @@ export function navFor(auth: Auth): NavItem[] {
 
 /** The four tabs beside the menu button of the phone's bottom bar. Everything else is in the menu. */
 export function tabsFor(auth: Auth): NavItem[] {
+  return allTabs(auth).filter(inPlan(auth));
+}
+
+function allTabs(auth: Auth): NavItem[] {
   if (auth.isPlatform) {
     return [{ to: '/home', label: 'Schools', icon: Building2 }, { to: '/overview', label: 'Overview', icon: LayoutDashboard }, { to: '/billing', label: 'Billing', icon: IndianRupee }, { to: '/health', label: 'Health', icon: Activity }];
   }

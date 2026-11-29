@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { WEBSITE_PATHS } from './src/website-paths';
+import { cspHeader } from './csp';
 
 // start-local.ps1 -Lan serves the preview over HTTPS with a certificate made for this computer.
 const { LAN_TLS_KEY: key, LAN_TLS_CERT: cert } = process.env;
@@ -41,6 +42,17 @@ export default defineConfig({
           if (req.url !== '/vidyaos-ca.crt' || !key) return next();
           res.setHeader('Content-Type', 'application/x-x509-ca-cert');
           res.end(readFileSync(new URL('./dist/vidyaos-ca.crt', import.meta.url)));
+        });
+      },
+    },
+    {
+      // The same security policy a production server sends, so a screen that breaks it is noticed here.
+      name: 'app-csp',
+      configurePreviewServer(server) {
+        server.middlewares.use((req, res, next) => {
+          // Website pages are passed on to the website, which has its own headers.
+          if (!site || !WEBSITE_PATHS.test(req.url ?? '')) res.setHeader('Content-Security-Policy', cspHeader);
+          next();
         });
       },
     },

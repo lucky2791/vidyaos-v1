@@ -12,6 +12,8 @@ export interface Me {
   settings: Record<string, any> | null;
   /** Online fee payment was chosen but the school's Razorpay account is not connected yet. */
   paymentSetupPending?: boolean;
+  /** Parts of the product the school's plan does not include. */
+  excludedModules?: string[];
   subscription?: { state: 'active' | 'expiring' | 'past_due' | 'read_only'; paidUntil: string | null; readOnlyFrom: string | null } | null;
   children: { id: string; firstName: string; lastName: string; admissionNo: string; gender: string; className: string; sectionName: string; relation: string }[];
   sections: { id: string; name: string; className: string; classId: string }[];

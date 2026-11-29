@@ -4,6 +4,7 @@ import { AppError } from '../../core/errors.js';
 import { audit, todayIn } from '../../core/util.js';
 import { gatewayFor } from '../fees/gateways.js';
 import { provisionSchool } from '../schools/schools.service.js';
+import { issueInvoice } from '../schools/taxinvoice.js';
 
 export type Cycle = 'monthly' | 'yearly' | 'trial';
 
@@ -89,6 +90,12 @@ export async function provisionOrder(tx: Tx, orderId: string, paymentId: string 
   await tx`update schools set paid_until = ${paidUntil} where id = ${created.schoolId}`;
   await tx`update signup_orders set status = 'provisioned', school_id = ${created.schoolId}, gateway_payment_id = ${paymentId},
     paid_at = ${order.amountPaise > 0 ? new Date() : null} where id = ${order.id}`;
+  if (order.amountPaise > 0 && paymentId) {
+    await issueInvoice(tx, {
+      schoolId: created.schoolId, source: 'signup', sourceId: order.id, basePaise: order.basePaise, gstPaise: order.gstPaise, paymentId, test: order.gateway === 'mock',
+      description: `VidyaOS ${order.planKey} plan, ${order.students} students, ${today} to ${paidUntil}`,
+    });
+  }
   await audit(tx, null, { schoolId: created.schoolId, userId: created.adminUserId, action: 'platform.signup_completed', entity: 'school', entityId: created.schoolId, meta: { plan: order.planKey, cycle: order.cycle, amountPaise: order.amountPaise } });
   return { schoolName: order.school.name as string, schoolCode: code, adminEmail: order.adminEmail as string };
 }

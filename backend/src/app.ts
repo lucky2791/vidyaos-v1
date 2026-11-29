@@ -21,6 +21,8 @@ import { Db, createSql } from './core/db.js';
 import { SchoolCache } from './core/cache.js';
 import { ErrorLog } from './core/errorlog.js';
 import { AppError, fromPgError, unauthorized } from './core/errors.js';
+import { APP_CSP } from './core/csp.js';
+import { MODULES, moduleOf } from './core/modules.js';
 import { allowedWhenReadOnly, subscriptionState } from './core/subscription.js';
 import { todayIn } from './core/util.js';
 import { schoolMoneyRoutes } from './modules/schools/money.routes.js';
@@ -89,7 +91,8 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   app.addHook('onClose', async () => { if (!opts.db) await db.close(); });
 
   // ── Security & platform plugins ──────────────────────────────────────────
-  await app.register(helmet, { contentSecurityPolicy: false, crossOriginEmbedderPolicy: false });
+  // The policy is for the app's pages on a real server; the developer docs page would break under it.
+  await app.register(helmet, { contentSecurityPolicy: config.NODE_ENV === 'production' && !config.API_DOCS ? { useDefaults: false, directives: APP_CSP } : false, crossOriginEmbedderPolicy: false });
   await app.register(cors, { origin: config.CORS_ORIGINS.split(',').map((s) => s.trim()), credentials: true });
   await app.register(cookie);
   await app.register(jwt, { secret: config.JWT_SECRET, sign: { expiresIn: config.JWT_ACCESS_TTL } });
@@ -126,16 +129,21 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
     if (!payload.sub || payload.purpose) throw unauthorized();
     const userId = payload.sub;
     const [row] = await db.system((tx) => tx<any[]>`
-      select u.id, u.school_id, u.name, u.status, u.is_platform_admin, u.totp_enabled_at, s.paid_until, r.key as role_key,
+      select u.id, u.school_id, u.name, u.status, u.is_platform_admin, u.totp_enabled_at, s.paid_until, p.excluded_modules, r.key as role_key,
              coalesce(r.permissions, '{}') as permissions, s.status as school_status
       from users u
       left join roles r on r.id = u.role_id
       left join schools s on s.id = u.school_id
+      left join plans p on p.key = s.plan
       where u.id = ${userId}`);
     if (!row || row.status !== 'active') throw unauthorized('Your account is disabled.');
     if (row.schoolId && row.schoolStatus !== 'active') throw new AppError(403, 'SCHOOL_SUSPENDED', 'This school account is suspended.');
     if (config.REQUIRE_PLATFORM_2FA && row.isPlatformAdmin && !row.totpEnabledAt && !req.url.startsWith('/api/auth/')) {
       throw new AppError(403, 'TWO_STEP_REQUIRED', 'Turn on two-step sign-in under My account to use the platform console.');
+    }
+    const part = moduleOf(req.url);
+    if (row.schoolId && part && row.excludedModules?.includes(part)) {
+      throw new AppError(403, 'NOT_IN_PLAN', `${MODULES[part]} is not part of your school's plan.`);
     }
     // After the grace period a school can read and export, but not change.
     if (row.schoolId && !allowedWhenReadOnly(req.method, req.url) && subscriptionState(row.paidUntil, todayIn('Asia/Kolkata'), config.SUBSCRIPTION_GRACE_DAYS).state === 'read_only') {

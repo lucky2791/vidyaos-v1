@@ -54,6 +54,8 @@ function zip(files: [string, string][]): Uint8Array<ArrayBuffer> {
 }
 
 // Characters that XML 1.0 does not allow are removed.
+// Control characters are not allowed inside a spreadsheet file, so they are removed on purpose.
+// eslint-disable-next-line no-control-regex
 const xml = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const column = (i: number): string => (i < 26 ? '' : column(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
 

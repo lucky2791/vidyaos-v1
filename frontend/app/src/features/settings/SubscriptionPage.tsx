@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
-import { api } from '@/lib/api';
+import { api, openPdf } from '@/lib/api';
 import { useApi } from '@/lib/query';
 import { fmtDate, inr } from '@/lib/format';
 import { Alert, Badge, Button, Card, Empty, ErrorState, Segmented, SkeletonList, Stat, errorMessage, useToast } from '@/ui';
@@ -13,6 +13,7 @@ interface Data {
   choices: { key: string; name: string; studentLimit: number | null; fits: boolean; yearly: Price; monthly: Price }[];
   payments: { id: string; planKey: string; cycle: string; students: number; amountPaise: number; periodFrom: string; periodTo: string; paidAt: string; gateway: string; gatewayPaymentId: string }[];
   canPayOnline: boolean; testPayments: boolean;
+  invoices: { id: string; number: string; issuedOn: string; totalPaise: number }[];
 }
 interface Order { gateway: 'mock' | 'razorpay'; keyId: string; gatewayOrderId: string; amountPaise: number; planName: string }
 
@@ -106,7 +107,16 @@ export default function SubscriptionPage() {
               </div>
             ))}
           </Card>
-          <div className="tiny muted">This list is a payment record, not a GST tax invoice. Ask Ethersoftex for the invoice.</div>
+          {d.invoices.length > 0 ? (
+            <Card title="Tax invoices" pad={false}>
+              {d.invoices.map((i) => (
+                <div key={i.id} className="m-item" style={{ cursor: 'default' }}>
+                  <div className="grow"><div className="t">{i.number}</div><div className="s">{fmtDate(i.issuedOn)} · {inr(i.totalPaise)}</div></div>
+                  <Button size="sm" onClick={() => openPdf(`/subscription/invoices/${i.id}.pdf`).catch(toast.error)}>Open</Button>
+                </div>
+              ))}
+            </Card>
+          ) : <div className="tiny muted">The payment list is not a tax invoice. Ask Ethersoftex for one.</div>}
         </div>
       )}
     </Page>

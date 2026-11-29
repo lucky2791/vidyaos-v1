@@ -63,7 +63,7 @@ export default function RegisterPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const plans = q.data?.plans ?? [];
+  const plans = useMemo(() => q.data?.plans ?? [], [q.data]);
   const online = !!q.data?.onlinePurchase;
   const plan = plans.find((p) => p.key === planKey);
   useEffect(() => {

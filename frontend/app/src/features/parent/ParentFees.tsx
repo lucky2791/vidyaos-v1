@@ -5,7 +5,7 @@ import { useApi } from '@/lib/query';
 import { openPdf } from '@/lib/api';
 import { useIsMobile } from '@/lib/hooks';
 import { fmtDate, fmtDateTime, inr, INVOICE_TONE, METHOD_LABEL } from '@/lib/format';
-import { Alert, Badge, Button, Card, Empty, ErrorState, Segmented, Spinner } from '@/ui';
+import { Alert, Badge, Button, Empty, ErrorState, Segmented, Spinner } from '@/ui';
 import { Page } from '@/layout/Shell';
 import { ChildSwitcher, useChild } from './common';
 import { Checkout } from './Checkout';

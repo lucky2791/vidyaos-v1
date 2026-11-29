@@ -5,6 +5,8 @@ import type { Tx } from '../../core/db.js';
 import { conflict, notFound } from '../../core/errors.js';
 import { audit } from '../../core/util.js';
 import { gstPercent, type Plan } from '../public/signup.service.js';
+import { MODULES, MODULE_KEYS } from '../../core/modules.js';
+import { SELLER_KEYS, sellerProfile } from '../schools/taxinvoice.js';
 
 /** Plans are created and priced by the platform admin; the website and school list read them. */
 const planBody = z.object({
@@ -20,10 +22,12 @@ const planBody = z.object({
   selfServe: z.boolean().default(false),
   popular: z.boolean().default(false),
   sort: z.number().int().min(0).max(999).default(0),
+  /** Parts of the product this plan does not include. */
+  excludedModules: z.array(z.enum(MODULE_KEYS as [string, ...string[]])).default([]),
 });
 
 const list = (tx: Tx) => tx<(Plan & { schools: number })[]>`
-  select p.key, p.name, p.tagline, p.features, p.price_paise, p.min_yearly_paise, p.student_limit, p.trial_days, p.is_public, p.self_serve, p.popular, p.sort,
+  select p.key, p.name, p.tagline, p.features, p.price_paise, p.min_yearly_paise, p.student_limit, p.trial_days, p.is_public, p.self_serve, p.popular, p.sort, p.excluded_modules,
     (select count(*)::int from schools s where s.plan = p.key) as schools
   from plans p order by p.sort, p.name`;
 
@@ -38,11 +42,26 @@ export const plansRoutes: FastifyPluginAsyncZod = async (app) => {
     if (b.popular) await tx`update plans set popular = false where key <> ${key}`;
     await tx`update plans set name = ${b.name}, tagline = ${b.tagline}, features = ${b.features}, price_paise = ${b.pricePaise},
       min_yearly_paise = ${b.minYearlyPaise}, student_limit = ${b.studentLimit}, trial_days = ${b.trialDays}, is_public = ${b.isPublic},
-      self_serve = ${b.selfServe}, popular = ${b.popular}, sort = ${b.sort}, updated_at = now() where key = ${key}`;
+      self_serve = ${b.selfServe}, popular = ${b.popular}, sort = ${b.sort}, excluded_modules = ${b.excludedModules}, updated_at = now() where key = ${key}`;
   };
 
   app.get('/platform/plans', { schema: { tags, summary: 'All plans, with how many schools are on each' } },
-    async () => db.system(async (tx) => ({ plans: await list(tx), gstPercent: await gstPercent(tx) })));
+    async () => db.system(async (tx) => ({ plans: await list(tx), gstPercent: await gstPercent(tx), modules: MODULES, seller: await sellerProfile(tx) })));
+
+  const line = z.string().trim().max(200).default('');
+  app.put('/platform/billing-profile', {
+    schema: {
+      tags, summary: 'Company details printed on tax invoices for plan payments',
+      body: z.object({ name: line, gstin: z.union([z.literal(''), z.string().trim().toUpperCase().regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/, 'A GSTIN has 15 characters, for example 09ABCDE1234F1Z5')]).default(''), address: line, state: line, sac: line }),
+    },
+  }, async (req) => db.system(async (tx) => {
+    for (const key of SELLER_KEYS) {
+      await tx`insert into platform_settings (key, value, updated_by) values (${`billing.seller_${key}`}, ${req.body[key]}, ${authOf(req).userId})
+        on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`;
+    }
+    await audit(tx, req, { schoolId: null, userId: authOf(req).userId, action: 'platform.invoice_details_changed', entity: 'plan', meta: { gstin: req.body.gstin } });
+    return sellerProfile(tx);
+  }));
 
   app.post('/platform/plans', {
     schema: { tags, summary: 'Create a plan', body: planBody.extend({ key: z.string().regex(/^[a-z0-9_]{2,30}$/, 'Small letters, digits and _ only') }) },

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { Avatar } from '@/ui';
@@ -7,7 +7,7 @@ import { Avatar } from '@/ui';
 export function useChild() {
   const { me } = useAuth();
   const [sp] = useSearchParams();
-  const kids = me?.children ?? [];
+  const kids = useMemo(() => me?.children ?? [], [me]);
   const [id, setId] = useState<string>(() => sp.get('child') ?? localStorage.getItem('vos.child') ?? kids[0]?.id ?? '');
   useEffect(() => {
     if (!kids.find((k) => k.id === id) && kids[0]) setId(kids[0].id);

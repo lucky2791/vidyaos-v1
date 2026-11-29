@@ -9,7 +9,9 @@ import { Alert, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Ske
 import { DataTable } from '@/ui/DataTable';
 import { Page } from '@/layout/Shell';
 
-interface Plan {
+interface Seller { name: string; gstin: string; address: string; state: string; sac: string }
+
+interface Plan { excludedModules?: string[];
   key: string; name: string; tagline: string; features: string[]; pricePaise: number; minYearlyPaise: number; studentLimit: number | null;
   trialDays: number; isPublic: boolean; selfServe: boolean; popular: boolean; sort: number; schools: number;
 }
@@ -33,7 +35,7 @@ export default function PlansPage() {
 function Plans() {
   const qc = useQueryClient();
   const toast = useToast();
-  const q = useApi<{ plans: Plan[]; gstPercent: number }>(['platform-plans'], '/platform/plans', undefined, { staleTime: 0 });
+  const q = useApi<{ plans: Plan[]; gstPercent: number; modules: Record<string, string>; seller: Seller }>(['platform-plans'], '/platform/plans', undefined, { staleTime: 0 });
   const [editing, setEditing] = useState<Plan | 'new' | null>(null);
   const [gst, setGst] = useState<string | null>(null);
   const d = q.data;
@@ -76,12 +78,14 @@ function Plans() {
           </Card>
         ))}
       </div>
-      {editing && <PlanForm plan={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      <InvoiceDetails seller={d.seller} />
+      {editing && <PlanForm plan={editing === 'new' ? null : editing} modules={d.modules} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
-function PlanForm({ plan, onClose }: { plan: Plan | null; onClose: () => void }) {
+function PlanForm({ plan, modules, onClose }: { plan: Plan | null; modules: Record<string, string>; onClose: () => void }) {
+  const [excluded, setExcluded] = useState<string[]>(plan?.excludedModules ?? []);
   const qc = useQueryClient();
   const toast = useToast();
   const [f, setF] = useState({
@@ -95,7 +99,7 @@ function PlanForm({ plan, onClose }: { plan: Plan | null; onClose: () => void })
 
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null);
-    const body = {
+    const body = { excludedModules: excluded,
       name: f.name, tagline: f.tagline, features: f.features.split('\n').map((s) => s.trim()).filter(Boolean),
       pricePaise: rupeesToPaise(f.price || '0'), minYearlyPaise: rupeesToPaise(f.min || '0'), studentLimit: f.limit ? Number(f.limit) : null,
       trialDays: Number(f.trialDays || 0), sort: Number(f.sort || 0), isPublic: f.isPublic, selfServe: f.selfServe, popular: f.popular,
@@ -132,6 +136,14 @@ function PlanForm({ plan, onClose }: { plan: Plan | null; onClose: () => void })
           {toggle('selfServe', 'Allow free start online', 'Only for a free plan with trial days: a school is created without payment. Anyone can use this.')}
           {toggle('popular', 'Mark as most popular', 'Highlights this plan.')}
         </div>
+        <div className="full">
+          <div className="bold small">Included parts of the product</div>
+          <div className="row-wrap gap-12 mt-4">
+            {Object.entries(modules).map(([key, label]) => (
+              <label key={key} className="check"><input type="checkbox" checked={!excluded.includes(key)} onChange={(e) => setExcluded((x) => (e.target.checked ? x.filter((k) => k !== key) : [...x, key]))} /><span className="small">{label}</span></label>
+            ))}
+          </div>
+        </div>
       </form>
     </Modal>
   );
@@ -160,6 +172,32 @@ function Signups() {
           ]}
         />
       )}
+    </Card>
+  );
+}
+
+/** Printed on tax invoices for plan payments. No invoice is made until a GSTIN is saved. */
+function InvoiceDetails({ seller }: { seller: Seller }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [f, setF] = useState<Seller>(seller);
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    try { await api('/platform/billing-profile', { method: 'PUT', body: f }); toast.ok('Invoice details saved'); await qc.invalidateQueries({ queryKey: ['platform-plans'] }); } catch (x) { toast.error(x); }
+  };
+  const field = (key: keyof Seller, label: string, hint?: string) => (
+    <Field label={label} htmlFor={`seller-${key}`} hint={hint}><Input id={`seller-${key}`} value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} /></Field>
+  );
+  return (
+    <Card title="Tax invoice details">
+      <form className="form-grid" onSubmit={save}>
+        {field('name', 'Company name')}
+        {field('gstin', 'GSTIN', 'Without it no tax invoice is issued.')}
+        <div className="full">{field('address', 'Registered address')}</div>
+        {field('state', 'State', 'Decides CGST and SGST, or IGST.')}
+        {field('sac', 'SAC code', 'Ask your accountant.')}
+        <div className="full row" style={{ justifyContent: 'flex-end' }}><Button type="submit" variant="primary">Save details</Button></div>
+      </form>
     </Card>
   );
 }

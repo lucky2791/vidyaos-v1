@@ -194,7 +194,7 @@ function RoleForm({ role, catalogue, onClose }: { role: any; catalogue: { key: s
             <div className="label" style={{ textTransform: 'capitalize', marginBottom: 6 }}>{g}</div>
             <div className="perm-grid">
               {items.map((p) => (
-                <label key={p.key}><input type="checkbox" checked={perms.has(p.key)} onChange={(e) => setPerms((s) => { const n = new Set(s); e.target.checked ? n.add(p.key) : n.delete(p.key); return n; })} />
+                <label key={p.key}><input type="checkbox" checked={perms.has(p.key)} onChange={(e) => setPerms((s) => { const n = new Set(s); if (e.target.checked) n.add(p.key); else n.delete(p.key); return n; })} />
                   <span><span className="small bold" style={{ display: 'block' }}>{p.label}</span><span className="tiny mono muted">{p.key}</span></span></label>
               ))}
             </div>
