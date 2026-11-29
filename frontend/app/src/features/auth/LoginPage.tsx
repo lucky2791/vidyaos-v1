@@ -7,7 +7,8 @@ import { useAuth, type Profile } from '@/lib/auth';
 import { ApiError } from '@/lib/api';
 import { Alert, Button, Field, Input, Segmented, errorMessage } from '@/ui';
 
-const DEMO = import.meta.env.VITE_DEMO_MODE !== 'false';
+// Demo accounts appear only when a build asks for them.
+const DEMO = import.meta.env.VITE_DEMO_MODE === 'true';
 const DEMO_ACCOUNTS = [
   { label: 'School admin', id: 'admin@kvp.school' },
   { label: 'Principal', id: 'principal@kvp.school' },

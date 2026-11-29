@@ -60,6 +60,11 @@ export function razorpayGateway(keyId: string, keySecret: string): Gateway {
   };
 }
 
+/** The test gateway marks fees paid without money: only when switched on, never in production. */
+export const testPaymentsAllowed = (config: Config) => config.FEE_TEST_PAYMENTS && config.NODE_ENV !== 'production';
+export const gatewayUsable = (name: string, config: Config) => name !== 'mock' || testPaymentsAllowed(config);
+export const notSetUp = () => new AppError(503, 'GATEWAY_NOT_CONFIGURED', 'Online payment is not set up for this school yet. Please pay at the fee counter.');
+
 export function gatewayFor(name: 'mock' | 'razorpay', config: Config): Gateway {
   if (name === 'razorpay') {
     if (!config.RAZORPAY_KEY_ID || !config.RAZORPAY_KEY_SECRET) {

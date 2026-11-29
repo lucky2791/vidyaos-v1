@@ -25,6 +25,7 @@ export function testConfig() {
     DATABASE_URL: process.env.TEST_DATABASE_URL ?? toTest(process.env.DATABASE_URL!),
     DATABASE_URL_APP: process.env.TEST_DATABASE_URL_APP ?? toTest(process.env.DATABASE_URL_APP!),
     OTP_DEV_ECHO: 'true',
+    FEE_TEST_PAYMENTS: 'true',
     RUN_WORKER_IN_PROCESS: 'false',
     VAPID_PUBLIC_KEY: '',
     VAPID_PRIVATE_KEY: '',

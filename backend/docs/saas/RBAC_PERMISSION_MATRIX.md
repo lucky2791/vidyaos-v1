@@ -3,9 +3,9 @@
 - Permissions are defined in `src/core/permissions.ts`. Each school gets its own copy of the system roles and can add custom roles.
 - Enforcement is on the server: `requirePerm`, `requirePlatform`, a parent guard, or a check inside the handler. The app hiding a button is not the control.
 - **Platform admin** is a flag on the user, not a school role.
-- **Known weakness:** whoever can manage users can grant any role (finding H1 in [SECURITY_AUDIT.md](SECURITY_AUDIT.md)).
+- Nobody but the School Admin can give, edit or reset more than their own permissions, and nobody changes their own role.
 
-Rules to add: a user may grant only permissions they hold; nobody changes their own role; every route declares its guard; a test fails when a new route has none.
+Still to add: every route declares its guard, and a test fails when a new route has none.
 
 ## System roles (default; schools can edit them, except Parent)
 

@@ -6,6 +6,7 @@ import type { Tx } from '../../core/db.js';
 import { conflict, forbidden, notFound } from '../../core/errors.js';
 import { audit, todayIn } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
+import { gatewayUsable } from '../fees/gateways.js';
 import { studentMonth } from '../attendance/attendance.routes.js';
 import { visibleTo } from '../comms/audience.js';
 import { sectionTimetable } from '../timetable/timetable.routes.js';
@@ -32,7 +33,7 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/parent/home', { schema: { tags, summary: 'Home: each child\'s today status, attendance %, dues; latest circulars' } },
     async (req) => withTenant(req, async (tx) => {
       const a = authOf(req);
-      const s = await getSettings(tx, schoolOf(req), ['school.timezone', 'payments.online_enabled', 'attendance.low_threshold_percent']);
+      const s = await getSettings(tx, schoolOf(req), ['school.timezone', 'payments.online_enabled', 'payments.gateway', 'attendance.low_threshold_percent']);
       const today = todayIn(s['school.timezone']);
       const children = await tx`
         select st.id, st.first_name, st.last_name, st.admission_no, st.gender, st.roll_no, c.name as class_name, se.name as section_name,
@@ -53,7 +54,7 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
         where ${visibleTo(tx, a)} order by c.published_at desc limit 3`;
       const [{ unread }] = await tx<{ unread: number }[]>`select count(*)::int as unread from notifications where user_id = ${a.userId} and read_at is null`;
       const [holiday] = await tx`select name from holidays where date = ${today}`;
-      return { today, holiday: holiday?.name ?? null, onlinePayments: s['payments.online_enabled'], lowThreshold: s['attendance.low_threshold_percent'], children, circulars, unreadNotifications: unread };
+      return { today, holiday: holiday?.name ?? null, onlinePayments: s['payments.online_enabled'] && gatewayUsable(s['payments.gateway'], req.server.deps.config), lowThreshold: s['attendance.low_threshold_percent'], children, circulars, unreadNotifications: unread };
     }));
 
   app.get('/parent/children/:id/attendance', {

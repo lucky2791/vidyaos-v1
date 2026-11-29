@@ -45,7 +45,9 @@ export const formatINR = (paise: number) =>
 // ── CSV ───────────────────────────────────────────────────────────────────────
 export function toCsv(rows: Record<string, unknown>[], columns: { key: string; label: string }[]): string {
   const esc = (v: unknown) => {
-    const s = v === null || v === undefined ? '' : String(v);
+    let s = v === null || v === undefined ? '' : String(v);
+    // A spreadsheet runs a cell that starts like this as a formula. Plain numbers are left alone.
+    if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const head = columns.map((c) => esc(c.label)).join(',');

@@ -1,4 +1,4 @@
-import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import cookie from '@fastify/cookie';
@@ -56,9 +56,12 @@ import { signupRoutes } from './modules/public/signup.routes.js';
 export const API_VERSION = '1.0.0';
 
 export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean } = {}): Promise<FastifyInstance> {
+  // Believing the header from anyone would let a caller pick a new address for every try.
+  const t = config.TRUST_PROXY;
+  const trustProxy = (/^\d+$/.test(t) ? Number(t) : t === 'false' ? false : t) as FastifyServerOptions['trustProxy'];
   const app = Fastify({
     logger: opts.logger === false ? false : { level: config.LOG_LEVEL, redact: ['req.headers.authorization', 'req.headers.cookie'] },
-    trustProxy: true,
+    trustProxy,
     bodyLimit: 5 * 1024 * 1024,
     genReqId: () => crypto.randomUUID(),
   }).withTypeProvider<ZodTypeProvider>();

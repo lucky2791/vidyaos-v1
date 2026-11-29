@@ -8,7 +8,7 @@ import { audit } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
 import { balanceOf } from './fees.domain.js';
 import { assertInvoiceAccess, getInvoice, recordPayment } from './fees.service.js';
-import { gatewayFor, hmac, mockGateway, safeEqual } from './gateways.js';
+import { gatewayFor, gatewayUsable, hmac, mockGateway, notSetUp, safeEqual, testPaymentsAllowed } from './gateways.js';
 import { runtimeConfig } from '../integrations/integrations.service.js';
 import { provisionOrder } from '../public/signup.service.js';
 
@@ -49,6 +49,7 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
         if (amount > balance) throw badRequest('Amount is more than the balance.');
         if (amount < balance && !s['fees.allow_partial_payment']) throw badRequest('Part payment is not allowed. Please pay the full balance.');
 
+        if (!gatewayUsable(s['payments.gateway'], rc)) throw notSetUp();
         const gateway = gatewayFor(s['payments.gateway'] as 'mock' | 'razorpay', rc);
         const order = await gateway.createOrder({ amountPaise: amount, receipt: inv.number, notes: { invoiceId: inv.id, schoolId } });
         await tx`insert into payment_orders (school_id, invoice_id, amount_paise, gateway, gateway_order_id, created_by)
@@ -70,6 +71,7 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
         body: z.object({ method: z.enum(['upi', 'card', 'netbanking']), outcome: z.enum(['success', 'failure']).default('success') }),
       },
     }, async (req) => {
+      if (!testPaymentsAllowed(config)) throw notFound('Route');
       const result = await withTenant(req, async (tx) => {
         const [order] = await tx`select * from payment_orders where gateway_order_id = ${req.params.orderId}`;
         if (!order || order.gateway !== 'mock') throw notFound('Order');
@@ -97,6 +99,8 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
         const [order] = await tx<any[]>`select * from payment_orders where gateway_order_id = ${req.body.orderId} for update`;
         if (!order) throw notFound('Order');
         await assertInvoiceAccess(tx, a, order.invoiceId);
+        // An order left over from testing must not become a receipt.
+        if (!gatewayUsable(order.gateway, rc)) throw notSetUp();
         const gateway = gatewayFor(order.gateway, rc);
         if (!gateway.verifySignature(req.body.orderId, req.body.paymentId, req.body.signature)) {
           throw new AppError(400, 'BAD_SIGNATURE', 'Payment could not be verified. If money was deducted it will be recorded automatically or refunded by the bank.');

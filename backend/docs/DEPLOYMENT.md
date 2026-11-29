@@ -46,7 +46,7 @@ Hosting in an Indian region (for example AWS Mumbai `ap-south-1`) keeps student 
    - **Demo data** (for a sales demo server):
 
      ```bash
-     docker compose -f backend/deploy/docker-compose.yml exec app node dist/scripts/seed.js
+     docker compose -f backend/deploy/docker-compose.yml exec -e ALLOW_REMOTE_DATA_LOSS=yes app node dist/scripts/seed.js
      ```
 
    - **Real onboarding:** create the platform admin once:
@@ -122,6 +122,9 @@ With `RUN_WORKER_IN_PROCESS=true`, one process does everything. When you run the
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push keys. Generate with `npm run vapid` (in `backend/`). |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Live payments. Webhook URL: `https://DOMAIN/api/payments/webhook/razorpay`, event `payment.captured`. |
 | `MOCK_GATEWAY_SECRET` | Signing key for the test gateway |
+| `TRUST_PROXY` | Which proxy may pass on the caller's address. Default `loopback` (proxy on the same server). Docker with Caddy: `loopback,uniquelocal`. A hosting platform with one proxy in front: `1`. If this is wrong, either all users share one sign-in limit or callers can fake their address. |
+| `FEE_TEST_PAYMENTS` | Test gateway for school fees. Ignored in production. |
+| `ALLOW_REMOTE_DATA_LOSS` | `yes` allows `db:reset` and the demo seed on a database that is not on this computer. Never set it for real data. |
 | `AUTH_RATE_LIMIT_PER_MIN`, `API_RATE_LIMIT_PER_MIN` | Per-IP limits (defaults 10 and 600) |
 | `RUN_WORKER_IN_PROCESS`, `WORKER_POLL_MS` | Run the job worker inside the API process, and its poll interval |
 | `VITE_DEMO_MODE` (build time) | `false` hides the demo-accounts panel on the login screen |

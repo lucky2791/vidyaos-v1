@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js';
 import { conflict, notFound } from '../../core/errors.js';
+import { assertOwned, assertStaff } from '../../core/ownership.js';
 import { audit, isoDate } from '../../core/util.js';
 
 const id = z.object({ id: z.string().uuid() });
@@ -103,6 +104,8 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req, reply) => {
       const schoolId = schoolOf(req);
       const row = await withTenant(req, async (tx) => {
+        await assertOwned(tx, 'classes', [req.params.id], 'Class');
+        await assertStaff(tx, req.body.classTeacherId, 'Teacher');
         const [s] = await tx`insert into sections (school_id, class_id, name, room, capacity, class_teacher_id)
           values (${schoolId}, ${req.params.id}, ${req.body.name.toUpperCase()}, ${req.body.room ?? null}, ${req.body.capacity}, ${req.body.classTeacherId ?? null})
           returning *`;
@@ -114,6 +117,7 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.put('/sections/:id', { preHandler: write, schema: { tags, summary: 'Edit a section / assign class teacher', params: id, body: sectionBody } },
     async (req) => withTenant(req, async (tx) => {
+      await assertStaff(tx, req.body.classTeacherId, 'Teacher');
       const [s] = await tx`update sections set name = ${req.body.name.toUpperCase()}, room = ${req.body.room ?? null},
           capacity = ${req.body.capacity}, class_teacher_id = ${req.body.classTeacherId ?? null}
         where id = ${req.params.id} returning *`;

@@ -25,6 +25,13 @@ const schema = z.object({
   BACKUP_DIR: z.string().optional(),
   /** Lets the website complete a purchase with the test gateway. Ignored in production. */
   SIGNUP_TEST_PAYMENTS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /**
+   * Which proxies may say who the caller is (X-Forwarded-For): "loopback", "uniquelocal",
+   * addresses or ranges separated by commas, a number of proxy hops, or "false".
+   */
+  TRUST_PROXY: z.string().default('loopback'),
+  /** Lets parents "pay" with the built-in test gateway. No money moves. Ignored in production. */
+  FEE_TEST_PAYMENTS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   JWT_ACCESS_TTL: z.string().default('15m'),
   REFRESH_TTL_DAYS: z.coerce.number().int().default(30),
 
@@ -65,6 +72,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `  • ${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Invalid environment configuration:\n${issues}`);
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.OTP_DEV_ECHO) {
+    throw new Error('Invalid environment configuration:\n  • OTP_DEV_ECHO must not be true in production: it shows login codes to anyone.');
   }
   return parsed.data;
 }

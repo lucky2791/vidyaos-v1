@@ -7,7 +7,32 @@ Evidence labels:
 - **Proven**: reproduced by running requests or SQL.
 - **Code**: seen in the code, not reproduced.
 
-This is an internal review, not a penetration test. Nothing in this list has been fixed yet.
+This is an internal review, not a penetration test. The findings below describe the code **as audited**.
+
+## Status after Phase 0 (30 Nov 2026)
+
+Tests for the fixed items are in `backend/test/hardening.test.ts`.
+
+| Finding | Status |
+| --- | --- |
+| C1 free fee payment | **Fixed.** Test gateway needs `FEE_TEST_PAYMENTS=true` and is always off in production |
+| C2 erasing a remote database | **Fixed** for reset and demo seed (`ALLOW_REMOTE_DATA_LOSS=yes` overrides) |
+| C3 one Razorpay account | **Open.** Needs the owner's decision |
+| H1 role escalation | **Fixed** |
+| H2 cross-school ids | **Fixed in the app** for the routes that lacked a check. The database still allows it until composite keys (Phase 1) |
+| H3 sign-in limit bypass | **Fixed.** `TRUST_PROXY` must match the deployment; account lock after 10 wrong passwords (counted per server) |
+| H4 double job | **Fixed** with a 10 minute lease |
+| H5, H6 plans and billing | **Open** (Phase 2) |
+| M4 spreadsheet formulas, M5 OTP echo in production, M6 demo accounts by default | **Fixed** |
+| M1–M3, M7–M9 | **Open** |
+
+### Check existing data
+
+Payments already recorded through the test gateway took no money. Review them on any real database:
+
+```sql
+select school_id, receipt_no, amount_paise, paid_at from payments where gateway = 'mock' order by paid_at;
+```
 
 ## Critical (fix before real schools or real money)
 

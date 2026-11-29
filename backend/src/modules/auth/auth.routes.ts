@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { unauthorized } from '../../core/errors.js';
+import { FailedLogins } from '../../core/attempts.js';
 import { authOf } from '../../core/context.js';
 import {
   REFRESH_COOKIE, changePassword, createSession, loadMe, passwordLogin, requestOtp, revokeSession, rotateSession,
@@ -20,6 +21,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db, config } = app.deps;
   const secure = config.NODE_ENV === 'production';
   const tags = ['Auth'];
+  const failures = new FailedLogins();
   const strict = { rateLimit: { max: config.NODE_ENV === 'test' ? 10_000 : config.AUTH_RATE_LIMIT_PER_MIN, timeWindow: '1 minute' } };
 
   const setCookie = (reply: FastifyReply, token: string, maxAge: number) =>
@@ -39,7 +41,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
       body: z.object({ identifier: z.string().min(3).max(120), password: z.string().min(1).max(200), schoolId: z.string().uuid().optional() }),
       response: { 200: loginResponse },
     },
-  }, async (req, reply) => finish(req, reply, await passwordLogin(db, req.body.identifier, req.body.password, req.body.schoolId)));
+  }, async (req, reply) => finish(req, reply, await passwordLogin(db, failures, req.body.identifier, req.body.password, req.body.schoolId)));
 
   app.post('/auth/otp/request', {
     config: strict,
@@ -86,7 +88,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/auth/me', {
     onRequest: [app.authenticate],
     schema: { tags, summary: 'Current user, role, permissions, school, children (parents), sections (teachers)' },
-  }, async (req) => loadMe(db, authOf(req).userId));
+  }, async (req) => loadMe(db, authOf(req).userId, config));
 
   app.post('/auth/password', {
     onRequest: [app.authenticate],

@@ -2,7 +2,9 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js';
-import { badRequest, conflict, notFound } from '../../core/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../../core/errors.js';
+import type { AuthContext } from '../../core/context.js';
+import type { Tx } from '../../core/db.js';
 import { ALL_PERMISSIONS, PERMISSIONS, PARENT_ROLE } from '../../core/permissions.js';
 import { audit, offsetOf, pageQuery } from '../../core/util.js';
 import { hashPassword, normalizePhone } from '../auth/auth.service.js';
@@ -20,6 +22,24 @@ const roleBody = z.object({
   description: z.string().max(200).optional(),
   permissions: z.array(z.enum(ALL_PERMISSIONS as [string, ...string[]])),
 });
+
+/**
+ * Nobody hands out, or takes over, more access than they have. The school admin
+ * is the top of a school and may manage everything in it.
+ */
+const within = (a: AuthContext, permissions: string[]) => a.roleKey === 'school_admin' || permissions.every((p) => a.permissions.has(p));
+const requireWithin = (a: AuthContext, permissions: string[], message: string) => { if (!within(a, permissions)) throw forbidden(message); };
+const CANNOT_GIVE = 'You cannot give more access than you have yourself.';
+const CANNOT_TOUCH = 'This person or role has more access than you, so you cannot change it.';
+
+/** A user of this school with what their role allows. */
+async function memberOf(tx: Tx, schoolId: string, userId: string) {
+  const [u] = await tx<{ id: string; roleId: string; roleKey: string; permissions: string[] }[]>`
+    select u.id, u.role_id, r.key as role_key, r.permissions from users u join roles r on r.id = u.role_id
+    where u.id = ${userId} and u.school_id = ${schoolId}`;
+  if (!u) throw notFound('User');
+  return u;
+}
 
 export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', app.authenticate);
@@ -60,9 +80,10 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
     const b = req.body;
     const tempPassword = b.password ? undefined : `Vos@${randomBytes(4).toString('hex')}`;
     const user = await withTenant(req, async (tx) => {
-      const [role] = await tx`select key from roles where id = ${b.roleId}`;
+      const [role] = await tx`select key, permissions from roles where id = ${b.roleId}`;
       if (!role) throw notFound('Role');
       if (role.key === PARENT_ROLE) throw badRequest('Parents are added from the student profile (guardians).');
+      requireWithin(authOf(req), role.permissions, CANNOT_GIVE);
       const [u] = await tx`
         insert into users (school_id, role_id, name, email, phone, designation, password_hash)
         values (${schoolId}, ${b.roleId}, ${b.name}, ${b.email.toLowerCase()}, ${b.phone ? normalizePhone(b.phone) : null},
@@ -83,6 +104,15 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
     const b = req.body;
     if (req.params.id === a.userId && b.status === 'disabled') throw badRequest('You cannot disable your own account.');
     return withTenant(req, async (tx) => {
+      const target = await memberOf(tx, schoolId, req.params.id);
+      requireWithin(a, target.permissions, CANNOT_TOUCH);
+      if (b.roleId !== target.roleId) {
+        if (target.id === a.userId) throw badRequest('You cannot change your own role.');
+        const [role] = await tx`select key, permissions from roles where id = ${b.roleId}`;
+        if (!role) throw notFound('Role');
+        if (role.key === PARENT_ROLE) throw badRequest('Parents are added from the student profile (guardians).');
+        requireWithin(a, role.permissions, CANNOT_GIVE);
+      }
       const [u] = await tx`
         update users set name = ${b.name}, email = ${b.email.toLowerCase()}, phone = ${b.phone ? normalizePhone(b.phone) : null},
           designation = ${b.designation ?? null}, role_id = ${b.roleId}, status = ${b.status}
@@ -101,6 +131,7 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
     const schoolId = schoolOf(req);
     const temp = `Vos@${randomBytes(4).toString('hex')}`;
     return withTenant(req, async (tx) => {
+      requireWithin(authOf(req), (await memberOf(tx, schoolId, req.params.id)).permissions, CANNOT_TOUCH);
       const [u] = await tx`update users set password_hash = ${await hashPassword(temp)} where id = ${req.params.id} and school_id = ${schoolId} returning id`;
       if (!u) throw notFound('User');
       await tx`update refresh_tokens set revoked_at = now() where user_id = ${u.id} and revoked_at is null`;
@@ -128,6 +159,7 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req, reply) => {
     const schoolId = schoolOf(req);
     const key = req.body.name.toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || 'custom';
+    requireWithin(authOf(req), req.body.permissions, CANNOT_GIVE);
     const row = await withTenant(req, async (tx) => {
       const [r] = await tx`
         insert into roles (school_id, key, name, description, permissions)
@@ -144,8 +176,10 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req) => {
     const schoolId = schoolOf(req);
     return withTenant(req, async (tx) => {
-      const [existing] = await tx`select key from roles where id = ${req.params.id}`;
+      const [existing] = await tx`select key, permissions from roles where id = ${req.params.id}`;
       if (!existing) throw notFound('Role');
+      requireWithin(authOf(req), existing.permissions, CANNOT_TOUCH);
+      requireWithin(authOf(req), req.body.permissions, CANNOT_GIVE);
       if (existing.key === 'school_admin' && !req.body.permissions.includes('roles.write')) {
         throw badRequest('School Admin must keep the "roles.write" permission, or nobody could fix roles again.');
       }
@@ -164,9 +198,10 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req) => {
     const schoolId = schoolOf(req);
     return withTenant(req, async (tx) => {
-      const [r] = await tx`select is_system, (select count(*)::int from users where role_id = roles.id) as members from roles where id = ${req.params.id}`;
+      const [r] = await tx`select is_system, permissions, (select count(*)::int from users where role_id = roles.id) as members from roles where id = ${req.params.id}`;
       if (!r) throw notFound('Role');
       if (r.isSystem) throw badRequest('System roles cannot be deleted.');
+      requireWithin(authOf(req), r.permissions, CANNOT_TOUCH);
       if (r.members > 0) throw conflict('Move the members to another role first.');
       await tx`delete from roles where id = ${req.params.id}`;
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'role.deleted', entity: 'role', entityId: req.params.id });

@@ -23,6 +23,8 @@ services:
       DATABASE_URL: postgres://vidya_owner:${DB_OWNER_PASSWORD}@db:5432/vidyaos
       DATABASE_URL_APP: postgres://vidya_app:${APP_DB_PASSWORD}@db:5432/vidyaos
       RUN_WORKER_IN_PROCESS: 'false'
+      # Caddy reaches the app over Docker's private network.
+      TRUST_PROXY: loopback,uniquelocal
       PUBLIC_APP_URL: https://${DOMAIN}
       CORS_ORIGINS: https://${DOMAIN}
 

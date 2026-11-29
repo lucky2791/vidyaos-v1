@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js';
 import { badRequest, conflict, notFound } from '../../core/errors.js';
+import { assertOwned } from '../../core/ownership.js';
 import { audit, isoDate, offsetOf, pageQuery, toCsv } from '../../core/util.js';
 import { getSetting } from '../settings/settings.service.js';
 import { applyOverdue, assertInvoiceAccess, generateInvoices, getInvoice, recordPayment } from './fees.service.js';
@@ -74,6 +75,8 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
     return withTenant(req, async (tx) => {
       const [year] = await tx`select id from academic_years where is_current`;
       if (!year) throw badRequest('Set a current academic year first.');
+      await assertOwned(tx, 'classes', req.body.items.map((i) => i.classId), 'Class');
+      await assertOwned(tx, 'fee_heads', req.body.items.map((i) => i.feeHeadId), 'Fee head');
       for (const it of req.body.items) {
         if (it.amountPaise === 0) {
           await tx`delete from fee_structures where academic_year_id = ${year.id} and class_id = ${it.classId} and fee_head_id = ${it.feeHeadId}`;

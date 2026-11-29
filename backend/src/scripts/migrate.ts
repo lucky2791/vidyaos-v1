@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
+import { assertSafeToErase } from '../core/dbguard.js';
 import { loadConfig } from '../config.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -15,6 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = [path.join(here, '../../migrations'), path.join(here, '../migrations')].find(existsSync)!;
 
 export async function migrate(databaseUrl: string, appPassword: string | undefined, opts: { reset?: boolean; log?: boolean } = {}) {
+  if (opts.reset) assertSafeToErase(databaseUrl, 'erase the database (reset)');
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
   const log = (m: string) => opts.log !== false && console.log(m);
   try {

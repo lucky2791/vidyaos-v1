@@ -8,6 +8,7 @@
  *   npm run db:seed -- --force (wipes all tenant data first)
  */
 import postgres from 'postgres';
+import { assertSafeToErase } from '../core/dbguard.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
@@ -102,6 +103,8 @@ const monthName = (m: number) => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul
 export async function seed(databaseUrl: string, opts: { force?: boolean; log?: boolean; scale?: number } = {}) {
   rand = rng(20261128);
   const log = (m: string) => opts.log !== false && console.log(m);
+  // Demo accounts have a published password, and --force removes what is there.
+  assertSafeToErase(databaseUrl, 'load demo data');
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
   const scale = opts.scale ?? 1;
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);

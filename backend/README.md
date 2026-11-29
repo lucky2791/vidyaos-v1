@@ -121,7 +121,7 @@ cd frontend && npm run build -w app && npm run preview -w app   # → http://loc
 
 ### Demo accounts
 
-Every demo account uses the password **`Demo@123`**. The login screen lists them all; tap one to fill it in.
+Every demo account uses the password **`Demo@123`**. With `backend/start-local.ps1` (or a build with `VITE_DEMO_MODE=true`) the login screen lists them all; tap one to fill it in.
 
 | Role | Sign in with | What to try |
 | --- | --- | --- |

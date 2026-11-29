@@ -21,13 +21,14 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,
-    proxy: { '/api': { target: process.env.VITE_API_PROXY ?? 'http://localhost:4000', changeOrigin: false } },
+    // xfwd adds the real caller's address, which the API uses for its sign-in limits.
+    proxy: { '/api': { target: process.env.VITE_API_PROXY ?? 'http://localhost:4000', changeOrigin: false, xfwd: true } },
   },
   preview: {
     port: 4173,
     https,
     // The website's addresses come first, so its demo form is not taken for the API.
-    proxy: { ...(site ? { [WEBSITE_PATHS.source]: { target: site, changeOrigin: false, xfwd: true } } : {}), '/api': { target: api, changeOrigin: false } },
+    proxy: { ...(site ? { [WEBSITE_PATHS.source]: { target: site, changeOrigin: false, xfwd: true } } : {}), '/api': { target: api, changeOrigin: false, xfwd: true } },
   },
   build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 900 },
   plugins: [

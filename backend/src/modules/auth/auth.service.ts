@@ -1,6 +1,9 @@
 import bcrypt from 'bcryptjs';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type { Db, Tx } from '../../core/db.js';
+import type { Config } from '../../config.js';
+import type { FailedLogins } from '../../core/attempts.js';
+import { gatewayUsable } from '../fees/gateways.js';
 import { badRequest, tooMany, unauthorized } from '../../core/errors.js';
 import { audit, enqueue } from '../../core/util.js';
 import { getSetting, getSettings } from '../settings/settings.service.js';
@@ -61,16 +64,20 @@ function pickProfile(candidates: LoginCandidate[], schoolId?: string): LoginResu
   };
 }
 
-export async function passwordLogin(db: Db, identifier: string, password: string, schoolId?: string): Promise<LoginResult> {
+export async function passwordLogin(db: Db, failures: FailedLogins, identifier: string, password: string, schoolId?: string): Promise<LoginResult> {
+  const account = identifier.includes('@') ? identifier.trim().toLowerCase() : normalizePhone(identifier);
+  failures.check(account);
   const candidates = await db.system((tx) => findAccounts(tx, identifier));
   const valid: LoginCandidate[] = [];
   for (const c of candidates) {
     if (c.passwordHash && (await bcrypt.compare(password, c.passwordHash))) valid.push(c);
   }
   if (!valid.length) {
+    failures.fail(account);
     // Same message whether the account exists or not.
     throw unauthorized('Email/phone or password is incorrect.');
   }
+  failures.succeed(account);
   return pickProfile(valid, schoolId);
 }
 
@@ -176,7 +183,7 @@ export async function changePassword(db: Db, userId: string, current: string, ne
 }
 
 /** Profile returned by /auth/me — everything the apps need to render the right shell. */
-export async function loadMe(db: Db, userId: string) {
+export async function loadMe(db: Db, userId: string, config: Config) {
   return db.system(async (tx) => {
     const [u] = await tx<any[]>`
       select u.id, u.name, u.email, u.phone, u.designation, u.school_id, u.is_platform_admin, u.last_login_at,
@@ -186,8 +193,10 @@ export async function loadMe(db: Db, userId: string) {
       where u.id = ${userId}`;
     if (!u) throw unauthorized();
     const settings = u.schoolId
-      ? await getSettings(tx, u.schoolId, ['branding.primary_color', 'school.timezone', 'payments.online_enabled', 'notifications.push_enabled'])
+      ? await getSettings(tx, u.schoolId, ['branding.primary_color', 'school.timezone', 'payments.online_enabled', 'payments.gateway', 'notifications.push_enabled'])
       : null;
+    // The apps show "Pay" only when a payment can really be taken.
+    if (settings) settings['payments.online_enabled'] = settings['payments.online_enabled'] && gatewayUsable(settings['payments.gateway'], config);
     const children = u.roleKey === 'parent'
       ? await tx<any[]>`
           select st.id, st.first_name, st.last_name, st.admission_no, st.gender, c.name as class_name, se.name as section_name, g.relation

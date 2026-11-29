@@ -94,6 +94,9 @@ export function createWorker(db: Db, base: Config, log: Logger) {
       await db.tenant({ schoolId: id, userId: null }, async (tx) => {
         const s = await getSettings(tx, id, ['school.timezone', 'notifications.fee_reminder_days_before']);
         const today = todayIn(s['school.timezone']);
+        // Two workers must not both send today's reminders.
+        const [lock] = await tx<{ ok: boolean }[]>`select pg_try_advisory_xact_lock(hashtext('fees.daily'), hashtext(${id})) as ok`;
+        if (!lock!.ok) return;
         const [ran] = await tx`select 1 from outbox where school_id = ${id} and kind = 'fees.daily' and payload->>'date' = ${today}`;
         if (ran) return;
         const overdue = await applyOverdue(tx, id);
@@ -124,7 +127,9 @@ export function createWorker(db: Db, base: Config, log: Logger) {
   async function tick() {
     // Claim a batch, run each job in its own transaction (tenant-scoped when it has a school).
     const jobs = await db.system((tx) => tx<Job[]>`
-      update outbox set attempts = attempts + 1 where id in (
+      -- Moving run_after hides the job from other workers while this one has it.
+      -- If this worker dies, the job comes back after the lease.
+      update outbox set attempts = attempts + 1, run_after = now() + interval '10 minutes' where id in (
         select id from outbox where status = 'pending' and run_after <= now() and kind <> 'fees.daily'
         order by id limit 20 for update skip locked)
       returning id, school_id, kind, payload, attempts`);

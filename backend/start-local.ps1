@@ -59,6 +59,8 @@ if (-not $UseEnv) {
     $env:BACKUP_DIR = $backups
     # School registration can be tried without real money (demo database only).
     $env:SIGNUP_TEST_PAYMENTS = 'true'
+    # Parents can try paying a fee with the test gateway (demo database only).
+    $env:FEE_TEST_PAYMENTS = 'true'
 
     $fresh = -not (Test-Path (Join-Path $data 'PG_VERSION'))
     if ($fresh) { & "$bin\initdb.exe" -D $data -U owner -A trust -E UTF8 --locale=C | Out-Null }
@@ -112,6 +114,8 @@ if ($Lan) {
 # With the real database neither those accounts nor an OTP are ever shown on screen.
 if ($UseEnv) {
     $env:VITE_DEMO_MODE = 'false'
+    # Settings left over from a demo run in the same window must not reach the real database.
+    Remove-Item env:FEE_TEST_PAYMENTS, env:SIGNUP_TEST_PAYMENTS -ErrorAction SilentlyContinue
     if ($Lan) { $env:OTP_DEV_ECHO = 'false' }
 } else {
     $env:VITE_DEMO_MODE = 'true'
