@@ -33,7 +33,7 @@ test.describe('PWA', () => {
     await page.reload();
     await expect(page.getByText(/Offline — showing saved data/)).toBeVisible();
     await expect(page.locator('tbody tr').first()).toBeVisible();
-    await page.goto('/');
+    await page.goto('/home');
     await expect(page.getByText('Active students')).toBeVisible();
     await context.setOffline(false);
   });

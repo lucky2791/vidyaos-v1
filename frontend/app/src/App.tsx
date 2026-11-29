@@ -97,7 +97,7 @@ export function App() {
   const Shell = mobile ? MobileShell : DesktopShell;
   const routes = auth.isPlatform ? (
     <>
-      <Route path="/" element={<SchoolsPage />} />
+      <Route path="/home" element={<SchoolsPage />} />
       <Route path="/integrations" element={<IntegrationsPage />} />
       <Route path="/health" element={<HealthPage />} />
       <Route path="/overview" element={<OverviewPage />} />
@@ -112,7 +112,7 @@ export function App() {
     </>
   ) : auth.isParent ? (
     <>
-      <Route path="/" element={<ParentHome />} />
+      <Route path="/home" element={<ParentHome />} />
       <Route path="/attendance" element={<ParentAttendance />} />
       <Route path="/fees" element={<ParentFees />} />
       <Route path="/timetable" element={<TimetablePage />} />
@@ -131,7 +131,7 @@ export function App() {
   ) : (
     <>
       {/* A driver has no dashboard: their home is the trip screen. */}
-      <Route path="/" element={!auth.can('dashboard.read') && auth.can('transport.drive') ? <DriverPage /> : <Dashboard />} />
+      <Route path="/home" element={!auth.can('dashboard.read') && auth.can('transport.drive') ? <DriverPage /> : <Dashboard />} />
       <Route path="/drive" element={<Guard perm={['transport.drive']}><DriverPage /></Guard>} />
       <Route path="/transport" element={<Guard perm={['transport.manage']}><TransportPage /></Guard>} />
       <Route path="/ask" element={<Guard perm={['reports.read']}><AskPage /></Guard>} />
@@ -171,7 +171,8 @@ export function App() {
       <Suspense fallback={<Spinner />}>
         <Routes>
           {routes}
-          <Route path="*" element={<Navigate to="/" replace />} />
+          {/* Includes "/", which is the website when one shares this address. */}
+          <Route path="*" element={<Navigate to="/home" replace />} />
         </Routes>
       </Suspense>
     </Shell>

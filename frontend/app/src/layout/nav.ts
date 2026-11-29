@@ -18,7 +18,7 @@ type Auth = ReturnType<typeof useAuth>;
 export function navFor(auth: Auth): NavItem[] {
   if (auth.isPlatform) {
     return [
-      { to: '/', label: 'Schools', icon: Building2, group: 'Platform' },
+      { to: '/home', label: 'Schools', icon: Building2, group: 'Platform' },
       { to: '/overview', label: 'Overview', icon: LayoutDashboard, group: 'Platform' },
       { to: '/plans', label: 'Plans & sales', icon: Tags, group: 'Platform' },
       { to: '/billing', label: 'Usage & billing', icon: IndianRupee, group: 'Platform' },
@@ -32,7 +32,7 @@ export function navFor(auth: Auth): NavItem[] {
   }
   if (auth.isParent) {
     return [
-      { to: '/', label: 'Home', icon: Home },
+      { to: '/home', label: 'Home', icon: Home },
       { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
       { to: '/fees', label: 'Fees', icon: IndianRupee },
       { to: '/homework', label: 'Homework', icon: NotebookPen },
@@ -49,8 +49,8 @@ export function navFor(auth: Auth): NavItem[] {
   }
   const c = auth.can;
   const items: (NavItem | false)[] = [
-    c('dashboard.read') ? { to: '/', label: 'Dashboard', icon: LayoutDashboard, group: 'Overview' }
-      : { to: '/', label: c('transport.drive') ? 'My bus trips' : 'Home', icon: c('transport.drive') ? Bus : Home, group: 'Overview' },
+    c('dashboard.read') ? { to: '/home', label: 'Dashboard', icon: LayoutDashboard, group: 'Overview' }
+      : { to: '/home', label: c('transport.drive') ? 'My bus trips' : 'Home', icon: c('transport.drive') ? Bus : Home, group: 'Overview' },
     c('reports.read') && { to: '/ask', label: 'Ask Vidya', icon: Sparkles, group: 'Overview' },
     { to: '/notifications', label: 'Notifications', icon: Bell, group: 'Overview', badge: 'notifications' },
     c('students.read') && { to: '/students', label: 'Students', icon: GraduationCap, group: 'School' },
@@ -78,18 +78,18 @@ export function navFor(auth: Auth): NavItem[] {
 /** The four tabs beside the menu button of the phone's bottom bar. Everything else is in the menu. */
 export function tabsFor(auth: Auth): NavItem[] {
   if (auth.isPlatform) {
-    return [{ to: '/', label: 'Schools', icon: Building2 }, { to: '/overview', label: 'Overview', icon: LayoutDashboard }, { to: '/billing', label: 'Billing', icon: IndianRupee }, { to: '/health', label: 'Health', icon: Activity }];
+    return [{ to: '/home', label: 'Schools', icon: Building2 }, { to: '/overview', label: 'Overview', icon: LayoutDashboard }, { to: '/billing', label: 'Billing', icon: IndianRupee }, { to: '/health', label: 'Health', icon: Activity }];
   }
   if (auth.isParent) {
     return [
-      { to: '/', label: 'Home', icon: Home },
+      { to: '/home', label: 'Home', icon: Home },
       { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
       { to: '/fees', label: 'Fees', icon: IndianRupee },
       { to: '/circulars', label: 'Notices', icon: Megaphone, badge: 'circulars' },
     ];
   }
   const c = auth.can;
-  const tabs: NavItem[] = [{ to: '/', label: 'Home', icon: Home }];
+  const tabs: NavItem[] = [{ to: '/home', label: 'Home', icon: Home }];
   if (c('attendance.mark', 'attendance.mark_any') && !c('fees.write')) tabs.push({ to: '/attendance', label: 'Attendance', icon: CalendarCheck });
   if (c('homework.write') && !c('fees.read')) tabs.push({ to: '/homework', label: 'Homework', icon: NotebookPen });
   if (c('students.read')) tabs.push({ to: '/students', label: 'Students', icon: GraduationCap });

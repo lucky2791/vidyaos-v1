@@ -26,7 +26,7 @@ export function MobileTabs({ badges }: { badges: Badges }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const tabs = tabsFor(auth);
-  const active = tabs.slice().sort((a, b) => b.to.length - a.to.length).find((t) => (t.to === '/' ? pathname === '/' : pathname.startsWith(t.to)));
+  const active = tabs.slice().sort((a, b) => b.to.length - a.to.length).find((t) => pathname.startsWith(t.to));
   useEffect(() => { setOpen(false); }, [pathname]);
 
   const close = () => { setOpen(false); button.current?.focus({ preventScroll: true }); };

@@ -29,7 +29,7 @@ export function PlanCards({ data }: { data: Plans | null }) {
           const online = p.pricePaise ? data.onlinePurchase : p.selfServe && p.trialDays > 0;
           return (
             <article key={p.key} className={`card lift flex flex-col ${p.popular ? 'border-brand ring-2 ring-brand/40 shadow-2xl lg:-mt-3' : ''}`}>
-              {p.popular && <span className="mb-2 self-start rounded-full bg-amber px-3 py-1 text-xs font-bold text-navy">Most popular</span>}
+              {p.popular && <span className="grad mb-2 self-start rounded-full px-3 py-1 text-xs font-bold text-white">Most popular</span>}
               <h3 className="text-lg">{p.name}</h3>
               <p className="mt-1 text-sm text-slate-600">{p.tagline}</p>
               <p className="mt-4 text-3xl font-extrabold text-navy">{price ? inr(price) : p.trialDays ? 'Free' : 'Contact us'}</p>

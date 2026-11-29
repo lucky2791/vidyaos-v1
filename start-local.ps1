@@ -107,6 +107,18 @@ if ($UseEnv) {
     $env:VITE_DEMO_MODE = 'true'
 }
 
+# The public website runs behind the app's address (port 3000 is internal).
+$env:NODE_ENV = 'production'
+$env:NEXT_PUBLIC_SITE_URL = $url
+$env:NEXT_PUBLIC_APP_URL = ''
+$env:VIDYAOS_API_URL = 'http://127.0.0.1:4000'
+$env:SITE_PROXY = 'http://127.0.0.1:3000'
+# Someone who types port 3000 is sent on to the real address.
+$env:APP_REDIRECT = $url
+if (Get-NetTCPConnection -State Listen -LocalPort 3000 -ErrorAction SilentlyContinue) { throw 'Port 3000 is in use. Close the program using it and start again.' }
+npm run build -w frontend/website
+if ($LASTEXITCODE -ne 0) { throw 'Website build failed.' }
+
 # The web app must be a production build, otherwise the service worker (offline, push) is switched off.
 $env:NODE_ENV = 'production'
 npm run build -w frontend/app
@@ -116,7 +128,9 @@ if ($UseEnv) { Remove-Item env:NODE_ENV } else { $env:NODE_ENV = 'development' }
 if ($Lan -and -not $Http) { Copy-Item (Join-Path $tls 'ca.crt') 'frontend\app\dist\vidyaos-ca.crt' -Force }
 
 Write-Host ''
-Write-Host "App:      $url"
+Write-Host "Website:  $url"
+Write-Host "Login:    $url/login"
+Write-Host "Register: $url/register"
 if ($Lan -and -not $Http) {
     Write-Host "Phones:   first install the certificate from $url/vidyaos-ca.crt (see README)"
 }
@@ -126,6 +140,7 @@ Write-Host ''
 
 # The API runs in the background of this window; the web server runs in front.
 $api = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c npm run dev -w backend' -NoNewWindow -PassThru
+$siteServer = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c cd frontend\website && npx next start -H 127.0.0.1 -p 3000' -NoNewWindow -PassThru
 $daily = $null
 if (-not $UseEnv) {
     $daily = Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$backupScript`" -Dir `"$backups`" -Port $port -EveryHours 24" -NoNewWindow -PassThru
@@ -135,5 +150,6 @@ Set-Location frontend\app
 try { & npx.cmd vite preview --port 4173 --host $bind --strictPort }
 finally {
     taskkill /T /F /PID $api.Id | Out-Null
+    taskkill /T /F /PID $siteServer.Id | Out-Null
     if ($daily) { taskkill /T /F /PID $daily.Id | Out-Null }
 }

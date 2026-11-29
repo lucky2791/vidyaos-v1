@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
   if (limited(ip)) return reply(429, 'Too many requests. Please try again later.');
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return reply(400, parsed.error.issues[0]?.message || 'Please check the form.');
+  if (!parsed.success) return reply(400, parsed.error.issues[0]?.path[0] === 'phone' ? 'Enter a 10-digit mobile number.' : 'Please fill in your name, role, school, city and mobile number.');
   const { website, ...lead } = parsed.data;
 
   const key = process.env.RESEND_API_KEY;

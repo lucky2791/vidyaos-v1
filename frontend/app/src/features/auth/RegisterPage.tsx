@@ -49,7 +49,7 @@ export default function RegisterPage() {
   const [planKey, setPlanKey] = useState(sp.get('plan') ?? '');
   const [cycle, setCycle] = useState<'monthly' | 'yearly'>(sp.get('cycle') === 'monthly' ? 'monthly' : 'yearly');
   const [students, setStudents] = useState('200');
-  const [school, setSchool] = useState({ name: '', board: 'CBSE', city: '', state: 'Uttar Pradesh', address: '', phone: '' });
+  const [school, setSchool] = useState({ name: sp.get('school')?.slice(0, 120) ?? '', board: 'CBSE', city: '', state: 'Uttar Pradesh', address: '', phone: '' });
   const [admin, setAdmin] = useState({ name: '', email: '', phone: '', password: '', confirm: '' });
   const [accept, setAccept] = useState(false);
   const [website, setWebsite] = useState('');

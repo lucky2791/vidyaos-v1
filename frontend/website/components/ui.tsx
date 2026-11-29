@@ -1,5 +1,6 @@
 import * as Icons from 'lucide-react';
 import type { ReactNode } from 'react';
+import { FaqList } from './FaqList';
 import { faq as allFaq, whatsappLink, company } from '@/content/site';
 
 export function Icon({ name, className }: { name: string; className?: string }) {
@@ -14,10 +15,10 @@ export const JsonLd = ({ data }: { data: unknown }) => (
 
 export function PageHead({ title, summary, children }: { title: string; summary: string; children?: ReactNode }) {
   return (
-    <section className="hero-bg text-white">
-      <div className="wrap py-16 text-center sm:py-24">
-        <h1 className="mx-auto max-w-3xl text-3xl text-white sm:text-5xl">{title}</h1>
-        <p className="mx-auto mt-5 max-w-2xl text-base text-blue-100 sm:text-lg">{summary}</p>
+    <section className="wash -mt-24 pt-24">
+      <div className="wrap py-12 text-center sm:py-16">
+        <h1 className="mx-auto max-w-3xl text-3xl leading-tight sm:text-5xl">{title}</h1>
+        <p className="mx-auto mt-5 max-w-2xl text-base text-slate-600 sm:text-lg">{summary}</p>
         {children}
       </div>
     </section>
@@ -26,24 +27,26 @@ export function PageHead({ title, summary, children }: { title: string; summary:
 
 export function Faq({ items = allFaq, title = 'Frequently asked questions' }: { items?: { q: string; a: string }[]; title?: string }) {
   return (
-    <section className="section" aria-labelledby="faq-title">
-      <div className="wrap grid gap-10 lg:grid-cols-[1fr_1.7fr]">
-        <div>
-          <p className="eyebrow">FAQ</p>
-          <h2 id="faq-title" className="h2 mt-3">{title}</h2>
-          <p className="mt-4 text-slate-600">Something else? Call or WhatsApp us.</p>
-          <div className="mt-5"><ContactButtons /></div>
+    <section className="section relative overflow-hidden" aria-labelledby="faq-title">
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(40%_50%_at_0%_20%,#dbeafe_0%,transparent_70%),radial-gradient(35%_50%_at_100%_80%,#ede9fe_0%,transparent_70%)]" />
+      <div className="wrap relative grid items-start gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-14">
+        <div className="max-lg:contents lg:sticky lg:top-28">
+          <div className="order-1">
+          <p className="eyebrow"><i aria-hidden />FAQ</p>
+          <h2 id="faq-title" className="h2">{title}</h2>
+          <p className="mt-4 text-slate-500">Short, straight answers. Anything missing, just ask us.</p>
+          </div>
+          <div className="night order-3 p-6 lg:mt-8" style={{ borderRadius: '1.75rem' }}>
+            <span className="icon-tile"><Icons.Headphones className="h-5 w-5" aria-hidden /></span>
+            <p className="mt-4 text-lg font-bold text-white">Still have a question?</p>
+            <p className="mt-1 text-sm text-blue-100/80">Talk to our team by phone or WhatsApp.</p>
+            <div className="mt-5 grid gap-2">
+              <a className="btn bg-white text-navy hover:bg-blue-50" href={whatsappLink()} target="_blank" rel="noopener noreferrer"><Icons.MessageCircle className="h-4 w-4 text-ok" aria-hidden />Chat on WhatsApp</a>
+              <a className="btn-ghost-dark" href={`tel:${company.phoneRaw}`}><Icons.Phone className="h-4 w-4" aria-hidden />{company.phone}</a>
+            </div>
+          </div>
         </div>
-        <div className="grid content-start gap-3">
-          {items.map((f) => (
-            <details key={f.q} className="group rounded-2xl border border-slate-200 bg-white p-5 open:border-brand/40 open:shadow-card">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold text-navy">
-                {f.q}<Icons.ChevronDown className="h-5 w-5 flex-none text-brand transition group-open:rotate-180" aria-hidden />
-              </summary>
-              <p className="mt-3 text-slate-600">{f.a}</p>
-            </details>
-          ))}
-        </div>
+        <div className="order-2 min-w-0"><FaqList items={items} /></div>
       </div>
     </section>
   );

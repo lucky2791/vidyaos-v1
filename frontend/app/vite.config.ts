@@ -3,9 +3,13 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { WEBSITE_PATHS } from './src/website-paths';
 
 // start-local.ps1 -Lan serves the preview over HTTPS with a certificate made for this computer.
 const { LAN_TLS_KEY: key, LAN_TLS_CERT: cert } = process.env;
+// When SITE_PROXY is set, the public website is served on this same address.
+const site = process.env.SITE_PROXY;
+const api = process.env.VITE_API_PROXY ?? 'http://localhost:4000';
 const https = key && cert ? { key: readFileSync(key), cert: readFileSync(cert) } : undefined;
 
 /**
@@ -22,7 +26,8 @@ export default defineConfig({
   preview: {
     port: 4173,
     https,
-    proxy: { '/api': { target: process.env.VITE_API_PROXY ?? 'http://localhost:4000', changeOrigin: false } },
+    // The website's addresses come first, so its demo form is not taken for the API.
+    proxy: { ...(site ? { [WEBSITE_PATHS.source]: { target: site, changeOrigin: false, xfwd: true } } : {}), '/api': { target: api, changeOrigin: false } },
   },
   build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 900 },
   plugins: [
@@ -53,7 +58,7 @@ export default defineConfig({
         short_name: 'VidyaOS',
         description: 'Attendance, fees, circulars and dashboards for schools, teachers and parents.',
         lang: 'en-IN',
-        start_url: '/?source=pwa',
+        start_url: '/home?source=pwa',
         scope: '/',
         display: 'standalone',
         display_override: ['window-controls-overlay', 'standalone'],

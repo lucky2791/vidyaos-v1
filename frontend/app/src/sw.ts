@@ -15,13 +15,15 @@ import { CacheFirst } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { createStore, del, entries } from 'idb-keyval';
+import { WEBSITE_PATHS } from './website-paths';
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: any };
 
-precacheAndRoute(self.__WB_MANIFEST);
+// No "directory index": a request for "/" must reach the server, where the website lives.
+precacheAndRoute(self.__WB_MANIFEST, { directoryIndex: null as unknown as string });
 cleanupOutdatedCaches();
 
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//] }));
+registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//, WEBSITE_PATHS] }));
 
 registerRoute(
   ({ request, url }) => request.destination === 'image' && url.origin === self.location.origin,
@@ -45,14 +47,14 @@ self.addEventListener('push', (event) => {
       icon: '/icons/icon-192.png',
       badge: '/icons/favicon-48.png',
       tag: data.tag,
-      data: { url: data.url ?? '/' },
+      data: { url: data.url ?? '/home' },
     }),
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data?.url ?? '/', self.location.origin).href;
+  const url = new URL(event.notification.data?.url ?? '/home', self.location.origin).href;
   event.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const client = all.find((c) => new URL(c.url).origin === self.location.origin);

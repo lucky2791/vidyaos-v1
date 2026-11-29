@@ -38,11 +38,11 @@ export default function SchoolDetail() {
     try { await api(`/platform/schools/${id}/admins/${a.id}`, { method: 'PATCH', body: { status } }); refresh(); } catch (e) { toast.error(e); }
   };
 
-  if (!s) return <Page title="School" back="/">{q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : <SkeletonList />}</Page>;
+  if (!s) return <Page title="School" back="/home">{q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : <SkeletonList />}</Page>;
   const u = s.usage;
 
   return (
-    <Page title={s.name} back="/" sub={`${s.code} · ${[s.city, s.state].filter(Boolean).join(', ')} · ${s.board} · since ${fmtDate(s.createdAt)}`}
+    <Page title={s.name} back="/home" sub={`${s.code} · ${[s.city, s.state].filter(Boolean).join(', ')} · ${s.board} · since ${fmtDate(s.createdAt)}`}
       actions={<Button icon={<Pencil />} onClick={() => setModal('edit')}>Edit profile</Button>}>
       <div className="stack">
         <div className="row-wrap"><Badge tone="brand">{s.plan}</Badge><Badge tone={s.status === 'active' ? 'ok' : 'bad'}>{s.status}</Badge></div>

@@ -9,7 +9,7 @@ import { InstallCard } from './Prompts';
 /** Mobile "More" tab: every screen the role can open, plus account. */
 export default function MorePage() {
   const auth = useAuth();
-  const items = navFor(auth).filter((i) => i.to !== '/');
+  const items = navFor(auth).filter((i) => i.to !== '/home');
   return (
     <Page title="More">
       <div className="col gap-12">

@@ -35,6 +35,18 @@ The platform admin also has an **Integrations** screen for the SMS, Razorpay, pu
 | `frontend/website/` | The public marketing website |
 | `deploy/`, `docs/` | Server setup files and documentation |
 
+## One address
+
+`start-local.ps1` serves everything on one address:
+
+| Path | What |
+| --- | --- |
+| `/` and the website pages | Public website |
+| `/login`, `/register` | Sign in, and register a school |
+| `/home` and the rest | The app after signing in |
+
+On a server, put a reverse proxy in front: send the website paths listed in `frontend/app/src/website-paths.ts` to the website (`next start`) and everything else to the app.
+
 ## Run on Windows with one command
 
 ```powershell
@@ -42,7 +54,7 @@ powershell -ExecutionPolicy Bypass -File .\start-local.ps1          # keeps data
 powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Reset   # fresh demo data
 ```
 
-It needs PostgreSQL 18 installed in the default folder. It uses its own database in `..\vidyaos-localdb` and does not use the database named in `.env`. App: http://localhost:4173
+It needs PostgreSQL 18 installed in the default folder. It uses its own database in `..\vidyaos-localdb` and does not use the database named in `.env`. Website: http://localhost:4173 · Login: http://localhost:4173/login
 
 > **Careful:** `npm run db:reset` and `npm run test:e2e` erase whatever database `DATABASE_URL` points to.
 

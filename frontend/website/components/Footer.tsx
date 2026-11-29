@@ -14,7 +14,7 @@ const hubs = [
 
 export function Footer() {
   return (
-    <footer className="bg-navy pb-24 pt-14 text-sm text-blue-100 sm:pb-10">
+    <footer className="bg-[#070d2b] pb-28 pt-14 text-sm text-blue-100/80 sm:pb-10">
       <div className="wrap grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <span className="inline-block rounded-xl bg-white p-2"><Image src="/logo-vidyaos.png" alt={company.productLong} width={110} height={64} className="h-12 w-auto" /></span>
@@ -33,6 +33,7 @@ export function Footer() {
           <ul className="mt-3 grid gap-2">{company.offices.map((o) => <li key={o.city}>{o.area}, {o.region}</li>)}</ul>
         </div>
         <div>
+          <span className="mb-3 inline-block rounded-lg bg-white p-2"><Image src="/logo-ethersoftex.png" alt={company.name} width={150} height={30} className="h-7 w-auto" /></span>
           <p className="font-semibold text-white">Contact</p>
           <p className="mt-3"><a href={`tel:${company.phoneRaw}`} className="hover:text-white">{company.phone}</a></p>
           <p className="mt-1"><a href={company.website} className="hover:text-white">ethersoftex.org</a></p>

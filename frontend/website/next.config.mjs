@@ -10,4 +10,9 @@ export default {
   trailingSlash: false,
   poweredByHeader: false,
   reactStrictMode: true,
+  // When the app shares the website's public address, this port is internal. Opening
+  // an app address here goes to the public one (set APP_REDIRECT to that address).
+  ...(process.env.APP_REDIRECT && !staticExport
+    ? { redirects: async () => ['login', 'register', 'home'].map((p) => ({ source: `/${p}`, destination: `${process.env.APP_REDIRECT.replace(/\/$/, '')}/${p}`, permanent: false })) }
+    : {}),
 };

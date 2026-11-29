@@ -163,7 +163,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
               {g.group && <button type="button" className="sb-group" aria-expanded={!shut.includes(g.group)} onClick={() => toggleGroup(g.group)}>{g.group}<ChevronDown /></button>}
               {/* A closed group still shows when the sidebar is only icons, so nothing is unreachable. */}
               {(collapsed || !shut.includes(g.group)) && g.items.map((i) => (
-                <NavLink key={i.to} to={i.to} end={i.to === '/' || i.to === '/fees'} className={({ isActive }) => `sb-link ${isActive ? 'active' : ''}`} title={i.label}>
+                <NavLink key={i.to} to={i.to} end={i.to === '/home' || i.to === '/fees'} className={({ isActive }) => `sb-link ${isActive ? 'active' : ''}`} title={i.label}>
                   <i.icon /><span className="lbl">{i.label}</span>
                   {i.badge && badges[i.badge] > 0 && <span className="count">{badges[i.badge] > 99 ? '99+' : badges[i.badge]}</span>}
                 </NavLink>
