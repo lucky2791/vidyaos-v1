@@ -64,7 +64,7 @@ The move is done one module at a time, with tests passing after each step. It is
 | --- | --- | --- | --- | --- |
 | 0 (done 30 Nov 2026) | Stop the serious risks | C1, C2, H1, H3, H4, M4, M5, M6; id checks for H2 | Each probe in the audit fails to reproduce and has a test | Small |
 | 1 (done 30 Nov 2026) | Isolation and sign-in | Composite foreign keys with a data check first, password reset, MFA for platform admins | Database refuses cross-school references | Medium |
-| 2 | Money | Fee money model (C3), subscription lifecycle, entitlements, GST invoices, refunds | A trial can start, expire, renew and be limited, with tests | Large |
+| 2 (mostly done 30 Nov 2026) | Money | Fee money model (C3), subscription lifecycle, entitlements, GST invoices, refunds | A trial can start, expire, renew and be limited, with tests | Large |
 | 3 | Operations | CI, monitoring and alerts, restore drill, clean-up jobs, data export and deletion | A failed deploy or job raises an alert | Medium |
 | 4 | Structure and scale | platform/school split, services, load test, batch invoicing | Measured load target met | Medium to large |
 

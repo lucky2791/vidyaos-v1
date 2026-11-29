@@ -92,7 +92,7 @@ export const SETTINGS = [
   }),
   def({
     key: 'payments.gateway', group: 'Payments', label: 'Payment gateway', input: 'select',
-    help: 'Razorpay needs RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET in the server environment. "Test gateway" is for demos.',
+    help: 'Razorpay uses your school\'s own account: add its keys under Settings → Online payments. "Test gateway" is for demos only.',
     schema: z.enum(['mock', 'razorpay']), default: 'mock',
     options: [{ value: 'mock', label: 'Test gateway (demo)' }, { value: 'razorpay', label: 'Razorpay' }],
   }),

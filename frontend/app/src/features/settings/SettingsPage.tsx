@@ -7,6 +7,7 @@ import { api, ApiError } from '@/lib/api';
 import { useSearchState } from '@/lib/hooks';
 import { Alert, Badge, Button, Card, ErrorState, Field, Input, Select, SkeletonList, Switch, Tabs, errorMessage, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
+import { PaymentAccount } from './PaymentAccount';
 
 interface Setting { key: string; group: string; label: string; help: string; input: 'text' | 'number' | 'boolean' | 'select' | 'color' | 'money'; options?: { value: string; label: string }[]; default: unknown; value: unknown; isDefault: boolean }
 
@@ -17,11 +18,12 @@ interface Setting { key: string; group: string; label: string; help: string; inp
  */
 export default function SettingsPage() {
   const [f, setF] = useSearchState({ tab: 'preferences' });
+  const { can } = useAuth();
   return (
     <Page title="Settings" sub="School profile and the rules VidyaOS follows for this school">
       <div className="stack">
-        <Tabs value={f.tab as any} onChange={(v) => setF({ tab: v })} items={[{ value: 'preferences', label: 'Preferences' }, { value: 'profile', label: 'School profile' }]} />
-        {f.tab === 'profile' ? <SchoolProfile /> : <Preferences />}
+        <Tabs value={f.tab as any} onChange={(v) => setF({ tab: v })} items={[{ value: 'preferences', label: 'Preferences' }, { value: 'profile', label: 'School profile' }, ...(can('settings.write') ? [{ value: 'payments', label: 'Online payments' }] : [])]} />
+        {f.tab === 'profile' ? <SchoolProfile /> : f.tab === 'payments' && can('settings.write') ? <PaymentAccount /> : <Preferences />}
       </div>
     </Page>
   );

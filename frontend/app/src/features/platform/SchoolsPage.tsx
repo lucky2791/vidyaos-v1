@@ -80,7 +80,7 @@ function Onboard({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const y = new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1;
-  const [f, setF] = useState({ name: '', code: '', board: 'CBSE', city: '', state: 'Uttar Pradesh', plan: 'trial', adminName: '', adminEmail: '', adminPassword: '' });
+  const [f, setF] = useState({ name: '', code: '', board: 'CBSE', city: '', state: 'Uttar Pradesh', plan: 'trial', feeCollection: 'later', adminName: '', adminEmail: '', adminPassword: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -88,7 +88,7 @@ function Onboard({ onClose }: { onClose: () => void }) {
     e.preventDefault(); setBusy(true); setErr(null);
     try {
       await api('/platform/schools', { body: {
-        name: f.name, code: f.code, board: f.board, city: f.city, state: f.state, plan: f.plan,
+        name: f.name, code: f.code, board: f.board, city: f.city, state: f.state, plan: f.plan, feeCollection: f.feeCollection,
         admin: { name: f.adminName, email: f.adminEmail, password: f.adminPassword },
         academicYear: { name: `${y}-${String((y + 1) % 100).padStart(2, '0')}`, startsOn: `${y}-04-01`, endsOn: `${y + 1}-03-31` },
       } });
@@ -104,6 +104,7 @@ function Onboard({ onClose }: { onClose: () => void }) {
         <Field label="School name" className="full" htmlFor="o-name"><Input id="o-name" value={f.name} onChange={set('name')} required /></Field>
         <Field label="Code" hint="3–20 letters/digits, e.g. DPS-LKO" htmlFor="o-code"><Input id="o-code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} required pattern="[A-Za-z0-9-]{3,20}" /></Field>
         <Field label="Plan" htmlFor="o-plan"><Select id="o-plan" value={f.plan} onChange={set('plan')}><option value="trial">Trial</option><option value="standard">Standard</option><option value="premium">Premium</option></Select></Field>
+        <Field label="Fee payment" htmlFor="o-fees" hint="What the school wants; it can change this later."><Select id="o-fees" value={f.feeCollection} onChange={set('feeCollection')}><option value="razorpay">Online, school's own Razorpay</option><option value="counter">Fee counter only</option><option value="later">Decide later</option></Select></Field>
         <Field label="Board" htmlFor="o-board"><Select id="o-board" value={f.board} onChange={set('board')}>{['CBSE', 'ICSE', 'UP Board', 'State Board'].map((b) => <option key={b}>{b}</option>)}</Select></Field>
         <Field label="City" htmlFor="o-city"><Input id="o-city" value={f.city} onChange={set('city')} required /></Field>
         <div className="full label" style={{ marginTop: 8 }}>School admin account</div>

@@ -36,6 +36,8 @@ const schema = z.object({
   FEE_TEST_PAYMENTS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   /** Platform administrators must use two-step sign-in before they can do anything. */
   REQUIRE_PLATFORM_2FA: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /** Days a school keeps full use after its paid period ends; then it is read-only. */
+  SUBSCRIPTION_GRACE_DAYS: z.coerce.number().int().min(0).max(90).default(15),
   JWT_ACCESS_TTL: z.string().default('15m'),
   REFRESH_TTL_DAYS: z.coerce.number().int().default(30),
 

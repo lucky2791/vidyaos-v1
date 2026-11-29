@@ -1,5 +1,5 @@
 import type { Tx } from '../../core/db.js';
-import { badRequest, notFound } from '../../core/errors.js';
+import { AppError, badRequest, notFound } from '../../core/errors.js';
 import { PARENT_ROLE } from '../../core/permissions.js';
 import { normalizePhone } from '../auth/auth.service.js';
 
@@ -84,7 +84,18 @@ async function classOfSection(tx: Tx, sectionId: string) {
   return s.classId;
 }
 
+/** Refuses one more active student than the school's plan allows. */
+async function assertRoomForStudent(tx: Tx, schoolId: string) {
+  const [{ limit }] = await tx<{ limit: number | null }[]>`select app_student_limit() as limit`;
+  if (!limit) return;
+  // One at a time per school, so two admissions cannot both take the last place.
+  await tx`select pg_advisory_xact_lock(hashtext('students'), hashtext(${schoolId}))`;
+  const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from students where school_id = ${schoolId} and status = 'active'`;
+  if (n >= limit) throw new AppError(402, 'PLAN_LIMIT', `Your plan allows ${limit} active students. Change the plan under Plan & billing to add more.`);
+}
+
 export async function createStudent(tx: Tx, schoolId: string, input: StudentInput, guardians: GuardianInput[]) {
+  await assertRoomForStudent(tx, schoolId);
   const classId = await classOfSection(tx, input.sectionId);
   const [st] = await tx<{ id: string }[]>`
     insert into students (school_id, admission_no, first_name, last_name, gender, dob, class_id, section_id, roll_no, blood_group, address, admitted_on)
@@ -98,6 +109,9 @@ export async function createStudent(tx: Tx, schoolId: string, input: StudentInpu
 
 export async function updateStudent(tx: Tx, id: string, input: StudentInput & { status: 'active' | 'inactive' | 'alumni' }) {
   const classId = await classOfSection(tx, input.sectionId);
+  // Bringing a student back counts like admitting one.
+  const [before] = await tx<{ status: string; schoolId: string }[]>`select status, school_id from students where id = ${id}`;
+  if (before && before.status !== 'active' && input.status === 'active') await assertRoomForStudent(tx, before.schoolId);
   const [st] = await tx`
     update students set admission_no = ${input.admissionNo.trim()}, first_name = ${input.firstName.trim()},
       last_name = ${input.lastName?.trim() ?? ''}, gender = ${input.gender}, dob = ${input.dob ?? null}, class_id = ${classId},

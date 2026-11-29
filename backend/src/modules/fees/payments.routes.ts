@@ -8,7 +8,9 @@ import { audit } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
 import { balanceOf } from './fees.domain.js';
 import { assertInvoiceAccess, getInvoice, recordPayment } from './fees.service.js';
-import { gatewayFor, gatewayUsable, hmac, mockGateway, notSetUp, safeEqual, testPaymentsAllowed } from './gateways.js';
+import { hmac, mockGateway, safeEqual, testPaymentsAllowed } from './gateways.js';
+import { schoolGateway, schoolKeys } from './schoolgateway.js';
+import { applySubscriptionPayment } from '../schools/subscription.service.js';
 import { runtimeConfig } from '../integrations/integrations.service.js';
 import { provisionOrder } from '../public/signup.service.js';
 
@@ -17,7 +19,8 @@ import { provisionOrder } from '../public/signup.service.js';
  *   1. POST /payments/orders        → creates a gateway order for an invoice
  *   2. the app opens the checkout   → Razorpay Checkout, or the built-in test checkout (mock)
  *   3. POST /payments/verify        → checks the gateway signature and records the payment + receipt
- *   Razorpay also calls POST /payments/webhook/razorpay, so a payment is recorded even if the app closes.
+ *   A school's Razorpay account also calls POST /payments/webhook/razorpay/<school id>, so a payment is
+ *   recorded even if the app closes.
  */
 export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db, config } = app.deps;
@@ -36,7 +39,6 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
       const a = authOf(req);
       const schoolId = schoolOf(req);
       if (!a.isParent && !a.permissions.has('fees.collect')) throw forbidden();
-      const rc = await runtimeConfig(db, config);
       return withTenant(req, async (tx) => {
         await assertInvoiceAccess(tx, a, req.body.invoiceId);
         const s = await getSettings(tx, schoolId, ['payments.online_enabled', 'payments.gateway', 'fees.allow_partial_payment']);
@@ -49,8 +51,7 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
         if (amount > balance) throw badRequest('Amount is more than the balance.');
         if (amount < balance && !s['fees.allow_partial_payment']) throw badRequest('Part payment is not allowed. Please pay the full balance.');
 
-        if (!gatewayUsable(s['payments.gateway'], rc)) throw notSetUp();
-        const gateway = gatewayFor(s['payments.gateway'] as 'mock' | 'razorpay', rc);
+        const gateway = await schoolGateway(tx, config, schoolId, s['payments.gateway']);
         const order = await gateway.createOrder({ amountPaise: amount, receipt: inv.number, notes: { invoiceId: inv.id, schoolId } });
         await tx`insert into payment_orders (school_id, invoice_id, amount_paise, gateway, gateway_order_id, created_by)
                  values (${schoolId}, ${inv.id}, ${amount}, ${gateway.name}, ${order.id}, ${a.userId})`;
@@ -94,14 +95,12 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
     }, async (req) => {
       const a = authOf(req);
       const schoolId = schoolOf(req);
-      const rc = await runtimeConfig(db, config);
       return withTenant(req, async (tx) => {
         const [order] = await tx<any[]>`select * from payment_orders where gateway_order_id = ${req.body.orderId} for update`;
         if (!order) throw notFound('Order');
         await assertInvoiceAccess(tx, a, order.invoiceId);
-        // An order left over from testing must not become a receipt.
-        if (!gatewayUsable(order.gateway, rc)) throw notSetUp();
-        const gateway = gatewayFor(order.gateway, rc);
+        // Also refuses an order left over from testing.
+        const gateway = await schoolGateway(tx, config, schoolId, order.gateway);
         if (!gateway.verifySignature(req.body.orderId, req.body.paymentId, req.body.signature)) {
           throw new AppError(400, 'BAD_SIGNATURE', 'Payment could not be verified. If money was deducted it will be recorded automatically or refunded by the bank.');
         }
@@ -116,29 +115,46 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
     });
   });
 
-  // Razorpay webhook: needs the raw body for the signature, so it lives in its own scope.
+  // Razorpay webhooks need the raw body for the signature, so they live in their own scope.
   const webhook: FastifyPluginAsync = async (scope) => {
     scope.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => done(null, body));
-    scope.post('/payments/webhook/razorpay', { schema: { tags, summary: 'Razorpay webhook (payment.captured)', security: [] } }, async (req, reply) => {
-      const raw = req.body as string;
-      const sig = String(req.headers['x-razorpay-signature'] ?? '');
-      const { RAZORPAY_WEBHOOK_SECRET: secret } = await runtimeConfig(db, config);
-      if (!secret || !safeEqual(hmac(secret, raw), sig)) {
-        return reply.status(400).send({ error: { code: 'BAD_SIGNATURE', message: 'Invalid webhook signature.' } });
-      }
+    const refuse = { error: { code: 'BAD_SIGNATURE', message: 'Invalid webhook signature.' } };
+    /** The captured payment of a correctly signed event, or null for other events. */
+    const captured = (raw: string) => {
       const event = JSON.parse(raw);
       const p = event?.payload?.payment?.entity;
-      if (event.event !== 'payment.captured' || !p?.order_id) return { ok: true, ignored: true };
+      return event.event === 'payment.captured' && p?.order_id ? (p as { id: string; order_id: string; amount: number; method: string }) : null;
+    };
+    const signed = (req: { body: unknown; headers: Record<string, unknown> }, secret: string | null | undefined) =>
+      !!secret && safeEqual(hmac(secret, req.body as string), String(req.headers['x-razorpay-signature'] ?? ''));
+
+    // The platform's own account: plans bought on the website or renewed by a school.
+    scope.post('/payments/webhook/razorpay', { schema: { tags, summary: 'Razorpay webhook for VidyaOS plan payments', security: [] } }, async (req, reply) => {
+      const { RAZORPAY_WEBHOOK_SECRET: secret } = await runtimeConfig(db, config);
+      if (!signed(req, secret)) return reply.status(400).send(refuse);
+      const p = captured(req.body as string);
+      if (!p) return { ok: true, ignored: true };
       await db.system(async (tx) => {
-        const [order] = await tx<any[]>`select * from payment_orders where gateway_order_id = ${p.order_id} for update`;
-        if (!order) {
-          // A plan bought on the website: create the school if the amount matches.
-          const [signup] = await tx<{ id: string; amountPaise: number }[]>`select id, amount_paise from signup_orders where gateway_order_id = ${p.order_id}`;
-          if (signup && Number(p.amount) === signup.amountPaise) await provisionOrder(tx, signup.id, p.id);
-          return;
-        }
-        const method = ['card', 'netbanking', 'upi'].includes(p.method) ? p.method : 'upi';
-        await recordPayment(tx, order.schoolId, { invoiceId: order.invoiceId, amountPaise: p.amount, method, gateway: 'razorpay', gatewayPaymentId: p.id });
+        const [signup] = await tx<{ id: string; amountPaise: number }[]>`select id, amount_paise from signup_orders where gateway_order_id = ${p.order_id}`;
+        if (signup) { if (Number(p.amount) === signup.amountPaise) await provisionOrder(tx, signup.id, p.id); return; }
+        const [renewal] = await tx<{ amountPaise: number }[]>`select amount_paise from subscription_payments where gateway_order_id = ${p.order_id}`;
+        if (renewal && Number(p.amount) === renewal.amountPaise) await applySubscriptionPayment(tx, p.order_id, p.id);
+      });
+      return { ok: true };
+    });
+
+    // A school's own account: its fee payments, signed with that school's secret.
+    scope.post('/payments/webhook/razorpay/:schoolId', { schema: { tags, summary: 'Razorpay webhook for a school\'s fee payments', security: [], params: z.object({ schoolId: z.string().uuid() }) } }, async (req, reply) => {
+      const { schoolId } = req.params as { schoolId: string };
+      const keys = await db.tenant({ schoolId, userId: null }, (tx) => schoolKeys(tx, config, schoolId));
+      if (!signed(req, keys?.webhookSecret)) return reply.status(400).send(refuse);
+      const p = captured(req.body as string);
+      if (!p) return { ok: true, ignored: true };
+      await db.tenant({ schoolId, userId: null }, async (tx) => {
+        const [order] = await tx<any[]>`select * from payment_orders where gateway_order_id = ${p.order_id} and gateway = 'razorpay' for update`;
+        if (!order) return;
+        const method = ['card', 'netbanking', 'upi'].includes(p.method) ? (p.method as 'card') : 'upi';
+        await recordPayment(tx, schoolId, { invoiceId: order.invoiceId, amountPaise: p.amount, method, gateway: 'razorpay', gatewayPaymentId: p.id });
         await tx`update payment_orders set status = 'paid' where id = ${order.id}`;
       });
       return { ok: true };

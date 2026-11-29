@@ -10,6 +10,9 @@ export interface Me {
   permissions: string[];
   school: { id: string; name: string; code: string; city: string | null; board: string } | null;
   settings: Record<string, any> | null;
+  /** Online fee payment was chosen but the school's Razorpay account is not connected yet. */
+  paymentSetupPending?: boolean;
+  subscription?: { state: 'active' | 'expiring' | 'past_due' | 'read_only'; paidUntil: string | null; readOnlyFrom: string | null } | null;
   children: { id: string; firstName: string; lastName: string; admissionNo: string; gender: string; className: string; sectionName: string; relation: string }[];
   sections: { id: string; name: string; className: string; classId: string }[];
 }

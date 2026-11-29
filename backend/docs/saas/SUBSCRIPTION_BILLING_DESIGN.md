@@ -1,44 +1,39 @@
 # Subscription and billing
 
-## What exists
+## How it works (since Phase 2, 30 Nov 2026)
 
-- `plans`: price per student per year, yearly minimum, student limit, trial days, public, self-serve. Managed by the platform admin.
-- `signup_orders`: one purchase from the website, with GST amount; the school is created after verification; the Razorpay webhook can complete it too. Safe to repeat.
-- `schools.plan` and `schools.paid_until`.
-- Platform billing screen: an estimate per school. It is not an invoice.
+Two separate kinds of money:
 
-## What does not exist
-
-Enforcement of limits or expiry (proven), trial end, renewal, reminders, recurring payments, upgrade or downgrade with proration, feature gating, tax invoices, credit notes, refunds, failed-payment handling, payment history for the school.
-
-## Proposed model
-
-```
-plans ── plan_entitlements (feature or limit, value)
-schools ── subscriptions (plan, state, period start/end, cycle, price agreed)
-              ├─ subscription_invoices (number, base, GST, total, status, GSTIN)
-              └─ subscription_payments ── payment_events (every webhook, once)
-```
-
-States: `trialing → active → past_due → read_only → cancelled`.
-
-| From | When | To |
+| | School fees (parents → school) | VidyaOS plan (school → Ethersoftex) |
 | --- | --- | --- |
-| trialing | payment | active |
-| trialing | trial ends | past_due |
-| active | period ends unpaid | past_due |
-| past_due | grace days pass | read_only |
-| past_due, read_only | payment | active |
-| any | school asks, or platform decides | cancelled, with data export |
+| Razorpay account | The school's own, entered under Settings → Online payments | The platform's, under Integrations |
+| Webhook | `/api/payments/webhook/razorpay/<school id>`, the school's secret | `/api/payments/webhook/razorpay`, the platform's secret |
+| Stored in | `payments` | `signup_orders`, `subscription_payments` |
 
-Rules:
+At onboarding (website registration and the platform console) the school says how parents will pay:
 
-- The server works out every amount; the price agreed is stored on the subscription so later price changes do not alter it.
-- `read_only` keeps reading and export open: a school's records are not held hostage.
-- Entitlements are checked in one place on the server.
-- Existing schools are migrated as `active` with their current plan and no new limits until the owner decides.
-- Renewal starts with payment links and reminders; automatic mandates later if needed.
+| Choice | Effect |
+| --- | --- |
+| Online, own Razorpay account | Gateway set to Razorpay; the admin is reminded until the keys are saved |
+| Fee counter only | Online payment switched off; saving keys later switches it on |
+| Decide later | Nothing changed |
 
-School fee money is a separate matter from subscription money. See finding C3.
+Keys are entered after signing in, never on the public registration form. There is deliberately no "collect through Ethersoftex" choice: holding other people's money is regulated.
 
-Owner decisions needed: grace period, features per plan, monthly rule, GST details, refund policy.
+Plan states, from `schools.paid_until` (`src/core/subscription.ts`):
+
+| State | When | Effect |
+| --- | --- | --- |
+| active | no date, or more than 14 days left | Full use |
+| expiring | 14 days or less | Banner for those who can pay |
+| past_due | after the date, for `SUBSCRIPTION_GRACE_DAYS` (15) | Full use, banner for staff |
+| read_only | after that | Read and export only. Still allowed: sign-in, renewing, parents paying fees, notifications, pickup checks and bus trips |
+
+- A school with **no paid-until date never expires** (schools created by hand). Set the date on the school's page in the platform console.
+- The plan's student limit applies when a student is admitted, imported or brought back. Existing students are never removed.
+- Renewal: amount worked out on the server from active students; a verified payment is applied once; paid time is kept and the new period starts after it. A plan change takes effect at once, with no proration.
+- Attendance marked offline on a phone is refused while a school is read-only.
+
+## Still missing
+
+Automatic renewal or mandates, reminder messages, trial-to-paid prompts by email, GST tax invoices and credit notes (needs the company's GSTIN), refunds, per-feature plan gating, proration.

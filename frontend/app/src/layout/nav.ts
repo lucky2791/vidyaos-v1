@@ -1,6 +1,6 @@
 import {
   Bell, BookOpenCheck, Building2, CalendarCheck, CalendarClock, NotebookPen, CalendarOff, Award, MessageSquare, Briefcase, QrCode, KeyRound, Bus, Sparkles, Activity, Tags, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
-  LayoutDashboard, Megaphone, Settings, ShieldCheck, User, Users, type LucideIcon, Globe } from 'lucide-react';
+  LayoutDashboard, Megaphone, Settings, ShieldCheck, User, Users, type LucideIcon, Globe, CreditCard } from 'lucide-react';
 import type { useAuth } from '@/lib/auth';
 
 export interface NavItem {
@@ -70,6 +70,7 @@ export function navFor(auth: Auth): NavItem[] {
     c('users.read') && { to: '/staff', label: 'Staff & roles', icon: Users, group: 'Administration' },
     c('academics.read') && { to: '/academics', label: 'Classes & calendar', icon: BookOpenCheck, group: 'Administration' },
     c('settings.read') && { to: '/settings', label: 'Settings', icon: Settings, group: 'Administration' },
+    c('settings.write') && { to: '/subscription', label: 'Plan & billing', icon: CreditCard, group: 'Administration' },
     c('audit.read') && { to: '/audit', label: 'Audit log', icon: ShieldCheck, group: 'Administration' },
   ];
   return items.filter(Boolean) as NavItem[];

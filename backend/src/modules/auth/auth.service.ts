@@ -3,7 +3,9 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type { Db, Tx } from '../../core/db.js';
 import type { Config } from '../../config.js';
 import type { FailedLogins } from '../../core/attempts.js';
-import { gatewayUsable } from '../fees/gateways.js';
+import { onlinePaymentReady } from '../fees/schoolgateway.js';
+import { subscriptionState } from '../../core/subscription.js';
+import { todayIn } from '../../core/util.js';
 import { badRequest, forbidden, tooMany, unauthorized } from '../../core/errors.js';
 import { audit, enqueue } from '../../core/util.js';
 import { getSetting, getSettings } from '../settings/settings.service.js';
@@ -210,7 +212,7 @@ export async function loadMe(db: Db, userId: string, config: Config) {
     const [u] = await tx<any[]>`
       select u.id, u.name, u.email, u.phone, u.designation, u.school_id, u.is_platform_admin, u.last_login_at, u.totp_enabled_at,
              r.key as role_key, r.name as role_name, coalesce(r.permissions, '{}') as permissions,
-             s.name as school_name, s.code as school_code, s.city as school_city, s.board as school_board
+             s.name as school_name, s.code as school_code, s.city as school_city, s.board as school_board, s.paid_until
       from users u left join roles r on r.id = u.role_id left join schools s on s.id = u.school_id
       where u.id = ${userId}`;
     if (!u) throw unauthorized();
@@ -218,7 +220,13 @@ export async function loadMe(db: Db, userId: string, config: Config) {
       ? await getSettings(tx, u.schoolId, ['branding.primary_color', 'school.timezone', 'payments.online_enabled', 'payments.gateway', 'notifications.push_enabled'])
       : null;
     // The apps show "Pay" only when a payment can really be taken.
-    if (settings) settings['payments.online_enabled'] = settings['payments.online_enabled'] && gatewayUsable(settings['payments.gateway'], config);
+    let paymentSetupPending = false;
+    if (settings) {
+      const wanted = settings['payments.online_enabled'];
+      const ready = await onlinePaymentReady(tx, config, u.schoolId, settings['payments.gateway']);
+      paymentSetupPending = wanted && !ready && settings['payments.gateway'] === 'razorpay';
+      settings['payments.online_enabled'] = wanted && ready;
+    }
     const children = u.roleKey === 'parent'
       ? await tx<any[]>`
           select st.id, st.first_name, st.last_name, st.admission_no, st.gender, c.name as class_name, se.name as section_name, g.relation
@@ -235,6 +243,8 @@ export async function loadMe(db: Db, userId: string, config: Config) {
       user: { id: u.id, name: u.name, email: u.email, phone: u.phone, designation: u.designation, lastLoginAt: u.lastLoginAt, twoStep: !!u.totpEnabledAt },
       role: u.isPlatformAdmin ? { key: 'platform_admin', name: 'Platform Admin' } : { key: u.roleKey, name: u.roleName },
       permissions: u.isPlatformAdmin ? ['platform.manage'] : u.permissions,
+      paymentSetupPending,
+      subscription: u.schoolId ? subscriptionState(u.paidUntil, todayIn('Asia/Kolkata'), config.SUBSCRIPTION_GRACE_DAYS) : null,
       school: u.schoolId ? { id: u.schoolId, name: u.schoolName, code: u.schoolCode, city: u.schoolCity, board: u.schoolBoard } : null,
       settings,
       children,

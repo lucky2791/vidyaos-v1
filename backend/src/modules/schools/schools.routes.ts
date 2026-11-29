@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { authOf, requirePerm, requirePlatform, schoolOf, withTenant } from '../../core/context.js';
 import { notFound } from '../../core/errors.js';
 import { audit, isoDate } from '../../core/util.js';
-import { provisionSchool } from './schools.service.js';
+import { FEE_COLLECTION, provisionSchool } from './schools.service.js';
 
 const schoolBody = z.object({
   name: z.string().min(3).max(120),
@@ -42,6 +42,7 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
         plan: z.string().regex(/^[a-z0-9_]{2,30}$/).default('trial'),
         admin: z.object({ name: z.string().min(2), email: z.string().email(), phone: z.string().optional(), password: z.string().min(8) }),
         academicYear: z.object({ name: z.string().min(4), startsOn: isoDate, endsOn: isoDate }),
+        feeCollection: z.enum(FEE_COLLECTION).default('later'),
       }),
     },
   }, async (req, reply) => {
@@ -61,7 +62,7 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
     schema: {
       tags, summary: 'Suspend / reactivate a school or change plan',
       params: z.object({ id: z.string().uuid() }),
-      body: z.object({ status: z.enum(['active', 'suspended']).optional(), plan: z.string().regex(/^[a-z0-9_]{2,30}$/).optional() }),
+      body: z.object({ status: z.enum(['active', 'suspended']).optional(), plan: z.string().regex(/^[a-z0-9_]{2,30}$/).optional(), paidUntil: isoDate.nullable().optional() }),
     },
   }, async (req) => db.system(async (tx) => {
     if (req.body.plan) {
@@ -69,8 +70,9 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
       if (!plan) throw notFound('Plan');
     }
     const [row] = await tx`
-      update schools set status = coalesce(${req.body.status ?? null}, status), plan = coalesce(${req.body.plan ?? null}, plan)
-      where id = ${req.params.id} returning id, status, plan`;
+      update schools set status = coalesce(${req.body.status ?? null}, status), plan = coalesce(${req.body.plan ?? null}, plan),
+        paid_until = ${req.body.paidUntil === undefined ? tx`paid_until` : req.body.paidUntil}
+      where id = ${req.params.id} returning id, status, plan, paid_until`;
     if (!row) throw notFound('School');
     await audit(tx, req, { schoolId: req.params.id, userId: authOf(req).userId, action: 'school.updated', entity: 'school', entityId: req.params.id, meta: req.body });
     return row;

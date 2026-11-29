@@ -1051,6 +1051,15 @@
                       "startsOn",
                       "endsOn"
                     ]
+                  },
+                  "feeCollection": {
+                    "default": "later",
+                    "type": "string",
+                    "enum": [
+                      "razorpay",
+                      "counter",
+                      "later"
+                    ]
                   }
                 },
                 "required": [
@@ -1093,6 +1102,11 @@
                   "plan": {
                     "type": "string",
                     "pattern": "^[a-z0-9_]{2,30}$"
+                  },
+                  "paidUntil": {
+                    "nullable": true,
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   }
                 }
               }
@@ -4018,9 +4032,35 @@
     },
     "/api/payments/webhook/razorpay": {
       "post": {
-        "summary": "Razorpay webhook (payment.captured)",
+        "summary": "Razorpay webhook for VidyaOS plan payments",
         "tags": [
           "Payments (online)"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/payments/webhook/razorpay/{schoolId}": {
+      "post": {
+        "summary": "Razorpay webhook for a school's fee payments",
+        "tags": [
+          "Payments (online)"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "schoolId",
+            "required": true
+          }
         ],
         "security": [],
         "responses": {
@@ -7925,6 +7965,15 @@
                         "default": "",
                         "type": "string",
                         "maxLength": 20
+                      },
+                      "feeCollection": {
+                        "default": "later",
+                        "type": "string",
+                        "enum": [
+                          "razorpay",
+                          "counter",
+                          "later"
+                        ]
                       }
                     },
                     "required": [
@@ -8318,6 +8367,197 @@
             "required": true
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/school/payment-account": {
+      "get": {
+        "summary": "Whether the school has its own Razorpay keys (secrets are never returned)",
+        "tags": [
+          "School payment account"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "put": {
+        "summary": "Save the school's Razorpay keys; leave a secret empty to keep the saved one",
+        "tags": [
+          "School payment account"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "keyId": {
+                    "type": "string",
+                    "pattern": "^rzp_(test|live)_[A-Za-z0-9]{6,40}$"
+                  },
+                  "keySecret": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "webhookSecret": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "keyId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove the keys; online fee payment stops",
+        "tags": [
+          "School payment account"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/subscription": {
+      "get": {
+        "summary": "Current plan, its state, prices to renew and past payments",
+        "tags": [
+          "Plan and billing (school)"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/subscription/order": {
+      "post": {
+        "summary": "Start paying for a plan; the amount is worked out on the server",
+        "tags": [
+          "Plan and billing (school)"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plan": {
+                    "type": "string",
+                    "maxLength": 30
+                  },
+                  "cycle": {
+                    "type": "string",
+                    "enum": [
+                      "monthly",
+                      "yearly"
+                    ]
+                  }
+                },
+                "required": [
+                  "plan",
+                  "cycle"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/subscription/verify": {
+      "post": {
+        "summary": "Report a completed plan payment",
+        "tags": [
+          "Plan and billing (school)"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "gatewayOrderId": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "paymentId": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "signature": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "gatewayOrderId",
+                  "paymentId",
+                  "signature"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/subscription/test-pay": {
+      "post": {
+        "summary": "Test payment (only when test payments are allowed)",
+        "tags": [
+          "Plan and billing (school)"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "gatewayOrderId": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "gatewayOrderId"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Default Response"

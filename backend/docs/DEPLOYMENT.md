@@ -123,6 +123,7 @@ With `RUN_WORKER_IN_PROCESS=true`, one process does everything. When you run the
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Live payments. Webhook URL: `https://DOMAIN/api/payments/webhook/razorpay`, event `payment.captured`. |
 | `MOCK_GATEWAY_SECRET` | Signing key for the test gateway |
 | `TRUST_PROXY` | Which proxy may pass on the caller's address. Default `loopback` (proxy on the same server). Docker with Caddy: `loopback,uniquelocal`. A hosting platform with one proxy in front: `1`. If this is wrong, either all users share one sign-in limit or callers can fake their address. |
+| `SUBSCRIPTION_GRACE_DAYS` | Days of full use after a school's plan ends (default 15); then read-only. |
 | `REQUIRE_PLATFORM_2FA` | `true`: platform admins must switch on two-step sign-in (under My account) before using the console. Recommended in production. |
 | `FEE_TEST_PAYMENTS` | Test gateway for school fees. Ignored in production. |
 | `ALLOW_REMOTE_DATA_LOSS` | `yes` allows `db:reset` and the demo seed on a database that is not on this computer. Never set it for real data. |
@@ -136,11 +137,14 @@ School-level behaviour lives in **Settings** inside the app (per school), not in
 
 ## Going live with payments (Razorpay)
 
-1. Add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` to the env and restart.
-2. In the Razorpay dashboard, add the webhook `https://DOMAIN/api/payments/webhook/razorpay` with the event `payment.captured` and the same secret.
-3. In the app, go to **Settings → Payments → Payment gateway** and choose **Razorpay**. This is set per school.
+**School fees** go to each school's own account. For every school:
 
-The app verifies every payment signature on the server. The webhook also records payments if the parent closes the app mid-payment. Duplicates are ignored.
+1. The school admin opens **Settings → Online payments** and saves the Key ID, Key secret and a webhook secret.
+2. In that school's Razorpay dashboard, add the webhook address shown on the same screen, event `payment.captured`, with the same secret.
+
+**VidyaOS plan payments** (website signup and renewals) go to your account: enter your keys under **Integrations**, and add the webhook `https://DOMAIN/api/payments/webhook/razorpay`.
+
+Every payment signature is verified on the server, and the webhook records a payment even if the app closes. Duplicates are ignored. `SECRETS_KEY` encrypts the saved keys.
 
 ## School buses
 

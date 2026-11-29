@@ -16,6 +16,11 @@ interface Started {
 }
 interface Done { schoolName: string; schoolCode: string; adminEmail: string }
 
+const FEE_CHOICES = [
+  { value: 'razorpay', label: 'Online, into our Razorpay account', hint: 'Money goes straight to the school’s bank. You add the keys after signing in. Counter payments work too.' },
+  { value: 'counter', label: 'Only at the fee counter', hint: 'Your staff record cash, cheque, UPI or bank transfer. Online payment can be switched on later.' },
+  { value: 'later', label: 'Decide later', hint: 'Choose any time under Settings.' },
+];
 const BOARDS = ['CBSE', 'ICSE', 'UP Board', 'Maharashtra Board', 'RBSE', 'MP Board', 'Bihar Board', 'State Board', 'Other'];
 const STATES = ['Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Andaman and Nicobar Islands', 'Chandigarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Jammu and Kashmir', 'Ladakh', 'Lakshadweep', 'Puducherry'];
 const STEPS = ['Plan', 'School', 'Your account', 'Review'];
@@ -49,7 +54,7 @@ export default function RegisterPage() {
   const [planKey, setPlanKey] = useState(sp.get('plan') ?? '');
   const [cycle, setCycle] = useState<'monthly' | 'yearly'>(sp.get('cycle') === 'monthly' ? 'monthly' : 'yearly');
   const [students, setStudents] = useState('200');
-  const [school, setSchool] = useState({ name: sp.get('school')?.slice(0, 120) ?? '', board: 'CBSE', city: '', state: 'Uttar Pradesh', address: '', phone: '' });
+  const [school, setSchool] = useState({ name: sp.get('school')?.slice(0, 120) ?? '', board: 'CBSE', city: '', state: 'Uttar Pradesh', address: '', phone: '', feeCollection: 'later' });
   const [admin, setAdmin] = useState({ name: '', email: '', phone: '', password: '', confirm: '' });
   const [accept, setAccept] = useState(false);
   const [website, setWebsite] = useState('');
@@ -192,6 +197,18 @@ export default function RegisterPage() {
               {text('reg-city', 'City', school.city, (v) => setSchool({ ...school, city: v }), { required: true, minLength: 2, autoComplete: 'address-level2' })}
               {text('reg-phone', 'School phone (optional)', school.phone, (v) => setSchool({ ...school, phone: v }), { inputMode: 'tel' })}
               <div className="full">{text('reg-address', 'Address (optional)', school.address, (v) => setSchool({ ...school, address: v }), { autoComplete: 'street-address' })}</div>
+              <div className="full">
+                <div className="bold small" id="reg-fees">How will parents pay fees?</div>
+                <div className="plan-pick mt-8" role="radiogroup" aria-labelledby="reg-fees">
+                  {FEE_CHOICES.map((c) => (
+                    <label key={c.value} className={`plan-card ${school.feeCollection === c.value ? 'on' : ''}`}>
+                      <input type="radio" name="fee-collection" checked={school.feeCollection === c.value} onChange={() => setSchool({ ...school, feeCollection: c.value })} />
+                      <b>{c.label}</b>
+                      <span className="small muted">{c.hint}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
 
@@ -212,6 +229,7 @@ export default function RegisterPage() {
               <div className="reg-summary">
                 <div><span>School</span><b>{school.name}, {school.city}</b></div>
                 <div><span>Administrator</span><b>{admin.name} · {admin.email}</b></div>
+                <div><span>Fee payment</span><b>{FEE_CHOICES.find((c) => c.value === school.feeCollection)!.label}</b></div>
                 <div><span>Plan</span><b>{plan.name}{price.total > 0 ? ` · ${cycle} · ${count} students` : ` · free for ${plan.trialDays} days`}</b></div>
                 <div className="total"><span>{price.total > 0 ? 'You pay now' : 'Amount'}</span><b>{inr(order?.amountPaise ?? price.total)}</b></div>
               </div>

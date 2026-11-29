@@ -112,13 +112,16 @@ describe('fees API', () => {
     await app.deps.db.system((tx) => tx`insert into payment_orders (school_id, invoice_id, amount_paise, gateway, gateway_order_id) values (${school.schoolId}, ${inv.id}, ${inv.totalPaise}, 'razorpay', 'order_rzp_test_1')`);
     const payload = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { id: 'pay_rzp_test_1', order_id: 'order_rzp_test_1', amount: inv.totalPaise, method: 'upi' } } } });
     const secret = 'whsec_test';
-    (app.deps.config as any).RAZORPAY_WEBHOOK_SECRET = secret;
-    const send = (sig: string) => app.inject({ method: 'POST', url: '/api/payments/webhook/razorpay', headers: { 'content-type': 'application/json', 'x-razorpay-signature': sig }, payload });
+    const admin = await login('admin@kvp.school');
+    await call(admin, 'PUT', '/api/school/payment-account', { keyId: 'rzp_test_SchoolKey1', keySecret: 'school-secret', webhookSecret: secret });
+    const send = (sig: string) => app.inject({ method: 'POST', url: `/api/payments/webhook/razorpay/${school.schoolId}`, headers: { 'content-type': 'application/json', 'x-razorpay-signature': sig }, payload });
     expect((await send('bad')).statusCode).toBe(400);
     expect((await send(hmac(secret, payload))).statusCode).toBe(200);
     expect((await send(hmac(secret, payload))).statusCode).toBe(200);
     const [n] = await app.deps.db.system((tx) => tx`select count(*)::int as n from payments where gateway_payment_id = 'pay_rzp_test_1'`);
     expect(n.n).toBe(1);
+    await call(admin, 'DELETE', '/api/school/payment-account');
+    await call(admin, 'DELETE', '/api/settings/payments.gateway');
   });
 
   it('concession and cancel rules', async () => {

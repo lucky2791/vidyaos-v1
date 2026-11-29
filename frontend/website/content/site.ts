@@ -87,7 +87,7 @@ export const featureGroups: FeatureGroup[] = [
   { group: 'Fees and payments', icon: 'IndianRupee', items: [
     on('Fee heads and structure', 'Monthly, quarterly, annual and one-time, class-wise.'), on('Invoices', 'Generated for a period.'),
     on('Counter payments', 'Cash, UPI, card, cheque, bank transfer; part payments and concessions.'), on('Overdue and late fee', 'Applied automatically.'),
-    on('PDF receipts and invoices', 'With the amount in words.'), on('Reminders', 'Before the due date.'), on('Online payment', 'Parents pay by UPI, cards or net banking (Razorpay).'),
+    on('PDF receipts and invoices', 'With the amount in words.'), on('Reminders', 'Before the due date.'), on('Online payment', 'Parents pay by UPI, cards or net banking into your school’s own Razorpay account.'),
   ] },
   { group: 'Communication', icon: 'Megaphone', items: [
     on('Circulars', 'To everyone, parents, staff or selected classes, with priority.'), on('Read receipts', 'Reach of every circular.'),
@@ -129,7 +129,7 @@ export const onboarding = [
 
 export const faq = [
   { q: 'Does VidyaOS work without internet?', a: 'Yes, for the parts that matter in class. The app opens offline with the last data, and attendance marked offline is saved on the device and sent automatically when internet returns. Payments need internet.' },
-  { q: 'Can parents pay fees online?', a: 'Yes. Parents can pay by UPI, cards or net banking through Razorpay, and the receipt appears in the app. Online payment has to be set up before the Pay button appears; ask us about it in your demo.' },
+  { q: 'Can parents pay fees online?', a: 'Yes. Parents can pay by UPI, cards or net banking through Razorpay, and the receipt appears in the app. The money goes to your school’s own Razorpay account, which you connect in Settings; the Pay button appears once that is done.' },
   { q: 'Is our data safe and private?', a: 'Each school’s data is kept separate at the database level, parents see only their own children, passwords and one-time codes protect sign-in, and every change is recorded in an audit log.' },
   { q: 'Can we import our existing student data?', a: 'Yes, from an Excel or CSV file. VidyaOS checks every row and shows problems before saving anything.' },
   { q: 'Does it work on iPhone?', a: 'Yes. Open it in Safari and choose “Add to Home Screen”. On Android and desktop it can be installed from the browser too.' },

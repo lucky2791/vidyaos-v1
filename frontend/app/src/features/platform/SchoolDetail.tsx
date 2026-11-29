@@ -12,7 +12,7 @@ import { PasswordOnce } from './PasswordOnce';
 interface Admin { id: string; name: string; email: string | null; phone: string | null; status: 'active' | 'disabled'; lastLoginAt: string | null }
 interface School {
   id: string; code: string; name: string; board: string; city: string | null; state: string | null; address: string | null; phone: string | null; email: string | null;
-  plan: string; status: string; createdAt: string; admins: Admin[];
+  plan: string; status: string; paidUntil: string | null; createdAt: string; admins: Admin[];
   usage: { students: number; staff: number; parents: number; signedIn7d: number; collected30dPaise: number; circulars30d: number; attendanceDays30d: number; aiRequests: number };
 }
 
@@ -27,6 +27,10 @@ export default function SchoolDetail() {
   const s = q.data;
   const refresh = () => void qc.invalidateQueries({ queryKey: ['platform-school', id] });
 
+  const setPaidUntil = async (value: string) => {
+    try { await api(`/platform/schools/${id}`, { method: 'PATCH', body: { paidUntil: value || null } }); toast.ok('Paid-until date saved'); refresh(); }
+    catch (e) { toast.error(e); }
+  };
   const reset = async (a: Admin) => {
     if (!(await ask({ title: `Reset password for ${a.name}?`, body: 'They are signed out everywhere and must use the new password.', confirm: 'Reset password' }))) return;
     try { const r = await api<{ tempPassword: string }>(`/platform/schools/${id}/admins/${a.id}/reset-password`, { method: 'POST' }); setPassword({ who: a.name, password: r.tempPassword }); }
@@ -46,6 +50,13 @@ export default function SchoolDetail() {
       actions={<Button icon={<Pencil />} onClick={() => setModal('edit')}>Edit profile</Button>}>
       <div className="stack">
         <div className="row-wrap"><Badge tone="brand">{s.plan}</Badge><Badge tone={s.status === 'active' ? 'ok' : 'bad'}>{s.status}</Badge></div>
+        <Card title="Plan period">
+          <div className="row-wrap gap-12">
+            <label className="small" htmlFor="paid-until">Paid until</label>
+            <input id="paid-until" type="date" className="input" style={{ maxWidth: 190 }} key={s.paidUntil ?? 'none'} defaultValue={s.paidUntil ?? ''} onBlur={(e) => { if (e.target.value !== (s.paidUntil ?? '')) void setPaidUntil(e.target.value); }} />
+            <span className="tiny muted">Empty means no end date. Use this to record a payment made outside the app.</span>
+          </div>
+        </Card>
         <div className="grid grid-4">
           <Stat label="Students" value={u.students.toLocaleString('en-IN')} sub={`${u.parents.toLocaleString('en-IN')} parent logins`} />
           <Stat label="Staff" value={u.staff} sub={`${u.signedIn7d} people signed in this week`} />

@@ -30,7 +30,7 @@ export const FIELDS: Field[] = [
   { key: 'sms.provider', group: 'sms', label: 'Delivery', type: 'select', env: 'SMS_PROVIDER', options: [{ value: 'log', label: 'Off (write to server log)' }, { value: 'webhook', label: 'Send through webhook' }] },
   { key: 'sms.webhook_url', group: 'sms', label: 'Webhook URL', type: 'text', env: 'SMS_WEBHOOK_URL', help: 'Your DLT-registered SMS provider or bridge.' },
   { key: 'sms.webhook_token', group: 'sms', label: 'Webhook token', type: 'secret', env: 'SMS_WEBHOOK_TOKEN' },
-  { key: 'razorpay.key_id', group: 'razorpay', label: 'Key ID', type: 'text', env: 'RAZORPAY_KEY_ID' },
+  { key: 'razorpay.key_id', group: 'razorpay', label: 'Key ID', type: 'text', env: 'RAZORPAY_KEY_ID', help: 'Your own account, for VidyaOS plan payments only. Each school adds its own keys for fees.' },
   { key: 'razorpay.key_secret', group: 'razorpay', label: 'Key secret', type: 'secret', env: 'RAZORPAY_KEY_SECRET' },
   { key: 'razorpay.webhook_secret', group: 'razorpay', label: 'Webhook secret', type: 'secret', env: 'RAZORPAY_WEBHOOK_SECRET' },
   { key: 'push.public_key', group: 'push', label: 'VAPID public key', type: 'text', env: 'VAPID_PUBLIC_KEY' },

@@ -68,7 +68,7 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
   // ── One school ────────────────────────────────────────────────────────────
   app.get('/platform/schools/:id', { schema: { tags, summary: 'Profile, usage and administrators of a school', params: id } }, async (req) => db.system(async (tx) => {
     const sid = req.params.id;
-    const [school] = await tx<any[]>`select id, code, name, board, city, state, address, phone, email, plan, status, created_at from schools where id = ${sid}`;
+    const [school] = await tx<any[]>`select id, code, name, board, city, state, address, phone, email, plan, status, paid_until, created_at from schools where id = ${sid}`;
     if (!school) throw notFound('School');
     const [usage] = await tx<any[]>`
       select

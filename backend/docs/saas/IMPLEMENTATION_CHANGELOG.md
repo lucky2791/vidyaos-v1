@@ -42,4 +42,16 @@
 - **Changed behaviour:** most state pages, category listings, privacy and terms are no longer offered to search engines. The demo form succeeds when the API saves the request, even without email.
 - **Personal data:** enquiries hold names and phone numbers; only platform admins see them and can delete them. Mention this in the privacy policy.
 
+## 30 Nov 2026 — Phase 2: fee money and plans
+
+- **What:** schools collect fees with their own Razorpay keys (migration 019); plan states, student limit and renewal; platform can set paid-until.
+- **Breaking for a live installation that collected fees with the platform's Razorpay keys:** online payment stops until each school saves its own keys and sets its webhook to `/api/payments/webhook/razorpay/<school id>`.
+- **Existing schools:** those with a `paid_until` in the past by more than the grace days become read-only. Check before migrating: `select name, paid_until from schools where paid_until < current_date - 15;`
+- **Settings:** `SUBSCRIPTION_GRACE_DAYS`.
+- **Not tried:** a real Razorpay account (tests use signatures and the test gateway).
+
+## 30 Nov 2026 — fee payment choice at onboarding
+
+- Website registration and platform onboarding ask how parents will pay (own Razorpay, counter only, decide later). No migration.
+
 Add an entry for each change: what changed, why, migration steps, and how it was verified.

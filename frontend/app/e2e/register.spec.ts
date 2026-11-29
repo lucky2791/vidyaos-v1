@@ -31,6 +31,8 @@ test('a school registers, pays with the test gateway and signs in', async ({ pag
 
   await page.getByLabel('School name').fill(`New Era School ${info.project.name}`);
   await page.getByLabel('City').fill('Prayagraj');
+  await page.getByRole('radio', { name: /Online, into our Razorpay account/ }).check();
+  await noSideScroll(page);
   await page.getByRole('button', { name: 'Continue' }).click();
 
   await page.getByLabel('Your name').fill('Neha Singh');
@@ -57,6 +59,7 @@ test('a school registers, pays with the test gateway and signs in', async ({ pag
   await page.getByLabel('Password').fill(`${PASSWORD}-new`);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.locator('.auth')).toHaveCount(0);
+  await expect(page.getByText('Connect your Razorpay account')).toBeVisible();
 
   await admin.goto('/plans');
   await admin.getByRole('tab', { name: 'Website signups' }).click();

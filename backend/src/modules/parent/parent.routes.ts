@@ -6,7 +6,7 @@ import type { Tx } from '../../core/db.js';
 import { conflict, forbidden, notFound } from '../../core/errors.js';
 import { audit, todayIn } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
-import { gatewayUsable } from '../fees/gateways.js';
+import { onlinePaymentReady } from '../fees/schoolgateway.js';
 import { studentMonth } from '../attendance/attendance.routes.js';
 import { visibleTo } from '../comms/audience.js';
 import { sectionTimetable } from '../timetable/timetable.routes.js';
@@ -54,7 +54,7 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
         where ${visibleTo(tx, a)} order by c.published_at desc limit 3`;
       const [{ unread }] = await tx<{ unread: number }[]>`select count(*)::int as unread from notifications where user_id = ${a.userId} and read_at is null`;
       const [holiday] = await tx`select name from holidays where date = ${today}`;
-      return { today, holiday: holiday?.name ?? null, onlinePayments: s['payments.online_enabled'] && gatewayUsable(s['payments.gateway'], req.server.deps.config), lowThreshold: s['attendance.low_threshold_percent'], children, circulars, unreadNotifications: unread };
+      return { today, holiday: holiday?.name ?? null, onlinePayments: s['payments.online_enabled'] && await onlinePaymentReady(tx, req.server.deps.config, schoolOf(req), s['payments.gateway']), lowThreshold: s['attendance.low_threshold_percent'], children, circulars, unreadNotifications: unread };
     }));
 
   app.get('/parent/children/:id/attendance', {

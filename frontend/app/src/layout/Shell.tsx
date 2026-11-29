@@ -13,6 +13,7 @@ import { MobileTabs } from './MobileTabs';
 import { CommandPalette } from './CommandPalette';
 import { useTheme } from '@/lib/theme';
 import { useSwUpdate } from '@/sw-register';
+import { fmtDate } from '@/lib/format';
 
 /** Unread counts shown on nav badges (circulars + notifications). */
 function useBadges(enabled: boolean) {
@@ -43,7 +44,31 @@ function SyncBar() {
   }
   if (!online) return <div className="banner-offline" role="status"><CloudOff />Offline — showing saved data{ops.length ? ` · ${ops.length} change${ops.length > 1 ? 's' : ''} waiting to sync` : ''}</div>;
   if (ops.length) return <div className="banner-offline" role="status"><RefreshCw className="spin" />Syncing {ops.length} offline change{ops.length > 1 ? 's' : ''}…</div>;
-  return null;
+  return <PlanBanner />;
+}
+
+/** Tells staff when the school's plan is ending or has ended. Parents are not shown it. */
+function PlanBanner() {
+  const { me, can, isParent } = useAuth();
+  const sub = me?.subscription;
+  const planFine = !sub || sub.state === 'active' || (sub.state === 'expiring' && !can('settings.write'));
+  if (planFine && !isParent && me?.paymentSetupPending && can('settings.write')) {
+    return (
+      <div className="banner-offline" role="status" style={{ background: 'var(--brand)' }}>
+        Connect your Razorpay account so parents can pay fees online.
+        <Link to="/settings?tab=payments" className="btn btn-sm" style={{ height: 26 }}>Connect</Link>
+      </div>
+    );
+  }
+  if (planFine || !sub || isParent) return null;
+  const text = sub.state === 'read_only' ? 'The VidyaOS plan has ended: read-only until it is renewed.'
+    : sub.state === 'past_due' ? `The plan needs renewing. Read-only from ${fmtDate(sub.readOnlyFrom!)}.`
+    : `The plan ends on ${fmtDate(sub.paidUntil!)}.`;
+  return (
+    <div className="banner-offline" role="status" style={sub.state === 'read_only' ? { background: 'var(--bad)' } : undefined}>
+      {text}{can('settings.write') && <Link to="/subscription" className="btn btn-sm" style={{ height: 26 }}>Renew</Link>}
+    </div>
+  );
 }
 
 function GlobalSearch() {

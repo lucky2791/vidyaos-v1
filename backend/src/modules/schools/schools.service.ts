@@ -15,7 +15,13 @@ export interface ProvisionInput {
   /** `passwordHash` is used when the password was already hashed (website signup). */
   admin: { name: string; email: string; phone?: string; password?: string; passwordHash?: string };
   academicYear: { name: string; startsOn: string; endsOn: string };
+  /** How parents will pay fees, as chosen at onboarding. */
+  feeCollection?: FeeCollection;
 }
+
+/** Online into the school's own Razorpay account, only at the fee counter, or not decided yet. */
+export const FEE_COLLECTION = ['razorpay', 'counter', 'later'] as const;
+export type FeeCollection = (typeof FEE_COLLECTION)[number];
 
 /**
  * Creates a ready-to-use school: tenant row, system roles, first academic year,
@@ -38,6 +44,13 @@ export async function provisionSchool(tx: Tx, input: ProvisionInput) {
 
   await tx`insert into academic_years (school_id, name, starts_on, ends_on, is_current)
            values (${school.id}, ${input.academicYear.name}, ${input.academicYear.startsOn}, ${input.academicYear.endsOn}, true)`;
+
+  // Only the two settings that follow from the answer; the school can change both later.
+  if (input.feeCollection === 'razorpay') {
+    await tx`insert into settings (school_id, key, value) values (${school.id}, 'payments.gateway', ${tx.json('razorpay')})`;
+  } else if (input.feeCollection === 'counter') {
+    await tx`insert into settings (school_id, key, value) values (${school.id}, 'payments.online_enabled', ${tx.json(false)})`;
+  }
 
   const [admin] = await tx<{ id: string }[]>`
     insert into users (school_id, role_id, name, email, phone, password_hash, designation)

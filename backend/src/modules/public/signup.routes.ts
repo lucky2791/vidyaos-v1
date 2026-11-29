@@ -4,6 +4,7 @@ import { AppError, badRequest, notFound } from '../../core/errors.js';
 import { hashPassword, normalizePhone } from '../auth/auth.service.js';
 import { runtimeConfig } from '../integrations/integrations.service.js';
 import { gstPercent, provisionOrder, quote, signupGateway, type Plan } from './signup.service.js';
+import { FEE_COLLECTION } from '../schools/schools.service.js';
 
 /**
  * Used by the public website: no sign-in. Amounts come from the plans on the
@@ -17,7 +18,7 @@ const signupBody = z.object({
   plan: line(30).min(2),
   cycle: z.enum(['monthly', 'yearly']).default('yearly'),
   students: z.number().int().min(1).max(20_000),
-  school: z.object({ name: line(120).min(3), board: line(40).min(2), city: line(80).min(2), state: line(80).min(2), address: line(300).default(''), phone: line(20).default('') }),
+  school: z.object({ name: line(120).min(3), board: line(40).min(2), city: line(80).min(2), state: line(80).min(2), address: line(300).default(''), phone: line(20).default(''), feeCollection: z.enum(FEE_COLLECTION).default('later') }),
   admin: z.object({
     name: line(80).min(2), email: z.string().trim().email().max(120),
     phone: z.string().trim().regex(/^(\+?91[ -]?)?[6-9]\d{9}$/, 'Enter a 10-digit Indian mobile number'),

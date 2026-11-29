@@ -21,6 +21,9 @@ import { Db, createSql } from './core/db.js';
 import { SchoolCache } from './core/cache.js';
 import { ErrorLog } from './core/errorlog.js';
 import { AppError, fromPgError, unauthorized } from './core/errors.js';
+import { allowedWhenReadOnly, subscriptionState } from './core/subscription.js';
+import { todayIn } from './core/util.js';
+import { schoolMoneyRoutes } from './modules/schools/money.routes.js';
 import type { AuthContext } from './core/context.js';
 import { PARENT_ROLE } from './core/permissions.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
@@ -121,7 +124,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
     if (!payload.sub || payload.purpose) throw unauthorized();
     const userId = payload.sub;
     const [row] = await db.system((tx) => tx<any[]>`
-      select u.id, u.school_id, u.name, u.status, u.is_platform_admin, u.totp_enabled_at, r.key as role_key,
+      select u.id, u.school_id, u.name, u.status, u.is_platform_admin, u.totp_enabled_at, s.paid_until, r.key as role_key,
              coalesce(r.permissions, '{}') as permissions, s.status as school_status
       from users u
       left join roles r on r.id = u.role_id
@@ -131,6 +134,12 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
     if (row.schoolId && row.schoolStatus !== 'active') throw new AppError(403, 'SCHOOL_SUSPENDED', 'This school account is suspended.');
     if (config.REQUIRE_PLATFORM_2FA && row.isPlatformAdmin && !row.totpEnabledAt && !req.url.startsWith('/api/auth/')) {
       throw new AppError(403, 'TWO_STEP_REQUIRED', 'Turn on two-step sign-in under My account to use the platform console.');
+    }
+    // After the grace period a school can read and export, but not change.
+    if (row.schoolId && !allowedWhenReadOnly(req.method, req.url) && subscriptionState(row.paidUntil, todayIn('Asia/Kolkata'), config.SUBSCRIPTION_GRACE_DAYS).state === 'read_only') {
+      throw new AppError(402, 'SUBSCRIPTION_EXPIRED', row.roleKey === PARENT_ROLE
+        ? "Your school's VidyaOS plan has ended. Please contact the school office."
+        : "Your school's plan has ended, so VidyaOS is read-only. Renew under Plan & billing.");
     }
     req.auth = {
       userId: row.id,
@@ -180,7 +189,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   const modules = [
     authRoutes, schoolsRoutes, settingsRoutes, usersRoutes, academicsRoutes, studentsRoutes,
     attendanceRoutes, feesRoutes, paymentsRoutes, circularsRoutes, notificationsRoutes,
-    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes,
+    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes,
   ];
   for (const m of modules) await app.register(m, { prefix: '/api' });
 

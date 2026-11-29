@@ -17,12 +17,13 @@ Tests for the fixed items are in `backend/test/hardening.test.ts`.
 | --- | --- |
 | C1 free fee payment | **Fixed.** Test gateway needs `FEE_TEST_PAYMENTS=true` and is always off in production |
 | C2 erasing a remote database | **Fixed** for reset and demo seed (`ALLOW_REMOTE_DATA_LOSS=yes` overrides) |
-| C3 one Razorpay account | **Open.** Needs the owner's decision |
+| C3 one Razorpay account | **Fixed** (Phase 2): each school adds its own keys; platform keys are used for plan payments only |
 | H1 role escalation | **Fixed** |
 | H2 cross-school ids | **Fixed** in the app, and (Phase 1) the database refuses it: migration 016 |
 | H3 sign-in limit bypass | **Fixed.** `TRUST_PROXY` must match the deployment; account lock after 10 wrong passwords (counted per server) |
 | H4 double job | **Fixed** with a 10 minute lease |
-| H5, H6 plans and billing | **Open** (Phase 2) |
+| H5 plans not enforced | **Fixed** (Phase 2): student limit, grace period, then read-only |
+| H6 billing lifecycle | **Partly fixed**: a school can renew or change plan and sees its payments. Still no automatic renewal, reminders, GST tax invoice or refunds |
 | M4 spreadsheet formulas, M5 OTP echo in production, M6 demo accounts by default | **Fixed** |
 | M1 forgot password | **Partly fixed** (Phase 1): by OTP to the mobile on the account. Accounts without a mobile still need an administrator; there is no email reset |
 | M2 second factor | **Fixed** (Phase 1): optional for staff; compulsory for platform admins with `REQUIRE_PLATFORM_2FA=true` |
