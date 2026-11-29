@@ -87,3 +87,33 @@ test.describe('school staff', () => {
     expect((await dl).suggestedFilename()).toMatch(/defaulters-.*\.csv/);
   });
 });
+
+test('phone menu opens every screen from the middle button', async ({ page }, info) => {
+  test.skip(!isMobile(page), 'phones only');
+  const errors = trackErrors(page);
+  await loginWithPassword(page, 'admin@kvp.school');
+  const bar = page.getByRole('navigation', { name: 'Main' });
+  await expect(bar.getByRole('link')).toHaveCount(4);
+  await bar.getByRole('button', { name: 'Open menu' }).click();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  await expect(menu.getByRole('link', { name: 'School buses' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('menu.png') });
+  await menu.getByLabel('Search menu').fill('audit');
+  await expect(menu.getByRole('link', { name: 'School buses' })).toHaveCount(0);
+  await menu.getByRole('link', { name: 'Audit log' }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Audit log' })).toBeVisible();
+  // Escape and the same button both close it.
+  await bar.getByRole('button', { name: 'Open menu' }).click();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await bar.getByRole('button', { name: 'Open menu' }).click();
+  await bar.getByRole('button', { name: 'Close menu' }).click();
+  await expect(menu).toHaveCount(0);
+  await page.goto('/');
+  await page.screenshot({ path: info.outputPath('bar.png') });
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath('bar-small.png') });
+  expect(errors).toEqual([]);
+});

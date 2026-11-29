@@ -1,6 +1,6 @@
 import {
   Bell, BookOpenCheck, Building2, CalendarCheck, CalendarClock, NotebookPen, CalendarOff, Award, MessageSquare, Briefcase, QrCode, KeyRound, Bus, Sparkles, Activity, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
-  LayoutDashboard, Megaphone, Menu, Settings, ShieldCheck, User, Users, type LucideIcon,
+  LayoutDashboard, Megaphone, Settings, ShieldCheck, User, Users, type LucideIcon,
 } from 'lucide-react';
 import type { useAuth } from '@/lib/auth';
 
@@ -69,16 +69,17 @@ export function navFor(auth: Auth): NavItem[] {
   return items.filter(Boolean) as NavItem[];
 }
 
-/** Bottom tab bar (max 5) for the mobile app shell. */
+/** The four tabs beside the menu button of the phone's bottom bar. Everything else is in the menu. */
 export function tabsFor(auth: Auth): NavItem[] {
-  if (auth.isPlatform) return [{ to: '/', label: 'Schools', icon: Building2 }, { to: '/integrations', label: 'Keys', icon: KeyRound }, { to: '/health', label: 'Health', icon: Activity }, { to: '/account', label: 'Account', icon: User }];
+  if (auth.isPlatform) {
+    return [{ to: '/', label: 'Schools', icon: Building2 }, { to: '/integrations', label: 'Keys', icon: KeyRound }, { to: '/health', label: 'Health', icon: Activity }, { to: '/account', label: 'Account', icon: User }];
+  }
   if (auth.isParent) {
     return [
       { to: '/', label: 'Home', icon: Home },
       { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
       { to: '/fees', label: 'Fees', icon: IndianRupee },
       { to: '/circulars', label: 'Notices', icon: Megaphone, badge: 'circulars' },
-      { to: '/account', label: 'Profile', icon: User },
     ];
   }
   const c = auth.can;
@@ -87,7 +88,11 @@ export function tabsFor(auth: Auth): NavItem[] {
   if (c('homework.write') && !c('fees.read')) tabs.push({ to: '/homework', label: 'Homework', icon: NotebookPen });
   if (c('students.read')) tabs.push({ to: '/students', label: 'Students', icon: GraduationCap });
   if (c('fees.read')) tabs.push({ to: '/fees', label: 'Fees', icon: IndianRupee });
-  if (c('circulars.read') && tabs.length < 4) tabs.push({ to: '/circulars', label: 'Notices', icon: Megaphone, badge: 'circulars' });
-  tabs.push({ to: '/more', label: 'More', icon: Menu });
-  return tabs.slice(0, 5);
+  // Roles with few screens get the common ones, so the bar is always full.
+  const common: NavItem[] = [
+    ...(c('circulars.read') ? [{ to: '/circulars', label: 'Notices', icon: Megaphone, badge: 'circulars' } as NavItem] : []),
+    { to: '/notifications', label: 'Alerts', icon: Bell, badge: 'notifications' },
+    { to: '/account', label: 'Profile', icon: User },
+  ];
+  return [...tabs, ...common].slice(0, 4);
 }

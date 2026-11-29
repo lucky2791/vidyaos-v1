@@ -8,7 +8,8 @@ import { useClickOutside, useDebounced, useInstallPrompt, useIsMobile, useOnline
 import { flushOutbox } from '@/lib/outbox';
 import { fullName } from '@/lib/format';
 import { Avatar, Button, useToast } from '@/ui';
-import { navFor, tabsFor, type NavItem } from './nav';
+import { navFor, type NavItem } from './nav';
+import { MobileTabs } from './MobileTabs';
 import { useSwUpdate } from '@/sw-register';
 
 /** Unread counts shown on nav badges (circulars + notifications). */
@@ -178,24 +179,14 @@ export function DesktopShell({ children }: { children: ReactNode }) {
 
 export function MobileShell({ children }: { children: ReactNode }) {
   const auth = useAuth();
-  const tabs = tabsFor(auth);
   const badges = useBadges(!auth.isPlatform);
   const { pathname } = useLocation();
-  const activeTab = tabs.slice().sort((a, b) => b.to.length - a.to.length).find((t) => (t.to === '/' ? pathname === '/' : pathname.startsWith(t.to)));
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return (
     <div className="m-shell">
       <SyncBar />
       {children}
-      <nav className="m-tabs" aria-label="Main">
-        {tabs.map((t) => (
-          <Link key={t.to} to={t.to} className={`m-tab ${activeTab?.to === t.to ? 'active' : ''}`} aria-current={activeTab?.to === t.to ? 'page' : undefined}>
-            <t.icon />
-            {t.badge && badges[t.badge] > 0 && <span className="count">{badges[t.badge] > 9 ? '9+' : badges[t.badge]}</span>}
-            {t.label}
-          </Link>
-        ))}
-      </nav>
+      <MobileTabs badges={badges} />
     </div>
   );
 }
