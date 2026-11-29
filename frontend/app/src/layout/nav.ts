@@ -1,7 +1,6 @@
 import {
   Bell, BookOpenCheck, Building2, CalendarCheck, CalendarClock, NotebookPen, CalendarOff, Award, MessageSquare, Briefcase, QrCode, KeyRound, Bus, Sparkles, Activity, Tags, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
-  LayoutDashboard, Megaphone, Settings, ShieldCheck, User, Users, type LucideIcon,
-} from 'lucide-react';
+  LayoutDashboard, Megaphone, Settings, ShieldCheck, User, Users, type LucideIcon, Globe } from 'lucide-react';
 import type { useAuth } from '@/lib/auth';
 
 export interface NavItem {
@@ -23,6 +22,7 @@ export function navFor(auth: Auth): NavItem[] {
       { to: '/plans', label: 'Plans & sales', icon: Tags, group: 'Platform' },
       { to: '/billing', label: 'Usage & billing', icon: IndianRupee, group: 'Platform' },
       { to: '/announcements', label: 'Announcements', icon: Megaphone, group: 'Platform' },
+      { to: '/website', label: 'Website', icon: Globe, group: 'Platform' },
       { to: '/admins', label: 'Platform admins', icon: Users, group: 'Control' },
       { to: '/platform-audit', label: 'Audit log', icon: ShieldCheck, group: 'Control' },
       { to: '/integrations', label: 'Integrations', icon: KeyRound, group: 'Control' },

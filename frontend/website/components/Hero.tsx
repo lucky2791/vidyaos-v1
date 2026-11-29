@@ -37,7 +37,8 @@ export function Hero() {
             Made in India · Varanasi &amp; Lucknow
           </p>
 
-          <h1 className="rise mt-6 text-[2.6rem] font-extrabold leading-[1.06] sm:text-[4rem]" style={{ animationDelay: '0.08s' }}>
+          {/* No entrance animation: this is what visitors, and speed checks, wait to see. */}
+          <h1 className="mt-6 text-[2.6rem] font-extrabold leading-[1.06] sm:text-[4rem]">
             Run your whole school from <span className="shimmer swoosh">one app!
               <svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden><path d="M2 6Q50 0 98 5" fill="none" stroke="#7c3aed" strokeWidth="2.5" strokeLinecap="round" /></svg>
             </span>
@@ -51,7 +52,7 @@ export function Hero() {
             </span>
           </p>
 
-          <p className="rise mx-auto mt-4 max-w-xl text-base text-slate-600 sm:text-lg lg:mx-0" style={{ animationDelay: '0.24s' }}>{hero.sub}</p>
+          <p className="mx-auto mt-4 max-w-xl text-base text-slate-600 sm:text-lg lg:mx-0">{hero.sub}</p>
 
           <form action={`${APP_URL}/register`} method="get" className="glow rise mx-auto mt-8 flex max-w-xl items-center gap-2 rounded-2xl bg-white p-2 lg:mx-0" style={{ animationDelay: '0.32s' }}>
             <School className="ml-3 h-5 w-5 flex-none text-brand" aria-hidden />

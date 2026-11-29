@@ -27,6 +27,7 @@ export default async function Pricing() {
     <>
       <PageHead title="How much does VidyaOS cost?" summary="Plans are priced per student per year, GST extra. Pay yearly and get two months free." />
       <div className="wrap section">
+        <h2 className="sr-only">Plans</h2>
         <PlanCards data={data} />
         <p className="mt-6 text-sm text-slate-600">Razorpay transaction charges on parents’ online payments are as per Razorpay.</p>
 

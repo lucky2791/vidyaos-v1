@@ -32,6 +32,9 @@ $data = Join-Path (Split-Path $root -Parent) 'vidyaos-localdb'
 $port = 55433
 $backups = Join-Path (Split-Path $root -Parent) 'vidyaos-backups'
 $backupScript = Join-Path $PSScriptRoot 'deploy\local-backup.ps1'
+# SEO and speed reports of the website, shown in the platform console under Website.
+$reports = Join-Path (Split-Path $root -Parent) 'vidyaos-reports'
+$env:SEO_REPORT_DIR = $reports
 
 # Install the packages the first time.
 foreach ($folder in 'backend', 'frontend') {
@@ -160,10 +163,13 @@ if (-not $UseEnv) {
     $daily = Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$backupScript`" -Dir `"$backups`" -Port $port -EveryHours 24" -NoNewWindow -PassThru
 }
 $bind = if ($Lan) { '0.0.0.0' } else { 'localhost' }
+# Checks the website once it is up (in the background; it waits for the server).
+$seo = Start-Process -FilePath 'cmd.exe' -ArgumentList "/c ping -n 20 127.0.0.1 >nul && cd frontend\website && node scripts\seo-audit.mjs http://127.0.0.1:3000 --out `"$reports`" && node scripts\perf-report.mjs http://127.0.0.1:3000 --out `"$reports`"" -NoNewWindow -PassThru
 Set-Location frontend\app
 try { & npx.cmd vite preview --port 4173 --host $bind --strictPort }
 finally {
     taskkill /T /F /PID $api.Id | Out-Null
     taskkill /T /F /PID $siteServer.Id | Out-Null
+    if (-not $seo.HasExited) { taskkill /T /F /PID $seo.Id | Out-Null }
     if ($daily) { taskkill /T /F /PID $daily.Id | Out-Null }
 }

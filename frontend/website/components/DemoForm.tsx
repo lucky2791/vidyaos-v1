@@ -3,6 +3,7 @@ import { CheckCircle2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { company, whatsappLink } from '@/content/site';
 import { FORM_URL } from '@/lib/config';
+import { source } from '@/lib/source';
 
 export function DemoForm() {
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
@@ -12,15 +13,15 @@ export function DemoForm() {
     e.preventDefault();
     setState('busy'); setError(null);
     const data = Object.fromEntries(new FormData(e.currentTarget));
-    const params = new URLSearchParams(window.location.search);
     try {
       const res = await fetch(FORM_URL, {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...data, utmSource: params.get('utm_source') ?? '', utmMedium: params.get('utm_medium') ?? '', utmCampaign: params.get('utm_campaign') ?? '', landingPage: window.location.pathname }),
+        body: JSON.stringify({ ...data, ...source() }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.message || 'Could not send your request.');
       setState('done');
+      window.gtag?.('event', 'generate_lead', { form: 'demo' });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not send your request.');
       setState('idle');

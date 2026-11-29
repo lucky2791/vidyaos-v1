@@ -12,7 +12,15 @@
  */
 export const INDEX_ALL_CITIES = false;
 
-export interface State { slug: string; name: string; ut?: boolean; languages: string[]; board?: string; devanagari?: boolean }
+export interface State { slug: string; name: string; ut?: boolean; languages: string[]; board?: string; devanagari?: boolean; note?: string }
+
+/**
+ * Like city pages, a state page is offered to search engines only once it has a
+ * note: something true that no other state page says. Without one the pages read
+ * almost the same, which search engines treat as doorway pages. Set to true to
+ * index them all anyway.
+ */
+export const INDEX_ALL_STATES = false;
 
 const s = (name: string, languages: string, board?: string, extra: Partial<State> = {}): State => ({
   slug: name.toLowerCase().replace(/&/g, 'and').replace(/[^a-z]+/g, '-').replace(/^-|-$/g, ''),
@@ -45,7 +53,7 @@ export const STATES: State[] = [
   s('Tamil Nadu', 'Tamil', 'Tamil Nadu State Board'),
   s('Telangana', 'Telugu, Urdu', 'Board of Secondary Education, Telangana'),
   s('Tripura', 'Bengali, Kokborok', 'Tripura Board of Secondary Education'),
-  s('Uttar Pradesh', 'Hindi, Urdu', 'Uttar Pradesh Madhyamik Shiksha Parishad (UP Board)', { devanagari: true }),
+  s('Uttar Pradesh', 'Hindi, Urdu', 'Uttar Pradesh Madhyamik Shiksha Parishad (UP Board)', { devanagari: true, note: 'Ethersoftex has offices in Varanasi and on Deva Road, Lucknow, so schools in Uttar Pradesh can ask for a demo or staff training in person.' }),
   s('Uttarakhand', 'Hindi', 'Uttarakhand Board of School Education', { devanagari: true }),
   s('West Bengal', 'Bengali', 'West Bengal Board of Secondary Education'),
   s('Andaman and Nicobar Islands', 'Hindi, English', undefined, { ut: true }),
@@ -101,6 +109,7 @@ export const POPULAR_CITIES = ['lucknow', 'varanasi', 'kanpur', 'prayagraj', 'pa
   .map((slug) => CITIES.find((c) => c.slug === (slug === 'delhi' ? 'new-delhi' : slug))!).filter(Boolean);
 
 export const cityIndexable = (c: City) => INDEX_ALL_CITIES || !!c.note;
+export const stateIndexable = (s: State) => INDEX_ALL_STATES || !!s.note;
 export const stateOf = (slug: string) => STATES.find((x) => x.slug === slug)!;
 
 export interface Topic { slug: string; name: string; title: string; description: string; intro: string; points: [string, string][]; faq: { q: string; a: string }[] }

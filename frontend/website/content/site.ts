@@ -19,7 +19,7 @@ export const company = {
     { city: 'Varanasi', area: 'Varanasi', region: 'Uttar Pradesh', mapQuery: 'Ethersoftex Varanasi' },
     { city: 'Lucknow', area: 'Deva Road, Lucknow', region: 'Uttar Pradesh', mapQuery: 'Deva Road Lucknow' },
   ],
-  lastUpdated: '2026-11-29',
+  lastUpdated: '2026-11-30',
 };
 
 export const whatsappLink = (text = company.whatsappText) => `https://wa.me/${company.phoneRaw.replace('+', '')}?text=${encodeURIComponent(text)}`;
@@ -73,7 +73,8 @@ const soon = (title: string, text: string): Feature => ({ title, text, status: '
 export const featureGroups: FeatureGroup[] = [
   { group: 'Sign-in', icon: 'KeyRound', items: [
     on('Staff sign-in', 'Email and password.'), on('Parent sign-in with OTP', 'Mobile number and one-time code.'),
-    on('One person, two schools', 'Choose the school after signing in.'), on('Secure sessions', 'A stolen session is detected and signed out.'),
+    on('One person, two schools', 'Choose the school after signing in.'), on('Forgot password', 'Reset with a code sent to the mobile on the account.'),
+    on('Two-step sign-in', 'Staff can also require a code from an authenticator app.'), on('Secure sessions', 'A stolen session is detected and signed out.'),
   ] },
   { group: 'Students', icon: 'GraduationCap', items: [
     on('Admission and guardians', 'Admission form with parent details.'), on('Fast search and filters', 'By name, admission number or parent phone.'),
@@ -128,7 +129,7 @@ export const onboarding = [
 
 export const faq = [
   { q: 'Does VidyaOS work without internet?', a: 'Yes, for the parts that matter in class. The app opens offline with the last data, and attendance marked offline is saved on the device and sent automatically when internet returns. Payments need internet.' },
-  { q: 'Can parents pay fees online?', a: 'Yes. Parents can pay by UPI, cards or net banking through Razorpay, and the receipt appears in the app. A school needs its Razorpay account switched on.' },
+  { q: 'Can parents pay fees online?', a: 'Yes. Parents can pay by UPI, cards or net banking through Razorpay, and the receipt appears in the app. Online payment has to be set up before the Pay button appears; ask us about it in your demo.' },
   { q: 'Is our data safe and private?', a: 'Each school’s data is kept separate at the database level, parents see only their own children, passwords and one-time codes protect sign-in, and every change is recorded in an audit log.' },
   { q: 'Can we import our existing student data?', a: 'Yes, from an Excel or CSV file. VidyaOS checks every row and shows problems before saving anything.' },
   { q: 'Does it work on iPhone?', a: 'Yes. Open it in Safari and choose “Add to Home Screen”. On Android and desktop it can be installed from the browser too.' },
@@ -140,7 +141,9 @@ export const faq = [
 export const securityPoints = [
   { title: 'Each school is separate', text: 'The database itself enforces that one school can never read another’s records.' },
   { title: 'Encrypted connections', text: 'On a public server the app runs over HTTPS.' },
-  { title: 'Protected sign-in', text: 'Passwords are stored only as hashes; parents use one-time codes; repeated attempts are limited.' },
+  { title: 'Protected sign-in', text: 'Passwords are stored only as hashes; parents use one-time codes; repeated attempts are limited and an account is locked for a while after many wrong passwords.' },
+  { title: 'Two-step sign-in', text: 'Staff accounts can also require a code from an authenticator app on their phone, and it can be made compulsory for platform administrators.' },
+  { title: 'No taking over by a colleague', text: 'A staff member cannot give themselves, or anyone else, more access than they already have.' },
   { title: 'Stolen sessions are cut off', text: 'If an old sign-in token is used again, all sessions of that person end.' },
   { title: 'Audit log', text: 'Who changed what and when. Entries cannot be edited.' },
   { title: 'Parents see only their children', text: 'Every request is checked against the parent’s own children.' },

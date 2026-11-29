@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { Breadcrumbs, LinkGrid, WhatItDoes } from '@/components/Landing';
 import { ContactButtons, Faq, JsonLd, PageHead } from '@/components/ui';
 import { company } from '@/content/site';
-import { BOARDS, CITIES, STATES, cityIndexable, stateOf, type State } from '@/content/seo';
+import { BOARDS, CITIES, STATES, cityIndexable, stateIndexable, stateOf, type State } from '@/content/seo';
 import { faqLd, meta } from '@/lib/seo';
 
 /** One page per state, union territory and city, built from content/seo.ts. */
@@ -43,8 +43,9 @@ function content(place: string) {
   ];
   return {
     state, city, name, where, support, faq,
-    title: city ? `School management software in ${city.name}` : `School management software for ${state.name}`,
-    description: `VidyaOS for schools in ${where}: attendance, fees with online payment, circulars and a parent app. ${boardsOf(state).slice(0, 2).join(', ')}${state.board ? ' and state board' : ''} schools.`,
+    // Long names get a shorter heading so the title is not cut off in results.
+    title: ((t) => (t.length > 55 ? `School software for ${name}` : t))(city ? `School management software in ${city.name}` : `School management software for ${state.name}`),
+    description: ((d) => (d.length > 160 ? `VidyaOS for schools in ${name}: attendance, fees, circulars and a parent app.` : d))(`VidyaOS for schools in ${where}: attendance, fees with online payment, circulars and a parent app. ${boardsOf(state).slice(0, 2).join(', ')}${state.board ? ' and state board' : ''} schools.`),
     summary: `VidyaOS is school management software for schools in ${where}. It covers attendance, fees, circulars and a parent and teacher app. ${inOffice ? support : 'Onboarding and support are online.'}`,
   };
 }
@@ -55,7 +56,7 @@ export async function generateMetadata({ params }: { params: Promise<{ place: st
   if (!c) return {};
   return {
     ...meta(`/school-management-software/${place}`, c.title, c.description),
-    ...(c.city && !cityIndexable(c.city) ? { robots: { index: false, follow: true } } : {}),
+    ...((c.city ? !cityIndexable(c.city) : !stateIndexable(c.state)) ? { robots: { index: false, follow: true } } : {}),
   };
 }
 
@@ -76,6 +77,7 @@ export default async function Place({ params }: { params: Promise<{ place: strin
           <h2 className="h2">Schools in {c.where}</h2>
           <p>{state.name} is a {state.ut ? 'union territory' : 'state'} where {list(state.languages)} {state.languages.length > 1 ? 'are' : 'is'} widely used. Schools there commonly follow {list(boardsOf(state))}.</p>
           <p>{c.support}</p>
+          {!city && state.note && <p>{state.note}</p>}
           {city?.note && !['Varanasi', 'Lucknow'].includes(city.name) && <p>{city.note}</p>}
           <div className="mt-2 flex flex-wrap gap-3"><Link href="/demo" className="btn-primary">Book free demo</Link><ContactButtons /></div>
         </div>

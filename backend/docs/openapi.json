@@ -16,6 +16,435 @@
     "schemas": {}
   },
   "paths": {
+    "/api/auth/two-step": {
+      "post": {
+        "summary": "Second step: the code from the authenticator app",
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "codeToken": {
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  }
+                },
+                "required": [
+                  "codeToken",
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "accessToken": {
+                          "type": "string"
+                        },
+                        "tokenType": {
+                          "type": "string",
+                          "enum": [
+                            "Bearer"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "accessToken",
+                        "tokenType"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "needsProfile": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "profiles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "userId": {
+                                "type": "string"
+                              },
+                              "schoolId": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "schoolName": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "role": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "userId",
+                              "schoolId",
+                              "schoolName",
+                              "role",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "needsProfile",
+                        "profiles"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "needsCode": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "codeToken": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "needsCode",
+                        "codeToken"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/two-step/setup": {
+      "post": {
+        "summary": "Start two-step sign-in: returns the secret for the authenticator app",
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "secret": {
+                      "type": "string"
+                    },
+                    "uri": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "secret",
+                    "uri"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/two-step/enable": {
+      "post": {
+        "summary": "Switch two-step sign-in on with a first code",
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/two-step/disable": {
+      "post": {
+        "summary": "Switch two-step sign-in off",
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/password/reset": {
+      "post": {
+        "summary": "Forgot password: set a new one with an OTP sent to the account's mobile (ask for the OTP with /auth/otp/request)",
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 16
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{4,6}$"
+                  },
+                  "next": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 200
+                  },
+                  "schoolId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "phone",
+                  "code",
+                  "next"
+                ]
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "accessToken": {
+                          "type": "string"
+                        },
+                        "tokenType": {
+                          "type": "string",
+                          "enum": [
+                            "Bearer"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "accessToken",
+                        "tokenType"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "needsProfile": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "profiles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "userId": {
+                                "type": "string"
+                              },
+                              "schoolId": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "schoolName": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "role": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "userId",
+                              "schoolId",
+                              "schoolName",
+                              "role",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "needsProfile",
+                        "profiles"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "needsCode": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "codeToken": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "needsCode",
+                        "codeToken"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/login": {
       "post": {
         "summary": "Sign in with email/phone and password",
@@ -127,6 +556,25 @@
                       "required": [
                         "needsProfile",
                         "profiles"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "needsCode": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "codeToken": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "needsCode",
+                        "codeToken"
                       ],
                       "additionalProperties": false
                     }
@@ -308,6 +756,25 @@
                       "required": [
                         "needsProfile",
                         "profiles"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "needsCode": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "codeToken": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "needsCode",
+                        "codeToken"
                       ],
                       "additionalProperties": false
                     }
@@ -7633,6 +8100,224 @@
           }
         ],
         "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/public/leads": {
+      "post": {
+        "summary": "Save a demo request",
+        "tags": [
+          "Public (website)"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "Owner",
+                      "Principal",
+                      "Admin",
+                      "Other"
+                    ]
+                  },
+                  "school": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 120
+                  },
+                  "city": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80
+                  },
+                  "students": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 30
+                  },
+                  "phone": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "pattern": "^(\\+?91[ -]?)?[6-9]\\d{9}$"
+                  },
+                  "email": {
+                    "default": "",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          ""
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 120,
+                        "format": "email",
+                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                      }
+                    ]
+                  },
+                  "time": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 30
+                  },
+                  "message": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "utmSource": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "utmMedium": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "utmCampaign": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "landingPage": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "referrer": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "name",
+                  "role",
+                  "school",
+                  "city",
+                  "phone"
+                ]
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/platform/website": {
+      "get": {
+        "summary": "Enquiries by source over 30 days, and the latest website checks",
+        "tags": [
+          "Website (platform)"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/platform/leads": {
+      "get": {
+        "summary": "Demo requests, newest first",
+        "tags": [
+          "Website (platform)"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/platform/leads/{id}": {
+      "patch": {
+        "summary": "Mark how far an enquiry got",
+        "tags": [
+          "Website (platform)"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "new",
+                      "contacted",
+                      "qualified",
+                      "won",
+                      "lost"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete an enquiry (for example when the person asks)",
+        "tags": [
+          "Website (platform)"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response"

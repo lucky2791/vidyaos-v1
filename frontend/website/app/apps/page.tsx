@@ -15,6 +15,10 @@ export default function Apps() {
   return (
     <>
       <PageHead title="One app for parents and teachers" summary="Parents and teachers use VidyaOS on their own phones. It installs from the browser on Android and iPhone and keeps working when the network is poor." />
+      <section className="wrap section pb-0" aria-labelledby="install">
+        <h2 id="install" className="h2">How do you install the app?</h2>
+        <p className="mt-4 max-w-3xl text-slate-600">There is nothing to search for in an app store. On Android, open your school’s address in Chrome and choose “Install app”. On iPhone and iPad, open it in Safari, tap Share and choose “Add to Home Screen”. The app then opens from its own icon and keeps working when the network is poor.</p>
+      </section>
       {SIDES.map((s, i) => (
         <section key={s.title} className={`section ${i % 2 ? 'bg-slate-50' : ''}`}>
           <div className="wrap grid items-center gap-10 md:grid-cols-[1fr_290px]">

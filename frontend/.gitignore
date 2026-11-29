@@ -10,3 +10,4 @@ next-env.d.ts
 website/out/
 app/test-results/
 app/playwright-report/
+seo-report/

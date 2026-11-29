@@ -23,6 +23,8 @@ const schema = z.object({
   SECRETS_KEY: z.string().min(32).optional(),
   /** Folder the database backups are written to, shown on the System health screen. */
   BACKUP_DIR: z.string().optional(),
+  /** Folder of the website's SEO and speed reports, shown on the platform's Website screen. */
+  SEO_REPORT_DIR: z.string().optional(),
   /** Lets the website complete a purchase with the test gateway. Ignored in production. */
   SIGNUP_TEST_PAYMENTS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   /**

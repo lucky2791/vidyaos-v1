@@ -2,7 +2,8 @@ import { PageHead } from '@/components/ui';
 import { company } from '@/content/site';
 import { meta } from '@/lib/seo';
 
-export const metadata = meta('/privacy', 'Privacy policy', 'How Ethersoftex handles personal data on the VidyaOS website and service.');
+// Not offered to search engines until the placeholders in the text are filled in.
+export const metadata = { ...meta('/privacy', 'Privacy policy', 'How Ethersoftex handles personal data on the VidyaOS website and service.'), robots: { index: false, follow: true } };
 
 const SECTIONS = [
   ['Who we are', `${company.name} (CIN ${company.cin}) provides VidyaOS. Registered address and grievance officer: [COMPANY DETAILS].`],

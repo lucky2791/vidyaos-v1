@@ -10,10 +10,11 @@ import { ContactButtons, Faq, Icon, JsonLd, KeyFacts } from '@/components/ui';
 import { company, featureGroups, highlights, keyFacts, onboarding, problems, securityPoints, trust } from '@/content/site';
 import { APP_URL } from '@/lib/config';
 import { loadPlans } from '@/lib/plans';
-import { faqLd, meta, softwareLd } from '@/lib/seo';
+import { faqLd, meta, softwareLd, websiteLd } from '@/lib/seo';
 
 export const metadata = {
-  ...meta('/', 'School management software for Indian schools', company.summary),
+  // Shorter than the company summary, which results would cut off.
+  ...meta('/', 'School management software for Indian schools', 'School management software for Indian schools: attendance, fees with online payment, circulars, and a parent and teacher app. Works offline.'),
   title: { absolute: 'VidyaOS — School management software for Indian schools' },
 };
 
@@ -192,7 +193,7 @@ export default async function Home() {
           <DemoForm />
         </div>
       </section>
-      <JsonLd data={[softwareLd((plans?.plans ?? []).filter((p) => p.pricePaise > 0).map((p) => ({ name: p.name, priceInr: p.pricePaise / 100 }))), faqLd()]} />
+      <JsonLd data={[softwareLd((plans?.plans ?? []).filter((p) => p.pricePaise > 0).map((p) => ({ name: p.name, priceInr: p.pricePaise / 100 }))), websiteLd(), faqLd()]} />
     </>
   );
 }

@@ -53,6 +53,7 @@ const AnnouncePage = lazy(() => import('./features/platform/AnnouncePage'));
 const AdminsPage = lazy(() => import('./features/platform/AdminsPage'));
 const PlatformAudit = lazy(() => import('./features/platform/PlatformAudit'));
 const PlansPage = lazy(() => import('./features/platform/PlansPage'));
+const WebsitePage = lazy(() => import('./features/platform/WebsitePage'));
 const RegisterPage = lazy(() => import('./features/auth/RegisterPage'));
 
 function Guard({ perm, children }: { perm: string[]; children: ReactNode }) {
@@ -106,6 +107,7 @@ export function App() {
       <Route path="/plans" element={<PlansPage />} />
       <Route path="/announcements" element={<AnnouncePage />} />
       <Route path="/admins" element={<AdminsPage />} />
+      <Route path="/website" element={<WebsitePage />} />
       <Route path="/platform-audit" element={<PlatformAudit />} />
       <Route path="/account" element={<AccountPage />} />
       <Route path="/more" element={<MorePage />} />

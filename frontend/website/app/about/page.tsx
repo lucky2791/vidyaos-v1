@@ -1,6 +1,6 @@
-import { ContactButtons, KeyFacts, PageHead } from '@/components/ui';
-import { company, keyFacts } from '@/content/site';
-import { meta } from '@/lib/seo';
+import { ContactButtons, JsonLd, KeyFacts, PageHead } from '@/components/ui';
+import { company, featureGroups, keyFacts } from '@/content/site';
+import { meta, officesLd } from '@/lib/seo';
 
 export const metadata = meta('/about', 'About Ethersoftex', 'Ethersoftex Pvt Ltd, established 2015 with offices in Varanasi and Lucknow, makes VidyaOS school management software.');
 
@@ -16,9 +16,16 @@ export default function About() {
           <p>Our offices are in Varanasi and Lucknow. Schools elsewhere in India are onboarded and supported online, by phone and WhatsApp.</p>
           <p><a className="font-semibold text-brand underline" href={company.website}>Visit ethersoftex.org</a></p>
           <ContactButtons />
+          <h2 className="h2 mt-8">What VidyaOS covers</h2>
+          <ul className="grid gap-2">
+            {featureGroups.filter((g) => g.group !== 'Coming soon').map((g) => <li key={g.group}><b className="text-navy">{g.group}:</b> {g.items.map((i) => i.title).join(', ')}.</li>)}
+          </ul>
+          <h2 className="h2 mt-8">Where we are</h2>
+          <ul className="grid gap-2">{company.offices.map((o) => <li key={o.city}><b className="text-navy">{o.city}:</b> {o.area}, {o.region}.</li>)}</ul>
         </div>
         <KeyFacts facts={keyFacts} />
       </div>
+      <JsonLd data={officesLd()} />
     </>
   );
 }

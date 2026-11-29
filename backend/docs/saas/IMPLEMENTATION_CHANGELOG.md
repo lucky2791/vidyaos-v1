@@ -36,4 +36,10 @@
 - **Needs:** password reset sends an SMS, so the SMS provider must be connected on a real server.
 - **Verified:** 140 API tests and the browser tests; a new school table without a same-school key fails a test.
 
+## 30 Nov 2026 — website search visibility and enquiries
+
+- **What:** website SEO/AEO changes (see `frontend/website/docs/SEO.md`); demo requests saved (migration 018) and shown with their source under Website in the platform console; SEO and speed check scripts; `SEO_REPORT_DIR`.
+- **Changed behaviour:** most state pages, category listings, privacy and terms are no longer offered to search engines. The demo form succeeds when the API saves the request, even without email.
+- **Personal data:** enquiries hold names and phone numbers; only platform admins see them and can delete them. Mention this in the privacy policy.
+
 Add an entry for each change: what changed, why, migration steps, and how it was verified.

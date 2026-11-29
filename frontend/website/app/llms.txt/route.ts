@@ -16,6 +16,7 @@ Offices: ${company.offices.map((o) => `${o.area}, ${o.region}`).join('; ')}. Els
 Last updated: ${company.lastUpdated}
 
 ## Pages
+- Everything below in full, with solutions, boards and guides: ${SITE_URL}/llms-full.txt
 - Features: ${SITE_URL}/features
 - Pricing (current prices are shown there): ${SITE_URL}/pricing
 - Security: ${SITE_URL}/security

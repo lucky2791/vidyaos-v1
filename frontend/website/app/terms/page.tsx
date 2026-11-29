@@ -2,7 +2,8 @@ import { PageHead } from '@/components/ui';
 import { company } from '@/content/site';
 import { meta } from '@/lib/seo';
 
-export const metadata = meta('/terms', 'Terms of service', 'Terms for using VidyaOS school management software.');
+// Not offered to search engines until the placeholders in the text are filled in.
+export const metadata = { ...meta('/terms', 'Terms of service', 'The terms for using VidyaOS school management software from Ethersoftex Pvt Ltd, for schools in India.'), robots: { index: false, follow: true } };
 
 const SECTIONS = [
   ['Agreement', `These terms are between the school that registers and ${company.name}. Registered address: [COMPANY DETAILS].`],

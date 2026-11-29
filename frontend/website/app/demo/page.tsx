@@ -1,7 +1,7 @@
 import { DemoForm } from '@/components/DemoForm';
-import { ContactButtons, PageHead } from '@/components/ui';
-import { company } from '@/content/site';
-import { meta } from '@/lib/seo';
+import { ContactButtons, JsonLd, PageHead } from '@/components/ui';
+import { company, onboarding } from '@/content/site';
+import { meta, officesLd } from '@/lib/seo';
 
 export const metadata = meta('/demo', 'Book a free demo', 'Book a free VidyaOS demo for your school. We call you within 1 working day. Phone and WhatsApp +91 91707 04141.');
 
@@ -21,6 +21,13 @@ export default function Demo() {
           ))}
         </aside>
       </div>
+      <section className="wrap section pt-0" aria-labelledby="next">
+        <h2 id="next" className="h2">What happens next?</h2>
+        <ol className="mt-6 grid gap-4 md:grid-cols-4">
+          {onboarding.map((step, i) => <li key={step.title} className="card"><h3 className="text-lg">{i + 1}. {step.title}</h3><p className="mt-2 text-sm text-slate-600">{step.text}</p></li>)}
+        </ol>
+      </section>
+      <JsonLd data={officesLd()} />
     </>
   );
 }
