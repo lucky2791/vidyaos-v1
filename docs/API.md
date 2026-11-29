@@ -317,3 +317,10 @@
 | `POST` | `/api/driver/trips/{id}/location` | Send the bus position of my running trip |
 | `PUT` | `/api/driver/trips/{id}/riders/{studentId}` | Mark a rider as on board, got off, or not coming (null clears) |
 | `POST` | `/api/driver/trips/{id}/end` | End my trip (its location is removed) |
+
+## System health (platform)
+
+| Method | Path | Summary |
+| --- | --- | --- |
+| `GET` | `/api/platform/health` | Server, background jobs, recent errors and last backup |
+| `POST` | `/api/platform/health/retry-jobs` | Try failed background jobs again (login codes are not resent) |

@@ -1,7 +1,12 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
+// start-local.ps1 -Lan serves the preview over HTTPS with a certificate made for this computer.
+const { LAN_TLS_KEY: key, LAN_TLS_CERT: cert } = process.env;
+const https = key && cert ? { key: readFileSync(key), cert: readFileSync(cert) } : undefined;
 
 /**
  * PWA: custom service worker (src/sw.ts, injectManifest) so we control caching,
@@ -16,11 +21,23 @@ export default defineConfig({
   },
   preview: {
     port: 4173,
+    https,
     proxy: { '/api': { target: process.env.VITE_API_PROXY ?? 'http://localhost:4000', changeOrigin: false } },
   },
   build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 900 },
   plugins: [
     react(),
+    {
+      // iPhone offers to install a certificate only when it is served with this type.
+      name: 'lan-ca-type',
+      configurePreviewServer(server) {
+        server.middlewares.use((req, res, next) => {
+          if (req.url !== '/vidyaos-ca.crt' || !key) return next();
+          res.setHeader('Content-Type', 'application/x-x509-ca-cert');
+          res.end(readFileSync(new URL('./dist/vidyaos-ca.crt', import.meta.url)));
+        });
+      },
+    },
     VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src',

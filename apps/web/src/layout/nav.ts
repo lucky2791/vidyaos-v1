@@ -1,5 +1,5 @@
 import {
-  Bell, BookOpenCheck, Building2, CalendarCheck, CalendarClock, NotebookPen, CalendarOff, Award, MessageSquare, Briefcase, QrCode, KeyRound, Bus, Sparkles, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
+  Bell, BookOpenCheck, Building2, CalendarCheck, CalendarClock, NotebookPen, CalendarOff, Award, MessageSquare, Briefcase, QrCode, KeyRound, Bus, Sparkles, Activity, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
   LayoutDashboard, Megaphone, Menu, Settings, ShieldCheck, User, Users, type LucideIcon,
 } from 'lucide-react';
 import type { useAuth } from '@/lib/auth';
@@ -20,6 +20,7 @@ export function navFor(auth: Auth): NavItem[] {
     return [
       { to: '/', label: 'Schools', icon: Building2, group: 'Platform' },
       { to: '/integrations', label: 'Integrations', icon: KeyRound, group: 'Platform' },
+      { to: '/health', label: 'System health', icon: Activity, group: 'Platform' },
       { to: '/account', label: 'My account', icon: User, group: 'Account' },
     ];
   }
@@ -70,7 +71,7 @@ export function navFor(auth: Auth): NavItem[] {
 
 /** Bottom tab bar (max 5) for the mobile app shell. */
 export function tabsFor(auth: Auth): NavItem[] {
-  if (auth.isPlatform) return [{ to: '/', label: 'Schools', icon: Building2 }, { to: '/integrations', label: 'Keys', icon: KeyRound }, { to: '/account', label: 'Account', icon: User }];
+  if (auth.isPlatform) return [{ to: '/', label: 'Schools', icon: Building2 }, { to: '/integrations', label: 'Keys', icon: KeyRound }, { to: '/health', label: 'Health', icon: Activity }, { to: '/account', label: 'Account', icon: User }];
   if (auth.isParent) {
     return [
       { to: '/', label: 'Home', icon: Home },

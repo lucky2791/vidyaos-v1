@@ -19,6 +19,7 @@ import {
 import type { Config } from './config.js';
 import { Db, createSql } from './core/db.js';
 import { SchoolCache } from './core/cache.js';
+import { ErrorLog } from './core/errorlog.js';
 import { AppError, fromPgError, unauthorized } from './core/errors.js';
 import type { AuthContext } from './core/context.js';
 import { PARENT_ROLE } from './core/permissions.js';
@@ -47,6 +48,7 @@ import { pickupRoutes } from './modules/pickup/pickup.routes.js';
 import { integrationsRoutes } from './modules/integrations/integrations.routes.js';
 import { aiRoutes } from './modules/ai/ai.routes.js';
 import { transportRoutes } from './modules/transport/transport.routes.js';
+import { healthRoutes } from './modules/platform/health.routes.js';
 
 export const API_VERSION = '1.0.0';
 
@@ -63,7 +65,8 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
 
   const db = opts.db ?? new Db(createSql(config.DATABASE_URL_APP, config.DB_POOL_MAX));
   const cache = new SchoolCache();
-  app.decorate('deps', { db, config, cache });
+  const errors = new ErrorLog();
+  app.decorate('deps', { db, config, cache, errors });
   // A change made by anyone in a school makes that school's cached summaries stale.
   app.addHook('onSend', async (req, reply, payload) => {
     // A running bus sends its position every few seconds; no cached summary depends on it.
@@ -150,6 +153,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
       return reply.status(err.statusCode).send({ error: { code: err.code ?? 'BAD_REQUEST', message: err.message } });
     }
     req.log.error({ err }, 'unhandled error');
+    errors.add(req.method, req.routeOptions.url ?? 'unknown', err);
     return reply.status(500).send({ error: { code: 'INTERNAL', message: 'Something went wrong. Please try again.' } });
   });
 
@@ -162,7 +166,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   const modules = [
     authRoutes, schoolsRoutes, settingsRoutes, usersRoutes, academicsRoutes, studentsRoutes,
     attendanceRoutes, feesRoutes, paymentsRoutes, circularsRoutes, notificationsRoutes,
-    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes,
+    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes,
   ];
   for (const m of modules) await app.register(m, { prefix: '/api' });
 

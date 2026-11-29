@@ -37,6 +37,32 @@ It needs PostgreSQL 18 installed in the default folder. It uses its own database
 
 > **Careful:** `npm run db:reset` and `npm run test:e2e` erase whatever database `DATABASE_URL` points to.
 
+## Use it on the local network (phones and other computers)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Lan
+```
+
+The window shows the address, for example `https://192.168.0.100:4173`. HTTPS is needed because phones allow location (bus tracking), app install, offline use and notifications only on a secure page. The script makes a private certificate authority for this computer, limited to private network addresses; each device must trust it once.
+
+1. **Allow it through the firewall** (once, in PowerShell opened *as Administrator*):
+   `New-NetFirewallRule -DisplayName 'VidyaOS LAN' -Direction Inbound -Protocol TCP -LocalPort 4173 -Action Allow -Profile Private,Domain`
+   Set the Wi-Fi network to **Private** in Windows network settings. (If Windows already asked about Node.js and you allowed it, devices may connect without this step.)
+2. **On each device**, open `https://<address>:4173/vidyaos-ca.crt` (accept the warning this one time) and install it:
+   - **Android:** Settings → search "CA certificate" → Install a certificate → CA certificate → choose the downloaded file.
+   - **iPhone:** allow the download, then Settings → General → VPN & Device Management → install; then Settings → General → About → Certificate Trust Settings → turn it on.
+   - **Windows PC:** double-click the file → Install Certificate → Current User → "Trusted Root Certification Authorities".
+3. Open `https://<address>:4173`.
+
+Good to know:
+
+- A backup is saved to `..\vidyaos-backups` at every start and once a day while the app runs (newest 14 kept). Copy that folder to another disk. To put one back: stop the app, then `powershell -ExecutionPolicy Bypass -File .\deploy\local-restore.ps1 -File <file> -Yes`.
+- The platform admin sees failed jobs, errors and the last backup under **System health**.
+- The computer must stay on and awake. If its address changes, install links change; reserve the address in the router.
+- Keep `..\vidyaos-localdb\lan\ca.key` private.
+- The demo accounts all use a known password. Use `-Lan` only on a network you trust, and do not enter real student data into the demo database.
+- Outside this network (parents at home, a bus on the road) the app cannot be reached. That needs a server with a domain: see `DEPLOYMENT.md`.
+
 ## Quick start (local)
 
 Requirements: **Node 20+**, **PostgreSQL 14+** (16 recommended), Python 3 + Pillow (only to regenerate icons).

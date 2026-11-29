@@ -6560,6 +6560,32 @@
           }
         }
       }
+    },
+    "/api/platform/health": {
+      "get": {
+        "summary": "Server, background jobs, recent errors and last backup",
+        "tags": [
+          "System health (platform)"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/platform/health/retry-jobs": {
+      "post": {
+        "summary": "Try failed background jobs again (login codes are not resent)",
+        "tags": [
+          "System health (platform)"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
     }
   },
   "servers": [

@@ -45,6 +45,7 @@ const DriverPage = lazy(() => import('./features/transport/DriverPage'));
 const TransportPage = lazy(() => import('./features/transport/TransportPage'));
 const ParentBus = lazy(() => import('./features/transport/ParentBus'));
 const AskPage = lazy(() => import('./features/ask/AskPage'));
+const HealthPage = lazy(() => import('./features/platform/HealthPage'));
 
 function Guard({ perm, children }: { perm: string[]; children: ReactNode }) {
   const { can } = useAuth();
@@ -81,6 +82,7 @@ export function App() {
     <>
       <Route path="/" element={<SchoolsPage />} />
       <Route path="/integrations" element={<IntegrationsPage />} />
+      <Route path="/health" element={<HealthPage />} />
       <Route path="/account" element={<AccountPage />} />
       <Route path="/more" element={<MorePage />} />
     </>

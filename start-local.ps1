@@ -3,9 +3,12 @@
 #
 #   powershell -ExecutionPolicy Bypass -File .\start-local.ps1            start (keeps data)
 #   powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Reset     start with fresh demo data
+#   powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Lan       also open it to phones and computers
+#                                                                          on this network, over HTTPS
+#   (-Lan -Ip 192.168.1.20 chooses the address if this computer has several)
 #
 # Stop the app with Ctrl+C.
-param([switch]$Reset)
+param([switch]$Reset, [switch]$Lan, [string]$Ip)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -21,6 +24,14 @@ $env:OTP_DEV_ECHO = 'true'
 $env:SMS_PROVIDER = 'log'
 $env:RUN_WORKER_IN_PROCESS = 'true'
 $env:AUTH_RATE_LIMIT_PER_MIN = '100'
+# The API and database are reachable from this computer only; the web server forwards /api to it.
+$env:HOST = '127.0.0.1'
+$env:VITE_API_PROXY = 'http://127.0.0.1:4000'
+$env:LAN_TLS_KEY = ''
+$backups = Join-Path (Split-Path $PSScriptRoot -Parent) 'vidyaos-backups'
+$env:BACKUP_DIR = $backups
+$backupScript = Join-Path $PSScriptRoot 'deploy\local-backup.ps1'
+$env:LAN_TLS_CERT = ''
 
 $fresh = -not (Test-Path (Join-Path $data 'PG_VERSION'))
 if ($fresh) { & "$bin\initdb.exe" -D $data -U owner -A trust -E UTF8 --locale=C | Out-Null }
@@ -45,22 +56,53 @@ if ($exists -ne '1') {
     $Reset = $true
 }
 
+# Keep a copy of what is there before it is migrated or replaced.
+if ($exists -eq '1') { & $backupScript -Dir $backups -Port $port }
+
 if ($Reset) { npm run db:reset } else { npm run db:migrate }
 if ($LASTEXITCODE -ne 0) { throw 'Database setup failed.' }
+if ($exists -ne '1') { & $backupScript -Dir $backups -Port $port }
+
+$url = 'http://localhost:4173'
+if ($Lan) {
+    if (-not $Ip) { $Ip = (Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1).IPv4Address.IPAddress }
+    if (-not $Ip) { throw 'No network connection found. Connect to Wi-Fi or give the address with -Ip.' }
+    $tls = Join-Path $data 'lan'
+    & (Join-Path $PSScriptRoot 'deploy\lan-cert.ps1') -Dir $tls -Ip $Ip
+    $env:LAN_TLS_KEY = Join-Path $tls 'server.key'
+    $env:LAN_TLS_CERT = Join-Path $tls 'server.crt'
+    $url = "https://${Ip}:4173"
+    $env:PUBLIC_APP_URL = $url
+    $env:CORS_ORIGINS = $url
+    # Others on the network must not be able to read an OTP off the screen or see the demo logins.
+    # (The code is printed in this window instead.)
+    $env:OTP_DEV_ECHO = 'false'
+    $env:VITE_DEMO_MODE = 'false'
+} else {
+    $env:VITE_DEMO_MODE = 'true'
+}
 
 # The web app must be a production build, otherwise the service worker (offline, push) is switched off.
 $env:NODE_ENV = 'production'
 npm run build -w apps/web
 if ($LASTEXITCODE -ne 0) { throw 'Web build failed.' }
 $env:NODE_ENV = 'development'
+# Phones download this to trust the certificate. It holds no secret (the key stays in the data folder).
+if ($Lan) { Copy-Item (Join-Path $tls 'ca.crt') 'apps\web\dist\vidyaos-ca.crt' -Force }
 
 Write-Host ''
-Write-Host 'App:      http://localhost:4173'
+Write-Host "App:      $url"
+if ($Lan) {
+    Write-Host "Phones:   first install the certificate from $url/vidyaos-ca.crt (see README)"
+}
 Write-Host 'API docs: http://localhost:4000/api/docs'
 Write-Host 'Password for every demo account: Demo@123'
 Write-Host ''
 
 # The API runs in the background of this window; the web server runs in front.
 $api = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c npm run dev -w apps/api' -NoNewWindow -PassThru
-try { npm run preview -w apps/web }
-finally { taskkill /T /F /PID $api.Id | Out-Null }
+$daily = Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$backupScript`" -Dir `"$backups`" -Port $port -EveryHours 24" -NoNewWindow -PassThru
+$bind = if ($Lan) { '0.0.0.0' } else { 'localhost' }
+Set-Location apps\web
+try { & npx.cmd vite preview --port 4173 --host $bind --strictPort }
+finally { taskkill /T /F /PID $api.Id | Out-Null; taskkill /T /F /PID $daily.Id | Out-Null }

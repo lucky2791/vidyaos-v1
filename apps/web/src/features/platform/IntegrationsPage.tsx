@@ -11,7 +11,7 @@ const GROUPS = [
   { id: 'sms', title: 'SMS (login OTP)', about: 'Without it, OTP codes are only written to the server log.', test: true },
   { id: 'razorpay', title: 'Razorpay (online fee payment)', about: 'Each school also has to pick Razorpay in its own Settings. In Razorpay, point the webhook to /api/payments/webhook/razorpay on your domain.', test: true },
   { id: 'push', title: 'Push notifications', about: 'New keys mean every device has to turn notifications on again.', test: false },
-  { id: 'ai', title: 'AI (circular drafts)', about: 'The school name and the text typed by staff are sent to Anthropic. Usage is billed to this key.', test: true },
+  { id: 'ai', title: 'AI (circular drafts and Ask Vidya)', about: 'Sent to Anthropic: what staff type, the school name for drafts, and class-wise totals (no names) for Ask Vidya. Usage is billed to this key.', test: true },
 ];
 
 /** Platform admin only: API keys of outside services. */
