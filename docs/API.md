@@ -128,6 +128,7 @@
 | `POST` | `/api/fees/run-overdue` | Apply overdue status and late fees now (also runs daily) |
 | `GET` | `/api/fees/payments` | Payments (paged) |
 | `GET` | `/api/fees/payments/export.csv` | Export payments as CSV |
+| `GET` | `/api/fees/invoices/{id}/invoice.pdf` | Invoice PDF (parents: own children only) |
 | `GET` | `/api/fees/payments/{id}/receipt.pdf` | Receipt PDF (parents: own children only) |
 
 ## Payments (online)
