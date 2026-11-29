@@ -70,6 +70,10 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
+  // "Forgot password": the OTP then sets a new password instead of only signing in.
+  const [forgot, setForgot] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [secondCode, setSecondCode] = useState('');
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -96,27 +100,52 @@ export function LoginPage() {
   };
   const verify = (e?: FormEvent, schoolId?: string) => {
     e?.preventDefault();
-    return run(async () => { const p = await auth.verifyOtp(phone, code, schoolId); if (p) setProfiles(p); });
+    return run(async () => {
+      const p = forgot ? await auth.resetPassword(phone, code, newPassword, schoolId) : await auth.verifyOtp(phone, code, schoolId);
+      if (p) setProfiles(p);
+    });
   };
-  useEffect(() => { if (otpSent && code.length === otpSent.length && !busy && !profiles) void verify(); /* auto-submit */ // eslint-disable-next-line react-hooks/exhaustive-deps
+  const startForgot = () => {
+    setForgot(true); setMode('otp'); setError(null); setOtpSent(null); setNewPassword('');
+    if (/^[+\d\s-]{10,}$/.test(identifier)) setPhone(identifier);
+  };
+  const endForgot = () => { setForgot(false); setMode('password'); setError(null); setOtpSent(null); };
+  const submitSecond = (e: FormEvent) => {
+    e.preventDefault();
+    return run(async () => { await auth.enterCode(secondCode); });
+  };
+  useEffect(() => { if (otpSent && !forgot && code.length === otpSent.length && !busy && !profiles) void verify(); /* auto-submit */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
 
   const pickDemo = (id: string) => {
-    setProfiles(null); setError(null);
+    setProfiles(null); setError(null); setForgot(false); auth.cancelCode();
     if (/^\d+$/.test(id)) { setMode('otp'); setPhone(id); setOtpSent(null); }
     else { setMode('password'); setIdentifier(id); setPassword('Demo@123'); }
   };
 
   return (
     <AuthLayout headline="Run your whole school from one app — on the laptop and on every phone.">
-          {profiles ? (
+          {auth.codeToken ? (
+            <form className="col gap-12" onSubmit={submitSecond}>
+              <div>
+                <h1>Enter your code</h1>
+                <p className="muted mt-4">Open your authenticator app and type the 6-digit code for VidyaOS.</p>
+              </div>
+              {error && <Alert tone="bad">{error}</Alert>}
+              <Field label="Authenticator code" htmlFor="second-code">
+                <Input id="second-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus required value={secondCode} onChange={(e) => setSecondCode(e.target.value.replace(/\D/g, ''))} />
+              </Field>
+              <Button type="submit" variant="primary" size="lg" block loading={busy} disabled={secondCode.length < 6}>Verify</Button>
+              <Button variant="ghost" size="sm" onClick={() => { auth.cancelCode(); setSecondCode(''); setProfiles(null); setError(null); }}>Back to sign in</Button>
+            </form>
+          ) : profiles ? (
             <ProfilePicker profiles={profiles} busy={busy} onPick={(p) => (mode === 'otp' ? verify(undefined, p.schoolId ?? undefined) : submitPassword(undefined, p.schoolId ?? undefined))} />
           ) : (
             <>
-              <h1>Welcome back</h1>
-              <p className="muted mt-4">Staff use email and password. Parents can sign in with an OTP on their mobile.</p>
-              <div className="mt-16"><Segmented ariaLabel="Sign-in method" value={mode} onChange={(m) => { setMode(m); setError(null); }}
-                items={[{ value: 'password', label: <span className="row gap-4"><KeyRound size={14} />Password</span> }, { value: 'otp', label: <span className="row gap-4"><Smartphone size={14} />Mobile OTP</span> }]} /></div>
+              <h1>{forgot ? 'Reset your password' : 'Welcome back'}</h1>
+              <p className="muted mt-4">{forgot ? 'We send a code to the mobile number on your account, then you choose a new password.' : 'Staff use email and password. Parents can sign in with an OTP on their mobile.'}</p>
+              {!forgot && <div className="mt-16"><Segmented ariaLabel="Sign-in method" value={mode} onChange={(m) => { setMode(m); setError(null); }}
+                items={[{ value: 'password', label: <span className="row gap-4"><KeyRound size={14} />Password</span> }, { value: 'otp', label: <span className="row gap-4"><Smartphone size={14} />Mobile OTP</span> }]} /></div>}
               {error && <div className="mt-16"><Alert tone="bad">{error}</Alert></div>}
 
               {mode === 'password' ? (
@@ -128,7 +157,7 @@ export function LoginPage() {
                     <PasswordInput id="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
                   </Field>
                   <Button type="submit" variant="primary" size="lg" block loading={busy}>Sign in</Button>
-                  <div className="tiny muted center">Forgot it? Sign in with a mobile OTP, or ask your school office to reset it.</div>
+                  <Button variant="ghost" size="sm" onClick={startForgot}>Forgot password?</Button>
                 </form>
               ) : !otpSent ? (
                 <form className="col gap-12 mt-16" onSubmit={sendOtp}>
@@ -142,9 +171,21 @@ export function LoginPage() {
                   <div className="small muted">Enter the code sent to <b>{phone}</b>. <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOtpSent(null)}>Change</button></div>
                   {otpSent.devCode && <Alert tone="info" title="Demo mode">SMS is not connected on this server. Your code is <b className="mono">{otpSent.devCode}</b>.</Alert>}
                   <OtpBoxes length={otpSent.length} value={code} onChange={setCode} />
-                  <Button type="submit" variant="primary" size="lg" block loading={busy} disabled={code.length < otpSent.length}>Verify & sign in</Button>
+                  {forgot && (
+                    <Field label="New password" hint="At least 8 characters." htmlFor="new-password">
+                      <PasswordInput id="new-password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+                    </Field>
+                  )}
+                  <Button type="submit" variant="primary" size="lg" block loading={busy} disabled={code.length < otpSent.length || (forgot && newPassword.length < 8)}>{forgot ? 'Set password & sign in' : 'Verify & sign in'}</Button>
                   <Button variant="ghost" size="sm" disabled={cooldown > 0 || busy} onClick={() => sendOtp()}>{cooldown > 0 ? `Resend OTP in ${cooldown}s` : 'Resend OTP'}</Button>
                 </form>
+              )}
+
+              {forgot && (
+                <div className="col gap-4 mt-12">
+                  <div className="tiny muted center">No mobile on your account? Ask your school office to reset the password.</div>
+                  <Button variant="ghost" size="sm" onClick={endForgot}>Back to sign in</Button>
+                </div>
               )}
 
               <div className="auth-register">

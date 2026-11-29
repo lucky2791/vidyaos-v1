@@ -32,6 +32,8 @@ const schema = z.object({
   TRUST_PROXY: z.string().default('loopback'),
   /** Lets parents "pay" with the built-in test gateway. No money moves. Ignored in production. */
   FEE_TEST_PAYMENTS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /** Platform administrators must use two-step sign-in before they can do anything. */
+  REQUIRE_PLATFORM_2FA: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   JWT_ACCESS_TTL: z.string().default('15m'),
   REFRESH_TTL_DAYS: z.coerce.number().int().default(30),
 

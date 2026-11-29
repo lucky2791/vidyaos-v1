@@ -9,6 +9,7 @@ import { fmtDateTime } from '@/lib/format';
 import { Alert, Avatar, Badge, Button, Card, Field, Input, Segmented, Switch, errorMessage, useToast } from '@/ui';
 import { setTheme, useTheme } from '@/lib/theme';
 import { Page } from '@/layout/Shell';
+import { TwoStep } from './TwoStep';
 
 export default function AccountPage() {
   const { me, logout } = useAuth();
@@ -78,6 +79,7 @@ export default function AccountPage() {
 
         <Appearance />
         <ChangePassword />
+        {me.role.key !== 'parent' && <TwoStep />}
       </div>
     </Page>
   );

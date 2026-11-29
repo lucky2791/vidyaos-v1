@@ -132,7 +132,7 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
     const temp = `Vos@${randomBytes(4).toString('hex')}`;
     return withTenant(req, async (tx) => {
       requireWithin(authOf(req), (await memberOf(tx, schoolId, req.params.id)).permissions, CANNOT_TOUCH);
-      const [u] = await tx`update users set password_hash = ${await hashPassword(temp)} where id = ${req.params.id} and school_id = ${schoolId} returning id`;
+      const [u] = await tx`update users set password_hash = ${await hashPassword(temp)}, totp_secret = null, totp_enabled_at = null, totp_last_step = null where id = ${req.params.id} and school_id = ${schoolId} returning id`;
       if (!u) throw notFound('User');
       await tx`update refresh_tokens set revoked_at = now() where user_id = ${u.id} and revoked_at is null`;
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'user.password_reset', entity: 'user', entityId: u.id });

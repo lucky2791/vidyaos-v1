@@ -16,7 +16,7 @@
 
 | Gap | Consequence | Plan |
 | --- | --- | --- |
-| 62 foreign keys between tenant tables ignore the school (proven) | One school's row can reference another's | Ownership checks, then composite keys |
+| `audit_log.user_id` has no same-school key (a platform admin is recorded there) | None for school data; all other references are enforced since migration 016 | Keep the test that lists exceptions |
 | `db.system` is available to any route | One mistake opens all schools | Limit it to named platform services; test that school routes never use it |
 | `otp_codes` and `refresh_tokens` have no row security | Acceptable only while no route exposes them | Keep access in the identity service |
 | The platform flag is a session setting the app role can set | An SQL injection would open all schools | Keep SQL parameterised; consider a separate database role for platform work |

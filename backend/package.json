@@ -6,11 +6,12 @@
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=.env src/main.ts",
     "worker": "tsx --env-file-if-exists=.env src/worker.ts",
-    "build": "tsup src/main.ts src/worker.ts src/scripts/migrate.ts src/scripts/seed.ts --format esm --target node20 --out-dir dist --clean --sourcemap && cp -r migrations dist/",
+    "build": "tsup src/main.ts src/worker.ts src/scripts/migrate.ts src/scripts/seed.ts src/scripts/check-tenants.ts --format esm --target node20 --out-dir dist --clean --sourcemap && cp -r migrations dist/",
     "start": "node --env-file-if-exists=.env dist/main.js",
     "start:worker": "node --env-file-if-exists=.env dist/worker.js",
     "db:migrate": "tsx --env-file-if-exists=.env src/scripts/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env src/scripts/seed.ts",
+    "db:check-tenants": "tsx --env-file-if-exists=.env src/scripts/check-tenants.ts",
     "db:reset": "tsx --env-file-if-exists=.env src/scripts/migrate.ts --reset && tsx --env-file-if-exists=.env src/scripts/seed.ts",
     "openapi": "tsx --env-file-if-exists=.env src/scripts/openapi.ts",
     "vapid": "tsx src/scripts/vapid.ts",

@@ -123,6 +123,7 @@ With `RUN_WORKER_IN_PROCESS=true`, one process does everything. When you run the
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Live payments. Webhook URL: `https://DOMAIN/api/payments/webhook/razorpay`, event `payment.captured`. |
 | `MOCK_GATEWAY_SECRET` | Signing key for the test gateway |
 | `TRUST_PROXY` | Which proxy may pass on the caller's address. Default `loopback` (proxy on the same server). Docker with Caddy: `loopback,uniquelocal`. A hosting platform with one proxy in front: `1`. If this is wrong, either all users share one sign-in limit or callers can fake their address. |
+| `REQUIRE_PLATFORM_2FA` | `true`: platform admins must switch on two-step sign-in (under My account) before using the console. Recommended in production. |
 | `FEE_TEST_PAYMENTS` | Test gateway for school fees. Ignored in production. |
 | `ALLOW_REMOTE_DATA_LOSS` | `yes` allows `db:reset` and the demo seed on a database that is not on this computer. Never set it for real data. |
 | `AUTH_RATE_LIMIT_PER_MIN`, `API_RATE_LIMIT_PER_MIN` | Per-IP limits (defaults 10 and 600) |

@@ -19,12 +19,14 @@ Tests for the fixed items are in `backend/test/hardening.test.ts`.
 | C2 erasing a remote database | **Fixed** for reset and demo seed (`ALLOW_REMOTE_DATA_LOSS=yes` overrides) |
 | C3 one Razorpay account | **Open.** Needs the owner's decision |
 | H1 role escalation | **Fixed** |
-| H2 cross-school ids | **Fixed in the app** for the routes that lacked a check. The database still allows it until composite keys (Phase 1) |
+| H2 cross-school ids | **Fixed** in the app, and (Phase 1) the database refuses it: migration 016 |
 | H3 sign-in limit bypass | **Fixed.** `TRUST_PROXY` must match the deployment; account lock after 10 wrong passwords (counted per server) |
 | H4 double job | **Fixed** with a 10 minute lease |
 | H5, H6 plans and billing | **Open** (Phase 2) |
 | M4 spreadsheet formulas, M5 OTP echo in production, M6 demo accounts by default | **Fixed** |
-| M1–M3, M7–M9 | **Open** |
+| M1 forgot password | **Partly fixed** (Phase 1): by OTP to the mobile on the account. Accounts without a mobile still need an administrator; there is no email reset |
+| M2 second factor | **Fixed** (Phase 1): optional for staff; compulsory for platform admins with `REQUIRE_PLATFORM_2FA=true` |
+| M3, M7–M9 | **Open** |
 
 ### Check existing data
 

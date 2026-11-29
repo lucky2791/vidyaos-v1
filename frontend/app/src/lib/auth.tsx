@@ -5,7 +5,7 @@ import { clearPersistedCache } from './query';
 import { unsubscribePush } from './push';
 
 export interface Me {
-  user: { id: string; name: string; email: string | null; phone: string | null; designation: string | null; lastLoginAt: string | null };
+  user: { id: string; name: string; email: string | null; phone: string | null; designation: string | null; lastLoginAt: string | null; twoStep?: boolean };
   role: { key: string; name: string };
   permissions: string[];
   school: { id: string; name: string; code: string; city: string | null; board: string } | null;
@@ -15,7 +15,7 @@ export interface Me {
 }
 
 export interface Profile { userId: string; schoolId: string | null; schoolName: string | null; role: string | null; name: string }
-type LoginResponse = { accessToken: string } | { needsProfile: true; profiles: Profile[] };
+type LoginResponse = { accessToken: string } | { needsProfile: true; profiles: Profile[] } | { needsCode: true; codeToken: string };
 
 interface AuthState {
   status: 'loading' | 'anon' | 'ready';
@@ -27,6 +27,11 @@ interface AuthState {
   login: (identifier: string, password: string, schoolId?: string) => Promise<Profile[] | null>;
   requestOtp: (phone: string) => Promise<{ devCode?: string; expiresIn: number }>;
   verifyOtp: (phone: string, code: string, schoolId?: string) => Promise<Profile[] | null>;
+  /** Set while the second sign-in step (authenticator code) is waiting. */
+  codeToken: string | null;
+  enterCode: (code: string) => Promise<void>;
+  cancelCode: () => void;
+  resetPassword: (phone: string, code: string, next: string, schoolId?: string) => Promise<Profile[] | null>;
   logout: () => Promise<void>;
   reload: () => Promise<void>;
 }
@@ -44,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthState['status']>('loading');
   const [me, setMe] = useState<Me | null>(null);
   const [offlineSession, setOfflineSession] = useState(false);
+  const [codeToken, setCodeToken] = useState<string | null>(null);
 
   const loadMe = useCallback(async () => {
     const data = await api<Me>('/auth/me');
@@ -98,6 +104,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const finish = useCallback(async (res: LoginResponse) => {
     if ('needsProfile' in res) return res.profiles;
+    if ('needsCode' in res) { setCodeToken(res.codeToken); return null; }
+    setCodeToken(null);
     tokenStore.set(res.accessToken);
     qc.clear();
     await loadMe();
@@ -114,6 +122,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login: async (identifier, password, schoolId) => finish(await api<LoginResponse>('/auth/login', { body: { identifier, password, schoolId } })),
       requestOtp: (phone) => api('/auth/otp/request', { body: { phone } }),
       verifyOtp: async (phone, code, schoolId) => finish(await api<LoginResponse>('/auth/otp/verify', { body: { phone, code, schoolId } })),
+      codeToken,
+      cancelCode: () => setCodeToken(null),
+      enterCode: async (code) => { await finish(await api<LoginResponse>('/auth/two-step', { body: { codeToken, code } })); },
+      resetPassword: async (phone, code, next, schoolId) => finish(await api<LoginResponse>('/auth/password/reset', { body: { phone, code, next, schoolId } })),
       logout: async () => {
         await unsubscribePush().catch(() => {});
         await api('/auth/logout', { method: 'POST' }).catch(() => {});
@@ -121,7 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       reload: loadMe,
     };
-  }, [status, me, offlineSession, finish, reset, loadMe]);
+  }, [status, me, offlineSession, codeToken, finish, reset, loadMe]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

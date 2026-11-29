@@ -4,7 +4,7 @@ import type { Db, Tx } from '../../core/db.js';
 import type { Config } from '../../config.js';
 import type { FailedLogins } from '../../core/attempts.js';
 import { gatewayUsable } from '../fees/gateways.js';
-import { badRequest, tooMany, unauthorized } from '../../core/errors.js';
+import { badRequest, forbidden, tooMany, unauthorized } from '../../core/errors.js';
 import { audit, enqueue } from '../../core/util.js';
 import { getSetting, getSettings } from '../settings/settings.service.js';
 
@@ -172,6 +172,28 @@ export async function revokeSession(db: Db, raw: string) {
   await db.system((tx) => tx`update refresh_tokens set revoked_at = now() where token_hash = ${hashToken(raw)} and revoked_at is null`);
 }
 
+/**
+ * A new password for someone who proves they hold the account's mobile number.
+ * Not for platform administrators or accounts with two-step sign-in: for them a
+ * text message must not be enough, so another administrator resets them.
+ */
+export async function resetPasswordByOtp(db: Db, failures: FailedLogins, phone: string, code: string, next: string, schoolId?: string): Promise<LoginResult> {
+  const result = await verifyOtp(db, phone, code, schoolId);
+  if (result.kind !== 'ok') return result;
+  await db.system(async (tx) => {
+    const [u] = await tx<{ schoolId: string | null; email: string | null; phone: string; isPlatformAdmin: boolean; totpEnabledAt: Date | null }[]>`
+      select school_id, email, phone, is_platform_admin, totp_enabled_at from users where id = ${result.userId}`;
+    if (!u || u.isPlatformAdmin || u.totpEnabledAt) throw forbidden('This account cannot be reset by SMS. Ask another administrator to reset it.');
+    await tx`update users set password_hash = ${await hashPassword(next)} where id = ${result.userId}`;
+    await tx`update refresh_tokens set revoked_at = now() where user_id = ${result.userId} and revoked_at is null`;
+    await audit(tx, null, { schoolId: u.schoolId, userId: result.userId, action: 'auth.password_reset_otp', entity: 'user', entityId: result.userId });
+    // A lock from wrong guesses is lifted: the owner has set a new password.
+    failures.succeed(u.phone);
+    if (u.email) failures.succeed(u.email.toLowerCase());
+  });
+  return result;
+}
+
 export async function changePassword(db: Db, userId: string, current: string, next: string) {
   await db.system(async (tx) => {
     const [u] = await tx<{ passwordHash: string | null; schoolId: string | null }[]>`select password_hash, school_id from users where id = ${userId}`;
@@ -186,7 +208,7 @@ export async function changePassword(db: Db, userId: string, current: string, ne
 export async function loadMe(db: Db, userId: string, config: Config) {
   return db.system(async (tx) => {
     const [u] = await tx<any[]>`
-      select u.id, u.name, u.email, u.phone, u.designation, u.school_id, u.is_platform_admin, u.last_login_at,
+      select u.id, u.name, u.email, u.phone, u.designation, u.school_id, u.is_platform_admin, u.last_login_at, u.totp_enabled_at,
              r.key as role_key, r.name as role_name, coalesce(r.permissions, '{}') as permissions,
              s.name as school_name, s.code as school_code, s.city as school_city, s.board as school_board
       from users u left join roles r on r.id = u.role_id left join schools s on s.id = u.school_id
@@ -210,7 +232,7 @@ export async function loadMe(db: Db, userId: string, config: Config) {
           where se.class_teacher_id = ${userId} order by c.grade, se.name`
       : [];
     return {
-      user: { id: u.id, name: u.name, email: u.email, phone: u.phone, designation: u.designation, lastLoginAt: u.lastLoginAt },
+      user: { id: u.id, name: u.name, email: u.email, phone: u.phone, designation: u.designation, lastLoginAt: u.lastLoginAt, twoStep: !!u.totpEnabledAt },
       role: u.isPlatformAdmin ? { key: 'platform_admin', name: 'Platform Admin' } : { key: u.roleKey, name: u.roleName },
       permissions: u.isPlatformAdmin ? ['platform.manage'] : u.permissions,
       school: u.schoolId ? { id: u.schoolId, name: u.schoolName, code: u.schoolCode, city: u.schoolCity, board: u.schoolBoard } : null,

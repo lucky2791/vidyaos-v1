@@ -1,13 +1,14 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { unauthorized } from '../../core/errors.js';
+import { forbidden, unauthorized } from '../../core/errors.js';
 import { FailedLogins } from '../../core/attempts.js';
 import { authOf } from '../../core/context.js';
 import {
   REFRESH_COOKIE, changePassword, createSession, loadMe, passwordLogin, requestOtp, revokeSession, rotateSession,
-  verifyOtp, type LoginResult,
+  verifyOtp, hashToken, resetPasswordByOtp, type LoginResult,
 } from './auth.service.js';
+import { checkSecondStep, hasTwoFactor, setTwoFactor, startSetup } from './twofactor.service.js';
 
 const profile = z.object({
   userId: z.string(), schoolId: z.string().nullable(), schoolName: z.string().nullable(), role: z.string().nullable(), name: z.string(),
@@ -15,6 +16,7 @@ const profile = z.object({
 const loginResponse = z.union([
   z.object({ accessToken: z.string(), tokenType: z.literal('Bearer') }),
   z.object({ needsProfile: z.literal(true), profiles: z.array(profile) }),
+  z.object({ needsCode: z.literal(true), codeToken: z.string() }),
 ]);
 
 export const authRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -29,10 +31,58 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
 
   async function finish(req: FastifyRequest, reply: FastifyReply, result: LoginResult) {
     if (result.kind === 'choose') return { needsProfile: true as const, profiles: result.profiles };
-    const session = await createSession(db, result.userId, req.headers['user-agent']);
-    setCookie(reply, session.token, session.maxAgeSeconds);
-    return { accessToken: app.jwt.sign({ sub: result.userId }), tokenType: 'Bearer' as const };
+    // With two-step sign-in the first step only earns a short-lived ticket for the second.
+    if (await hasTwoFactor(db, result.userId)) {
+      return { needsCode: true as const, codeToken: app.jwt.sign({ purpose: 'two-step', uid: result.userId } as any, { expiresIn: '5m' }) };
+    }
+    return signIn(req, reply, result.userId);
   }
+
+  async function signIn(req: FastifyRequest, reply: FastifyReply, userId: string) {
+    const session = await createSession(db, userId, req.headers['user-agent']);
+    setCookie(reply, session.token, session.maxAgeSeconds);
+    return { accessToken: app.jwt.sign({ sub: userId }), tokenType: 'Bearer' as const };
+  }
+
+  const sixDigits = z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code');
+  const ok = z.object({ ok: z.boolean() });
+  const current = (req: FastifyRequest) => (req.cookies[REFRESH_COOKIE] ? hashToken(req.cookies[REFRESH_COOKIE]!) : null);
+
+  app.post('/auth/two-step', {
+    config: strict,
+    schema: { tags, security: [], summary: 'Second step: the code from the authenticator app', body: z.object({ codeToken: z.string().max(600), code: sixDigits }), response: { 200: loginResponse } },
+  }, async (req, reply) => {
+    let ticket: { purpose?: string; uid?: string };
+    try { ticket = app.jwt.verify(req.body.codeToken); } catch { throw unauthorized('That took too long. Sign in again.'); }
+    if (ticket.purpose !== 'two-step' || !ticket.uid) throw unauthorized();
+    await checkSecondStep(db, config, failures, ticket.uid, req.body.code);
+    return signIn(req, reply, ticket.uid);
+  });
+
+  app.post('/auth/two-step/setup', {
+    onRequest: [app.authenticate], config: strict,
+    schema: { tags, summary: 'Start two-step sign-in: returns the secret for the authenticator app', body: z.object({ password: z.string().min(1).max(200) }), response: { 200: z.object({ secret: z.string(), uri: z.string() }) } },
+  }, async (req) => {
+    if (authOf(req).isParent) throw forbidden('Two-step sign-in is for staff accounts.');
+    return startSetup(db, config, authOf(req).userId, req.body.password);
+  });
+
+  for (const [path, on, summary] of [['enable', true, 'Switch two-step sign-in on with a first code'], ['disable', false, 'Switch two-step sign-in off']] as const) {
+    app.post(`/auth/two-step/${path}`, { onRequest: [app.authenticate], config: strict, schema: { tags, summary, body: z.object({ code: sixDigits }), response: { 200: ok } } },
+      async (req) => {
+        await setTwoFactor(db, config, failures, authOf(req).userId, req.body.code, on, current(req));
+        return { ok: true };
+      });
+  }
+
+  app.post('/auth/password/reset', {
+    config: strict,
+    schema: {
+      tags, security: [], summary: 'Forgot password: set a new one with an OTP sent to the account\'s mobile (ask for the OTP with /auth/otp/request)',
+      body: z.object({ phone: z.string().min(10).max(16), code: z.string().regex(/^\d{4,6}$/), next: z.string().min(8).max(200), schoolId: z.string().uuid().optional() }),
+      response: { 200: loginResponse },
+    },
+  }, async (req, reply) => finish(req, reply, await resetPasswordByOtp(db, failures, req.body.phone, req.body.code, req.body.next, req.body.schoolId)));
 
   app.post('/auth/login', {
     config: strict,

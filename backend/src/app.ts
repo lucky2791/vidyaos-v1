@@ -109,21 +109,27 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   // ── Authentication: verify JWT, then load the current user fresh from the DB ──
   app.decorateRequest('auth', null as unknown as AuthContext);
   app.decorate('authenticate', async (req) => {
-    let payload: { sub: string };
+    let payload: { sub?: string; purpose?: string };
     try {
-      payload = await req.jwtVerify<{ sub: string }>();
+      payload = await req.jwtVerify<{ sub?: string; purpose?: string }>();
     } catch {
       throw unauthorized();
     }
+    // A ticket for the second sign-in step is not an access token.
+    if (!payload.sub || payload.purpose) throw unauthorized();
+    const userId = payload.sub;
     const [row] = await db.system((tx) => tx<any[]>`
-      select u.id, u.school_id, u.name, u.status, u.is_platform_admin, r.key as role_key,
+      select u.id, u.school_id, u.name, u.status, u.is_platform_admin, u.totp_enabled_at, r.key as role_key,
              coalesce(r.permissions, '{}') as permissions, s.status as school_status
       from users u
       left join roles r on r.id = u.role_id
       left join schools s on s.id = u.school_id
-      where u.id = ${payload.sub}`);
+      where u.id = ${userId}`);
     if (!row || row.status !== 'active') throw unauthorized('Your account is disabled.');
     if (row.schoolId && row.schoolStatus !== 'active') throw new AppError(403, 'SCHOOL_SUSPENDED', 'This school account is suspended.');
+    if (config.REQUIRE_PLATFORM_2FA && row.isPlatformAdmin && !row.totpEnabledAt && !req.url.startsWith('/api/auth/')) {
+      throw new AppError(403, 'TWO_STEP_REQUIRED', 'Turn on two-step sign-in under My account to use the platform console.');
+    }
     req.auth = {
       userId: row.id,
       schoolId: row.schoolId,

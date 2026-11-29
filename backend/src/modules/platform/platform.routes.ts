@@ -25,7 +25,7 @@ const temporaryPassword = () => `Vos@${randomBytes(6).toString('base64url')}`;
 
 async function setPassword(tx: Tx, userId: string) {
   const password = temporaryPassword();
-  await tx`update users set password_hash = ${await hashPassword(password)} where id = ${userId}`;
+  await tx`update users set password_hash = ${await hashPassword(password)}, totp_secret = null, totp_enabled_at = null, totp_last_step = null where id = ${userId}`;
   await tx`update refresh_tokens set revoked_at = now() where user_id = ${userId} and revoked_at is null`;
   return password;
 }

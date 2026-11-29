@@ -27,4 +27,13 @@
 - **Verified:** 130 API tests including 16 new ones; the audit probes no longer succeed; browser tests.
 - **Not verified:** a real deployment behind Caddy, nginx or a hosting platform.
 
+## 30 Nov 2026 — Phase 1: isolation and sign-in
+
+- **What:** composite same-school keys (migration 016, 61 references); two-step sign-in with an authenticator app (migration 017); password reset by OTP.
+- **Migration:** back up, run `npm run db:check-tenants` (reads only), then `npm run db:migrate`. Migration 016 stops and names the rows if any cross schools.
+- **Settings:** `REQUIRE_PLATFORM_2FA`. Authenticator secrets are encrypted with `SECRETS_KEY` (or `JWT_SECRET`): changing that key means setting two-step up again.
+- **Lost phone:** an administrator's password reset also switches two-step off. For the only platform admin: `update users set totp_enabled_at = null, totp_secret = null where email = '...';`
+- **Needs:** password reset sends an SMS, so the SMS provider must be connected on a real server.
+- **Verified:** 140 API tests and the browser tests; a new school table without a same-school key fails a test.
+
 Add an entry for each change: what changed, why, migration steps, and how it was verified.
