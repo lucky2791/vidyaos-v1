@@ -51,7 +51,7 @@ export function PlanCards({ data }: { data: Plans | null }) {
           <p className="mt-1 text-sm text-slate-600">For school groups</p>
           <p className="mt-4 text-3xl font-extrabold text-navy">Contact us</p>
           <ul className="mt-4 grid flex-1 content-start gap-2 text-sm">
-            {['Many schools', 'Multi-school platform console', 'Custom integrations', 'A dedicated manager'].map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 flex-none text-ok" aria-hidden />{f}</li>)}
+            {['Many schools', 'A separate secure account per school', 'Central onboarding by our team', 'Custom integrations on request'].map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 flex-none text-ok" aria-hidden />{f}</li>)}
           </ul>
           <a className="btn-light mt-5" href={whatsappLink('Hello, we run more than one school and would like to know about VidyaOS.')} target="_blank" rel="noopener noreferrer">Talk to us</a>
         </article>

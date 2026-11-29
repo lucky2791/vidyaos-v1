@@ -14,6 +14,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: company.productLong, template: `%s | ${company.product}` },
   description: company.summary,
+  alternates: { types: { 'application/rss+xml': `${SITE_URL}/resources/rss.xml` } },
   verification: {
     google: process.env.NEXT_PUBLIC_GSC_VERIFICATION || undefined,
     other: process.env.NEXT_PUBLIC_BING_VERIFICATION ? { 'msvalidate.01': process.env.NEXT_PUBLIC_BING_VERIFICATION } : undefined,

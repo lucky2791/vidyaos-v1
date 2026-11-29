@@ -29,6 +29,7 @@ export const nav = [
   { href: '/apps', label: 'Apps' },
   { href: '/pricing', label: 'Pricing' },
   { href: '/security', label: 'Security' },
+  { href: '/resources', label: 'Resources' },
   { href: '/about', label: 'About' },
 ];
 
@@ -102,7 +103,7 @@ export const featureGroups: FeatureGroup[] = [
   { group: 'Management', icon: 'ShieldCheck', items: [
     on('Dashboards and reports', 'Attendance, collections, defaulters.'), on('Roles and permissions', 'Admin, principal, accountant, teacher, parent, driver and custom roles.'),
     on('Staff leave and attendance', 'For school staff.'), on('School settings', 'Late fee, grace days, gateway, brand colour, OTP length.'),
-    on('Audit log', 'Every change, and each school’s data kept separate.'), on('Multi-school console', 'For groups and franchises.'),
+    on('Audit log', 'Every change, and each school’s data kept separate.'), on('Separate account per campus', 'A person in two schools chooses one at sign-in.'),
   ] },
   { group: 'AI (optional)', icon: 'Sparkles', items: [
     on('Circular drafts', 'A draft that staff check before publishing.'), on('Ask Vidya', 'Answers from class-wise totals; no pupil names are sent.'),

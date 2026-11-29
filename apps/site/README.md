@@ -17,6 +17,15 @@ Copy `.env.example` to `.env.local` and fill it in.
 - **Screenshots:** replace the files in `public/screens/` (`admin-dashboard.png` 1440×900, `teacher-app.png` and `parent-app.png` 390×844).
 - **Logo:** replace `public/logo-vidyaos.png`.
 
+## SEO pages and articles
+
+- **A city:** add its name to `CITY_LIST` in `content/seo.ts` under its state. To let search engines index it, add a line to `NOTES` with something true and specific about serving that city. Pages without a note are `noindex` and left out of the sitemap, because many near-identical pages can get the whole site demoted. `INDEX_ALL_CITIES = true` overrides this.
+- **A state, board or solution:** edit `STATES`, `BOARDS` or `SOLUTIONS` in `content/seo.ts`.
+- **An article:** add a Markdown file to `content/posts` with `title`, `category`, `date` and `description` between `---` lines. The file name becomes its address.
+- The build fails if a page lacks a title, description or canonical address, repeats another page's, or has unreadable structured data.
+- After going live, submit `https://your-domain/sitemap.xml` in Google Search Console and Bing Webmaster Tools.
+- Local search: create a Google Business Profile for both offices and keep the name, address and phone identical everywhere (also on Justdial and IndiaMART).
+
 ## Deploying
 
 - **Vercel:** project root `apps/site`, set the variables from `.env.example`.
@@ -31,4 +40,4 @@ Copy `.env.example` to `.env.local` and fill it in.
 
 ## Not built yet
 
-Hindi pages, state/city/board/solution landing pages, the blog, Markdown copies of pages, public JSON endpoints, the OpenAPI file for the form, and the website assistant.
+Hindi pages, Markdown copies of pages, public JSON endpoints, the OpenAPI file for the form, and the website assistant.

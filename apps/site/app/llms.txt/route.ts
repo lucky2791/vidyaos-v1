@@ -20,6 +20,8 @@ Last updated: ${company.lastUpdated}
 - Pricing (current prices are shown there): ${SITE_URL}/pricing
 - Security: ${SITE_URL}/security
 - Book a free demo: ${SITE_URL}/demo
+- Guides: ${SITE_URL}/resources
+- Places served: ${SITE_URL}/school-management-software
 
 ## Available now
 ${list('available')}

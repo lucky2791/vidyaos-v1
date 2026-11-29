@@ -23,7 +23,7 @@ create policy platform_only on plans using (app_is_platform()) with check (app_i
 insert into plans (key, name, tagline, features, trial_days, student_limit, is_public, sort, popular) values
   ('trial', 'Trial', 'Try everything in Standard', array['All Standard features', 'Up to 100 students', 'Email and WhatsApp support'], 30, 100, true, 1, false),
   ('standard', 'Standard', 'For a single school', array['Students, attendance and fees with online payment', 'Circulars and push notifications', 'Parent and teacher app', 'Reports, roles and settings', 'CSV import and export', 'Onboarding help'], 0, null, true, 2, true),
-  ('premium', 'Premium', 'For schools that want more help', array['Everything in Standard', 'Multi-campus dashboard', 'School colours on apps and receipts', 'Priority support', 'Data migration from old software', 'Staff training sessions', 'Early access to new modules'], 0, null, true, 3, false);
+  ('premium', 'Premium', 'For schools that want more help', array['Everything in Standard', 'School colours on apps and receipts', 'Priority support', 'Data migration from old software', 'Staff training sessions', 'Early access to new modules'], 0, null, true, 3, false);
 
 -- Prices set earlier on the billing screen carry over.
 update plans p set price_paise = s.value::int from platform_settings s where s.key = 'billing.price.' || p.key and s.value ~ '^\d+$';
