@@ -11,6 +11,7 @@ import { BarChart, Donut, LineChart } from '@/ui/charts';
 import { Page } from '@/layout/Shell';
 import { InstallCard, PushCard } from '@/features/account/Prompts';
 import { usePrefetchRosters } from '@/features/attendance/AttendancePage';
+import { ApprovalsCard } from './Approvals';
 
 export default function Dashboard() {
   const { me, can } = useAuth();
@@ -34,6 +35,7 @@ export default function Dashboard() {
         <div className="col gap-12">
           <PushCard compact />
           <InstallCard compact />
+          <ApprovalsCard />
           {att && (
             <div className="m-hero">
               <div className="row between"><span className="bold">Today's attendance</span><Badge>{att.sectionsMarked}/{att.sectionsTotal} sections</Badge></div>
@@ -96,6 +98,7 @@ export default function Dashboard() {
       </>}>
       <div className="stack">
         <PushCard />
+        <ApprovalsCard />
         <div className="grid grid-4">
           {d.students && <Stat icon={<GraduationCap />} label="Active students" value={d.students.active.toLocaleString('en-IN')} sub={`${d.students.newThisMonth} new this month · ${d.students.girls} girls, ${d.students.boys} boys`} />}
           {att && (

@@ -42,7 +42,7 @@ test.describe('PWA', () => {
     const errors = trackErrors(page);
     await loginWithPassword(page, 'admin@kvp.school');
     await expect(page.getByRole('heading', { name: /Rajiv/ })).toBeVisible();
-    const routes = ['/', '/students', '/attendance', '/fees', '/fees/payments', '/fees/structure', '/circulars', '/reports', '/reports?tab=collection',
+    const routes = ['/', '/students', '/attendance', '/fees', '/fees/payments', '/fees/structure', '/timetable', '/homework', '/leaves', '/exams', '/messages', '/hr', '/pickup', '/circulars', '/reports', '/reports?tab=collection',
       '/staff', '/staff?tab=roles', '/academics', '/academics?tab=holidays', '/settings', '/settings?tab=profile', '/audit', '/notifications', '/account', '/more'];
     for (const r of routes) {
       await page.goto(r);

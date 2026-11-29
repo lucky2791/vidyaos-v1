@@ -30,6 +30,16 @@ const NotificationsPage = lazy(() => import('./features/notifications/Notificati
 const AccountPage = lazy(() => import('./features/account/AccountPage'));
 const MorePage = lazy(() => import('./features/account/MorePage'));
 const SchoolsPage = lazy(() => import('./features/platform/SchoolsPage'));
+const TimetablePage = lazy(() => import('./features/timetable/TimetablePage'));
+const HomeworkPage = lazy(() => import('./features/homework/HomeworkPage'));
+const LeavePage = lazy(() => import('./features/leave/LeavePage'));
+const ExamsPage = lazy(() => import('./features/exams/ExamsPage'));
+const ExamDetail = lazy(() => import('./features/exams/ExamDetail'));
+const MarksEntry = lazy(() => import('./features/exams/MarksEntry'));
+const ParentResults = lazy(() => import('./features/exams/ParentResults'));
+const MessagesPage = lazy(() => import('./features/messages/MessagesPage'));
+const HrPage = lazy(() => import('./features/hr/HrPage'));
+const PickupPage = lazy(() => import('./features/pickup/PickupPage'));
 
 function Guard({ perm, children }: { perm: string[]; children: ReactNode }) {
   const { can } = useAuth();
@@ -73,6 +83,12 @@ export function App() {
       <Route path="/" element={<ParentHome />} />
       <Route path="/attendance" element={<ParentAttendance />} />
       <Route path="/fees" element={<ParentFees />} />
+      <Route path="/timetable" element={<TimetablePage />} />
+      <Route path="/homework" element={<HomeworkPage />} />
+      <Route path="/leaves" element={<LeavePage />} />
+      <Route path="/results" element={<ParentResults />} />
+      <Route path="/pickup" element={<PickupPage />} />
+      <Route path="/messages" element={<MessagesPage />} />
       <Route path="/circulars" element={<CircularsPage />} />
       <Route path="/circulars/:id" element={<CircularDetail />} />
       <Route path="/notifications" element={<NotificationsPage />} />
@@ -92,6 +108,16 @@ export function App() {
       <Route path="/fees/structure" element={<Guard perm={['fees.read']}><FeeStructurePage /></Guard>} />
       <Route path="/circulars" element={<Guard perm={['circulars.read']}><CircularsPage /></Guard>} />
       <Route path="/circulars/:id" element={<Guard perm={['circulars.read']}><CircularDetail /></Guard>} />
+      <Route path="/timetable" element={<Guard perm={['academics.read']}><TimetablePage /></Guard>} />
+      <Route path="/homework" element={<Guard perm={['academics.read']}><HomeworkPage /></Guard>} />
+      <Route path="/leaves" element={<Guard perm={['leave.decide']}><LeavePage /></Guard>} />
+      <Route path="/exams" element={<Guard perm={['marks.enter', 'exams.manage']}><ExamsPage /></Guard>} />
+      <Route path="/exams/:id" element={<Guard perm={['marks.enter', 'exams.manage']}><ExamDetail /></Guard>} />
+      <Route path="/exams/:id/marks/:paperId/:sectionId" element={<Guard perm={['marks.enter', 'exams.manage']}><MarksEntry /></Guard>} />
+      <Route path="/messages" element={<Guard perm={['messages.use']}><MessagesPage /></Guard>} />
+      <Route path="/messages/:studentId" element={<Guard perm={['messages.use']}><MessagesPage /></Guard>} />
+      <Route path="/hr" element={<HrPage />} />
+      <Route path="/pickup" element={<Guard perm={['pickup.verify']}><PickupPage /></Guard>} />
       <Route path="/reports" element={<Guard perm={['reports.read', 'attendance.read']}><ReportsPage /></Guard>} />
       <Route path="/staff" element={<Guard perm={['users.read']}><StaffPage /></Guard>} />
       <Route path="/academics" element={<Guard perm={['academics.read']}><AcademicsPage /></Guard>} />

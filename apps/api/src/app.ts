@@ -36,6 +36,13 @@ import { dashboardRoutes } from './modules/dashboard/dashboard.routes.js';
 import { reportsRoutes } from './modules/reports/reports.routes.js';
 import { auditRoutes } from './modules/audit/audit.routes.js';
 import { parentRoutes } from './modules/parent/parent.routes.js';
+import { timetableRoutes } from './modules/timetable/timetable.routes.js';
+import { homeworkRoutes } from './modules/homework/homework.routes.js';
+import { leaveRoutes } from './modules/leave/leave.routes.js';
+import { examsRoutes } from './modules/exams/exams.routes.js';
+import { messagesRoutes } from './modules/messages/messages.routes.js';
+import { hrRoutes } from './modules/hr/hr.routes.js';
+import { pickupRoutes } from './modules/pickup/pickup.routes.js';
 
 export const API_VERSION = '1.0.0';
 
@@ -143,7 +150,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   const modules = [
     authRoutes, schoolsRoutes, settingsRoutes, usersRoutes, academicsRoutes, studentsRoutes,
     attendanceRoutes, feesRoutes, paymentsRoutes, circularsRoutes, notificationsRoutes,
-    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes,
+    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes,
   ];
   for (const m of modules) await app.register(m, { prefix: '/api' });
 

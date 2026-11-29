@@ -63,6 +63,23 @@ export function createWorker(db: Db, config: Config, log: Logger) {
       });
     },
 
+    'homework.published': async (tx, job) => {
+      const [h] = await tx<any[]>`select section_id, subject, title, due_date from homework where id = ${job.payload.homeworkId}`;
+      if (!h) return; // removed before delivery
+      const students = await tx<{ id: string }[]>`select id from students where section_id = ${h.sectionId} and status = 'active'`;
+      const rows = await guardiansOf(tx, students.map((s) => s.id));
+      for (const { id } of students) {
+        const g = rows.filter((r) => r.studentId === id);
+        if (!g.length) continue;
+        await notifyUsers(tx, config, job.schoolId!, {
+          userIds: g.map((r) => r.userId), kind: 'homework',
+          title: `${h.subject} homework for ${g[0].firstName}`,
+          body: `${h.title} · due ${h.dueDate}`,
+          link: `/homework?child=${id}`,
+        });
+      }
+    },
+
     notify: async (tx, job) => {
       await notifyUsers(tx, config, job.schoolId!, job.payload);
     },

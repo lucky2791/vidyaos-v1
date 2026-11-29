@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit';
 import type { Tx } from '../../core/db.js';
 import { notFound } from '../../core/errors.js';
+import { withHindi } from '../../core/pdf.js';
 import { rupeesInWords } from './fees.domain.js';
 
 const inr = (paise: number) => 'Rs. ' + (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -23,7 +24,7 @@ export async function loadReceipt(tx: Tx, paymentId: string) {
 /** Renders an A5 fee receipt as a PDF buffer. */
 export function renderReceiptPdf(r: Awaited<ReturnType<typeof loadReceipt>>, brand = '#2D5BFF'): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A5', margin: 36, info: { Title: `Receipt ${r.receiptNo}`, Author: r.schoolName } });
+    const doc = withHindi(new PDFDocument({ size: 'A5', margin: 36, info: { Title: `Receipt ${r.receiptNo}`, Author: r.schoolName } }));
     const chunks: Buffer[] = [];
     doc.on('data', (c) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));

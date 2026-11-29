@@ -60,7 +60,8 @@ export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
     const canEdit = rule.ok && (can(a, 'attendance.mark_any') || (ownSection && can(a, 'attendance.mark')));
     const [holiday] = await tx`select name from holidays where date = ${date}`;
     const students = await tx`
-      select st.id, st.first_name, st.last_name, st.roll_no, st.admission_no, st.gender, at.status, at.remark, at.marked_at
+      select st.id, st.first_name, st.last_name, st.roll_no, st.admission_no, st.gender, at.status, at.remark, at.marked_at,
+        (select reason from leave_requests l where l.student_id = st.id and l.status = 'approved' and ${date} between l.from_date and l.to_date limit 1) as leave_reason
       from students st left join attendance at on at.student_id = st.id and at.date = ${date}
       where st.section_id = ${req.query.sectionId} and st.status = 'active'
       order by st.roll_no nulls last, st.first_name`;

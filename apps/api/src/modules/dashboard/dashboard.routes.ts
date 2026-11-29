@@ -6,6 +6,44 @@ import { getSettings } from '../settings/settings.service.js';
 export const dashboardRoutes: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', app.authenticate);
 
+  app.get('/approvals', {
+    preHandler: requirePerm('hr.manage'),
+    schema: { tags: ['Dashboard'], summary: 'Work waiting for the owner or principal' },
+  }, async (req) => withTenant(req, async (tx) => {
+    const a = authOf(req);
+    const s = await getSettings(tx, schoolOf(req), ['school.timezone']);
+    const today = todayIn(s['school.timezone']);
+    // Student leave is listed only for people who may decide it for the whole school.
+    const students = can(a, 'leave.decide') && can(a, 'attendance.mark_any');
+    const leaves = await tx`
+      select *, count(*) over ()::int as total from (
+        select l.id, 'student' as type, trim(st.first_name || ' ' || st.last_name) || ' · ' || c.name || '-' || se.name as title,
+          l.from_date, l.to_date, l.reason, l.created_at
+        from leave_requests l join students st on st.id = l.student_id join sections se on se.id = st.section_id join classes c on c.id = se.class_id
+        where l.status = 'pending' and ${students ? tx`true` : tx`false`}
+        union all
+        select l.id, 'staff', u.name, l.from_date, l.to_date, l.reason, l.created_at
+        from staff_leaves l join users u on u.id = l.user_id where l.status = 'pending' and l.user_id <> ${a.userId}
+      ) pending order by from_date, created_at limit 8`;
+    const [counts] = await tx`
+      select
+        (select count(*)::int from exams e where e.status = 'draft' and exists
+          (select 1 from exam_marks m join exam_papers p on p.id = m.paper_id where p.exam_id = e.id)) as draft_exams,
+        (select count(*)::int from messages m where m.from_parent and m.created_at > coalesce(
+          (select last_read_at from message_reads r where r.student_id = m.student_id and r.user_id = ${a.userId}), '-infinity')) as unread_messages,
+        (select count(*)::int from sections se
+          where not exists (select 1 from holidays h where h.date = ${today}) and extract(dow from ${today}::date) <> 0
+            and exists (select 1 from students st where st.section_id = se.id and st.status = 'active')
+            and not exists (select 1 from attendance at where at.section_id = se.id and at.date = ${today})) as unmarked_sections`;
+    return {
+      leaves: leaves.map(({ total: _total, createdAt: _createdAt, ...l }) => l),
+      leaveTotal: leaves[0]?.total ?? 0,
+      draftExams: can(a, 'exams.manage') ? counts.draftExams : 0,
+      unreadMessages: can(a, 'messages.use') ? counts.unreadMessages : 0,
+      unmarkedSections: can(a, 'attendance.mark_any') ? counts.unmarkedSections : 0,
+    };
+  }));
+
   app.get('/dashboard', {
     preHandler: requirePerm('dashboard.read'),
     schema: { tags: ['Dashboard'], summary: 'Role-aware dashboard: school KPIs, fee and attendance trends, teacher worklist' },
@@ -81,8 +119,13 @@ export const dashboardRoutes: FastifyPluginAsyncZod = async (app) => {
           (select coalesce(sum(subtotal_paise + late_fee_paise - discount_paise), 0) from invoices where status <> 'cancelled' and issue_date >= ${monthStart}::date) as billed_month_paise`;
       const monthly = await tx`
         select to_char(m, 'YYYY-MM') as month, to_char(m, 'Mon') as label,
-          coalesce((select sum(amount_paise) from payments p where date_trunc('month', p.paid_at) = m), 0) as collected_paise
+          coalesce(p.total, 0) as collected_paise
         from generate_series(date_trunc('month', ${today}::date) - interval '5 months', date_trunc('month', ${today}::date), interval '1 month') m
+        left join (
+          -- Payments are read once, not once per month.
+          select date_trunc('month', paid_at) as month_start, sum(amount_paise) as total from payments
+          where paid_at >= date_trunc('month', ${today}::date) - interval '5 months' group by 1
+        ) p on p.month_start = m
         order by m`;
       const methods = await tx`select method, count(*)::int as count, sum(amount_paise) as amount_paise from payments where paid_at >= ${monthStart}::date group by method order by amount_paise desc`;
       const recent = await tx`

@@ -3,11 +3,18 @@ import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { authOf, schoolOf, withTenant } from '../../core/context.js';
 import type { Tx } from '../../core/db.js';
-import { forbidden, notFound } from '../../core/errors.js';
-import { todayIn } from '../../core/util.js';
+import { conflict, forbidden, notFound } from '../../core/errors.js';
+import { audit, todayIn } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
 import { studentMonth } from '../attendance/attendance.routes.js';
 import { visibleTo } from '../comms/audience.js';
+import { sectionTimetable } from '../timetable/timetable.routes.js';
+import { listHomework } from '../homework/homework.routes.js';
+import { leaveBody, requestLeave, studentLeaves } from '../leave/leave.routes.js';
+import { studentResults } from '../exams/exams.routes.js';
+import { messageBody, postMessage, readThread } from '../messages/messages.routes.js';
+import { createPass, passBody, studentPasses } from '../pickup/pickup.routes.js';
+import { loadReportCards, renderReportCards } from '../exams/reportcard.js';
 
 /** Parent app endpoints. Every child id is checked against the caller's guardian links. */
 async function assertChild(tx: Tx, req: FastifyRequest, studentId: string) {
@@ -64,6 +71,111 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
                subtotal_paise + late_fee_paise - discount_paise as total_paise,
                greatest(0, subtotal_paise + late_fee_paise - discount_paise - paid_paise) as balance_paise
         from invoices where student_id = ${req.params.id} and status <> 'cancelled' order by due_date desc`;
+    }));
+
+  app.get('/parent/children/:id/timetable', { schema: { tags, summary: 'Weekly timetable of my child', params: child } },
+    async (req) => withTenant(req, async (tx) => {
+      await assertChild(tx, req, req.params.id);
+      const [st] = await tx<{ sectionId: string }[]>`select section_id from students where id = ${req.params.id}`;
+      return sectionTimetable(tx, st.sectionId);
+    }));
+
+  app.get('/parent/children/:id/homework', { schema: { tags, summary: 'Recent homework of my child', params: child } },
+    async (req) => withTenant(req, async (tx) => {
+      await assertChild(tx, req, req.params.id);
+      const [st] = await tx<{ sectionId: string }[]>`select section_id from students where id = ${req.params.id}`;
+      return listHomework(tx, { sectionIds: [st.sectionId], limit: 60, offset: 0 });
+    }));
+
+  app.get('/parent/children/:id/leaves', { schema: { tags, summary: 'Leave requests of my child', params: child } },
+    async (req) => withTenant(req, async (tx) => {
+      await assertChild(tx, req, req.params.id);
+      return studentLeaves(tx, req.params.id);
+    }));
+
+  app.post('/parent/children/:id/leaves', { schema: { tags, summary: 'Ask for leave for my child', params: child, body: leaveBody } },
+    async (req, reply) => {
+      const a = authOf(req);
+      const schoolId = schoolOf(req);
+      const row = await withTenant(req, async (tx) => {
+        await assertChild(tx, req, req.params.id);
+        const made = await requestLeave(tx, a, schoolId, req.params.id, req.body);
+        await audit(tx, req, { schoolId, userId: a.userId, action: 'leave.requested', entity: 'leave_request', entityId: made.id });
+        return made;
+      });
+      return reply.status(201).send(row);
+    });
+
+  app.post('/parent/leaves/:id/cancel', { schema: { tags, summary: 'Cancel my pending leave request', params: child } },
+    async (req) => withTenant(req, async (tx) => {
+      const [l] = await tx<{ studentId: string }[]>`select student_id from leave_requests where id = ${req.params.id}`;
+      if (!l) throw notFound('Leave request');
+      await assertChild(tx, req, l.studentId);
+      const [row] = await tx`update leave_requests set status = 'cancelled' where id = ${req.params.id} and status = 'pending' returning id`;
+      if (!row) throw conflict('Only a pending request can be cancelled.');
+      await audit(tx, req, { schoolId: schoolOf(req), userId: authOf(req).userId, action: 'leave.cancelled', entity: 'leave_request', entityId: row.id });
+      return { ok: true };
+    }));
+
+  app.get('/parent/children/:id/results', { schema: { tags, summary: 'Published exam results of my child', params: child } },
+    async (req) => withTenant(req, async (tx) => {
+      await assertChild(tx, req, req.params.id);
+      return studentResults(tx, req.params.id);
+    }));
+
+  app.get('/parent/children/:id/results/:examId/report-card.pdf', {
+    schema: { tags, summary: 'Report card of my child', params: child.extend({ examId: z.string().uuid() }) },
+  }, async (req, reply) => {
+    const pdf = await withTenant(req, async (tx) => {
+      await assertChild(tx, req, req.params.id);
+      return renderReportCards(await loadReportCards(tx, req.params.examId, [req.params.id]));
+    });
+    return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', 'inline; filename="report-card.pdf"').send(pdf);
+  });
+
+  app.get('/parent/children/:id/messages', { schema: { tags, summary: 'Chat with the class teacher of my child', params: child } },
+    async (req) => withTenant(req, async (tx) => {
+      await assertChild(tx, req, req.params.id);
+      return readThread(tx, authOf(req), schoolOf(req), req.params.id);
+    }));
+
+  app.post('/parent/children/:id/messages', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } }, schema: { tags, summary: 'Write to the class teacher', params: child, body: messageBody } },
+    async (req, reply) => {
+      const row = await withTenant(req, async (tx) => {
+        await assertChild(tx, req, req.params.id);
+        return postMessage(tx, authOf(req), schoolOf(req), req.params.id, req.body.body);
+      });
+      return reply.status(201).send(row);
+    });
+
+  app.get('/parent/children/:id/pickup-passes', { schema: { tags, summary: 'Pickup passes of my child from today', params: child } },
+    async (req) => withTenant(req, async (tx) => {
+      await assertChild(tx, req, req.params.id);
+      return studentPasses(tx, schoolOf(req), req.params.id);
+    }));
+
+  app.post('/parent/children/:id/pickup-passes', { schema: { tags, summary: 'Make a pickup pass', params: child, body: passBody } },
+    async (req, reply) => {
+      const a = authOf(req);
+      const schoolId = schoolOf(req);
+      const row = await withTenant(req, async (tx) => {
+        await assertChild(tx, req, req.params.id);
+        const made = await createPass(tx, a, schoolId, req.params.id, req.body);
+        await audit(tx, req, { schoolId, userId: a.userId, action: 'pickup.pass_created', entity: 'pickup_pass', entityId: made.id });
+        return made;
+      });
+      return reply.status(201).send(row);
+    });
+
+  app.post('/parent/pickup-passes/:id/cancel', { schema: { tags, summary: 'Cancel an unused pickup pass', params: child } },
+    async (req) => withTenant(req, async (tx) => {
+      const [p] = await tx<{ studentId: string }[]>`select student_id from pickup_passes where id = ${req.params.id}`;
+      if (!p) throw notFound('Pickup pass');
+      await assertChild(tx, req, p.studentId);
+      const [row] = await tx`update pickup_passes set cancelled_at = now() where id = ${req.params.id} and used_at is null and cancelled_at is null returning id`;
+      if (!row) throw conflict('This pass was already used or cancelled.');
+      await audit(tx, req, { schoolId: schoolOf(req), userId: authOf(req).userId, action: 'pickup.pass_cancelled', entity: 'pickup_pass', entityId: row.id });
+      return { ok: true };
     }));
 
   app.get('/parent/payments', { schema: { tags, summary: 'Payment history for all my children' } },

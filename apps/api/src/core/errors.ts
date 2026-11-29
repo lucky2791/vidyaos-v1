@@ -50,6 +50,8 @@ function uniqueMessage(constraint: string): string {
     schools_code_key: 'A school with this code already exists.',
     roles_school_id_key_key: 'A role with this key already exists.',
     holidays_school_id_date_key: 'A holiday already exists on this date.',
+    exams_academic_year_id_name_key: 'An exam with this name already exists this year.',
+    timetable_teacher_clash_uq: 'This teacher already has another class in this period.',
   };
   return known[constraint] ?? 'This record already exists.';
 }

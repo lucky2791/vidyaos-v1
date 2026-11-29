@@ -1,5 +1,5 @@
 import {
-  Bell, BookOpenCheck, Building2, CalendarCheck, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
+  Bell, BookOpenCheck, Building2, CalendarCheck, CalendarClock, NotebookPen, CalendarOff, Award, MessageSquare, Briefcase, QrCode, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
   LayoutDashboard, Megaphone, Menu, Settings, ShieldCheck, User, Users, type LucideIcon,
 } from 'lucide-react';
 import type { useAuth } from '@/lib/auth';
@@ -27,6 +27,12 @@ export function navFor(auth: Auth): NavItem[] {
       { to: '/', label: 'Home', icon: Home },
       { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
       { to: '/fees', label: 'Fees', icon: IndianRupee },
+      { to: '/homework', label: 'Homework', icon: NotebookPen },
+      { to: '/timetable', label: 'Timetable', icon: CalendarClock },
+      { to: '/leaves', label: 'Leave', icon: CalendarOff },
+      { to: '/results', label: 'Results', icon: Award },
+      { to: '/messages', label: 'Messages', icon: MessageSquare },
+      { to: '/pickup', label: 'Pickup pass', icon: QrCode },
       { to: '/circulars', label: 'Circulars', icon: Megaphone, badge: 'circulars' },
       { to: '/notifications', label: 'Notifications', icon: Bell, badge: 'notifications' },
       { to: '/account', label: 'My account', icon: User },
@@ -38,10 +44,17 @@ export function navFor(auth: Auth): NavItem[] {
     { to: '/notifications', label: 'Notifications', icon: Bell, group: 'Overview', badge: 'notifications' },
     c('students.read') && { to: '/students', label: 'Students', icon: GraduationCap, group: 'School' },
     c('attendance.read') && { to: '/attendance', label: 'Attendance', icon: CalendarCheck, group: 'School' },
+    c('academics.read') && { to: '/timetable', label: 'Timetable', icon: CalendarClock, group: 'School' },
+    c('academics.read') && { to: '/homework', label: 'Homework', icon: NotebookPen, group: 'School' },
+    c('leave.decide') && { to: '/leaves', label: 'Leave requests', icon: CalendarOff, group: 'School' },
+    (c('marks.enter') || c('exams.manage')) && { to: '/exams', label: 'Exams & marks', icon: Award, group: 'School' },
+    c('messages.use') && { to: '/messages', label: 'Messages', icon: MessageSquare, group: 'School' },
+    c('pickup.verify') && { to: '/pickup', label: 'Pickup check', icon: QrCode, group: 'School' },
     c('fees.read') && { to: '/fees', label: 'Fees & invoices', icon: IndianRupee, group: 'School' },
     c('fees.read') && { to: '/fees/payments', label: 'Payments', icon: ClipboardList, group: 'School' },
     c('circulars.read') && { to: '/circulars', label: 'Circulars', icon: Megaphone, group: 'School', badge: 'circulars' },
     (c('reports.read') || c('attendance.read')) && { to: '/reports', label: 'Reports', icon: FileBarChart, group: 'School' },
+    { to: '/hr', label: 'Staff leave', icon: Briefcase, group: 'Administration' },
     c('users.read') && { to: '/staff', label: 'Staff & roles', icon: Users, group: 'Administration' },
     c('academics.read') && { to: '/academics', label: 'Classes & calendar', icon: BookOpenCheck, group: 'Administration' },
     c('settings.read') && { to: '/settings', label: 'Settings', icon: Settings, group: 'Administration' },
@@ -65,6 +78,7 @@ export function tabsFor(auth: Auth): NavItem[] {
   const c = auth.can;
   const tabs: NavItem[] = [{ to: '/', label: 'Home', icon: Home }];
   if (c('attendance.mark', 'attendance.mark_any') && !c('fees.write')) tabs.push({ to: '/attendance', label: 'Attendance', icon: CalendarCheck });
+  if (c('homework.write') && !c('fees.read')) tabs.push({ to: '/homework', label: 'Homework', icon: NotebookPen });
   if (c('students.read')) tabs.push({ to: '/students', label: 'Students', icon: GraduationCap });
   if (c('fees.read')) tabs.push({ to: '/fees', label: 'Fees', icon: IndianRupee });
   if (c('circulars.read') && tabs.length < 4) tabs.push({ to: '/circulars', label: 'Notices', icon: Megaphone, badge: 'circulars' });

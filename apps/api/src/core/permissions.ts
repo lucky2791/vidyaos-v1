@@ -21,6 +21,14 @@ export const PERMISSIONS = {
   'fees.read': 'View fees, invoices and payments',
   'fees.write': 'Manage fee heads, structures and invoices',
   'fees.collect': 'Record offline payments (cash, cheque, transfer)',
+  'timetable.manage': 'Edit school periods and timetables',
+  'homework.write': 'Give homework',
+  'leave.decide': 'Approve or reject student leave',
+  'exams.manage': 'Create exams, set grading and publish results',
+  'marks.enter': 'Enter exam marks',
+  'messages.use': 'Exchange messages with parents',
+  'pickup.verify': 'Check pickup passes and hand over children',
+  'hr.manage': 'Mark staff attendance and approve staff leave',
   'circulars.read': 'Read circulars',
   'circulars.write': 'Publish circulars',
   'reports.read': 'View and export reports',
@@ -51,6 +59,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
     permissions: [
       'dashboard.read', 'settings.read', 'users.read', 'academics.read', 'students.read', 'students.export',
       'attendance.read', 'attendance.mark', 'attendance.mark_any', 'fees.read', 'circulars.read',
+      'timetable.manage', 'homework.write', 'leave.decide', 'exams.manage', 'marks.enter', 'messages.use', 'hr.manage', 'pickup.verify',
       'circulars.write', 'reports.read', 'audit.read',
     ],
   },
@@ -66,8 +75,8 @@ export const SYSTEM_ROLES: SystemRole[] = [
   {
     key: 'teacher',
     name: 'Teacher',
-    description: 'Marks attendance for own sections and reads circulars.',
-    permissions: ['dashboard.read', 'academics.read', 'students.read', 'attendance.read', 'attendance.mark', 'circulars.read'],
+    description: 'Marks attendance, gives homework and reads circulars.',
+    permissions: ['dashboard.read', 'academics.read', 'students.read', 'attendance.read', 'attendance.mark', 'circulars.read', 'homework.write', 'leave.decide', 'marks.enter', 'messages.use', 'pickup.verify'],
   },
   {
     key: 'parent',

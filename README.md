@@ -18,6 +18,21 @@ Every screen, button and form in this release talks to the real API and database
 
 ---
 
+## Added after 1.0 (Phase 3 and 4)
+
+Timetable, homework, student leave, exams and marks (CBSE, custom or marks-only grading), report card PDF with Hindi text, parent to class teacher chat, staff leave and attendance, pickup QR, and a "Waiting for you" card for the owner or principal. Migrations `006` to `011`.
+
+## Run on Windows with one command
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start-local.ps1          # keeps data
+powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Reset   # fresh demo data
+```
+
+It needs PostgreSQL 18 installed in the default folder. It uses its own database in `..\vidyaos-localdb` and does not use the database named in `.env`. App: http://localhost:4173
+
+> **Careful:** `npm run db:reset` and `npm run test:e2e` erase whatever database `DATABASE_URL` points to.
+
 ## Quick start (local)
 
 Requirements: **Node 20+**, **PostgreSQL 14+** (16 recommended), Python 3 + Pillow (only to regenerate icons).

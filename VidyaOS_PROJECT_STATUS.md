@@ -156,10 +156,29 @@ Contact details used in the videos:
 
 ### B. Phase 3 — teacher aur driver apps (plan: weeks 10–16)
 
-- Teacher: homework, marks entry, timetable, leave approval.
+**Ho gaya (29 Nov 2026):**
+
+- Timetable: bell timings, class-wise week, teacher ka "My week", teacher clash rokna.
+- Homework: teacher/admin dete hain, parent dekhta hai aur notification milta hai.
+- Parent app me Timetable aur Homework screens.
+- Leave: parent apply/cancel karta hai, class teacher ya principal approve/reject karte hain, notification jata hai, attendance roster par "On approved leave" dikhta hai.
+- Exams aur marks: admin exam aur subjects banata hai, teacher marks bharta hai, publish ke baad parent dekhta hai. Grading: CBSE (default), custom table, ya sirf marks.
+- Report card PDF: parent apne bachche ka, admin/class teacher poori section ka.
+- Parent ↔ class teacher chat (principal/admin bhi dekh sakte hain).
+- Staff HR: apni leave, approval, staff attendance.
+- Owner/principal: dashboard par "Waiting for you" (leave approve/reject, unmarked attendance, unread messages, unpublished exams).
+- PDF (receipt, report card) me Hindi text.
+- Pickup QR: parent pass banata hai, staff code/QR check karke bachcha saunpta hai.
+- Local run: `powershell -ExecutionPolicy Bypass -File .\\start-local.ps1` (alag local database).
+- Tests: 84 API tests pass; browser tests 43 pass, 1 skip.
+- Load test (50 ek saath, local machine, demo data): zyadatar screens 1 second se kam; dashboard abhi dheema (~3.6 s), caching chahiye.
+- Security check: `npm audit` me react-router ki 2 moderate issues (upgrade = v7, breaking change). Chat par 20 message/minute ki limit. Offline-start browser test sahi Chromium (`npx playwright install chromium`) ke saath pass hota hai.
+- Remote (Railway) database par migrations `006` se `011` **abhi nahi chali**: `npm run db:migrate`.
+
+**Baaki:**
+
 - Driver app: start/stop trip, live GPS, boarding check.
-- Parent app: live bus tracking, homework/diary, leave request, pickup QR.
-- Timetable module.
+- Parent app: live bus tracking.
 
 ### C. Phase 4 — exams, comms, HR, AI (plan: weeks 15–21)
 

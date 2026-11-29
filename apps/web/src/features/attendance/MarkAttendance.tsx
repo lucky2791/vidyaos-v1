@@ -89,7 +89,7 @@ export default function MarkAttendance() {
                 return (
                   <div key={s.id} className="roster-row" style={{ flexWrap: mobile ? 'wrap' : 'nowrap' }}>
                     <span className="roll">{s.rollNo ?? '–'}</span>
-                    <div className="grow" style={{ minWidth: 120 }}><div className="bold ellipsis">{fullName(s)}</div><div className="tiny muted">{s.admissionNo}</div></div>
+                    <div className="grow" style={{ minWidth: 120 }}><div className="bold ellipsis">{fullName(s)}</div><div className="tiny muted">{s.admissionNo}</div>{s.leaveReason && <Badge tone="info">On approved leave</Badge>}</div>
                     {!mobile && m.status === 'A' && editable && <Input placeholder="Reason (optional)" value={m.remark} style={{ maxWidth: 220, height: 34 }} onChange={(e) => { setDirty(true); setMarks((x) => ({ ...x, [s.id]: { ...x[s.id], remark: e.target.value } })); }} aria-label={`Reason for ${s.firstName}`} />}
                     <div className="att-toggle" role="group" aria-label={`Attendance for ${fullName(s)}`}>
                       {OPTIONS.map((o) => (

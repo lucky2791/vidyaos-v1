@@ -15,6 +15,7 @@ import { loadConfig } from '../config.js';
 import { SYSTEM_ROLES } from '../core/permissions.js';
 import { addDays, todayIn } from '../core/util.js';
 import { headsDueInMonth, lateFeeFor } from '../modules/fees/fees.domain.js';
+import { CBSE_GRADING } from '../modules/exams/grading.domain.js';
 
 export const DEMO_PASSWORD = 'Demo@123';
 
@@ -446,8 +447,84 @@ async function seedSchool(
     { school_id: schoolId, user_id: demoParent, kind: 'payment', title: 'Payment received', body: 'Thank you! Your last fee payment was received. Receipt is available in the app.', link: '/fees', read_at: `${addDays(today, -20)}T08:00:00Z`, created_at: `${addDays(today, -20)}T07:00:00Z` },
   ]);
 
+  await seedTimetable(sql, schoolId, sections, today);
+  await seedExams(sql, schoolId, year.id, sections, students, today);
+
   await sql`insert into audit_log (school_id, user_id, action, entity, meta, created_at)
             values (${schoolId}, ${adminId}, 'school.seeded', 'school', ${sql.json({ students: students.length })}, now() - interval '1 day')`;
+}
+
+/** A published Half Yearly exam with marks, and an Annual exam still waiting for marks. */
+async function seedExams(
+  sql: postgres.Sql, schoolId: string, yearId: string, sections: { classId: string }[],
+  students: { id: string; classId: string }[], today: string,
+) {
+  const subjects = ['English', 'Hindi', 'Mathematics', 'Science', 'Social Studies'];
+  const classes = [...new Set(sections.map((s) => s.classId))];
+  const marks: Record<string, unknown>[] = [];
+  for (const [name, published] of [['Half Yearly', true], ['Annual', false]] as const) {
+    const [exam] = await sql<{ id: string }[]>`
+      insert into exams (school_id, academic_year_id, name, status, published_at, grading, created_at)
+      values (${schoolId}, ${yearId}, ${name}, ${published ? 'published' : 'draft'},
+              ${published ? `${addDays(today, -4)}T06:00:00Z` : null}, ${published ? sql.json(CBSE_GRADING as any) : null},
+              ${`${addDays(today, published ? -30 : -2)}T06:00:00Z`}) returning id`;
+    for (const classId of classes) {
+      for (const [si, subject] of subjects.entries()) {
+        const [paper] = await sql<{ id: string }[]>`insert into exam_papers (school_id, exam_id, class_id, subject, max_marks)
+          values (${schoolId}, ${exam.id}, ${classId}, ${subject}, 80) returning id`;
+        if (!published) continue;
+        // Arithmetic, not the shared random generator, so the rest of the demo data stays the same.
+        for (const [i, st] of students.filter((s) => s.classId === classId).entries()) {
+          marks.push({ school_id: schoolId, paper_id: paper.id, student_id: st.id, marks: 34 + ((i * 7 + si * 11) % 45) });
+        }
+      }
+    }
+  }
+  await bulkInsert(sql, 'exam_marks', marks, 2000);
+}
+
+/** Bell timings, a clash-free weekly timetable and a few homework items per section. */
+async function seedTimetable(sql: postgres.Sql, schoolId: string, sections: { id: string; teacherId: string }[], today: string) {
+  const bells = [
+    ['Period 1', '08:00', '08:45'], ['Period 2', '08:45', '09:30'], ['Period 3', '09:30', '10:15'], ['Lunch break', '10:15', '10:45'],
+    ['Period 4', '10:45', '11:30'], ['Period 5', '11:30', '12:15'], ['Period 6', '12:15', '13:00'],
+  ];
+  const periodIds: string[] = [];
+  for (const [i, [label, from, to]] of bells.entries()) {
+    const isBreak = label === 'Lunch break';
+    const [p] = await sql<{ id: string }[]>`insert into timetable_periods (school_id, number, label, starts_at, ends_at, is_break)
+      values (${schoolId}, ${i + 1}, ${label}, ${from}, ${to}, ${isBreak}) returning id`;
+    if (!isBreak) periodIds.push(p.id);
+  }
+  const subjects = ['English', 'Hindi', 'Mathematics', 'Science', 'Social Studies', 'Computer', 'Art', 'Games'];
+  const tasks = [
+    ['Mathematics', 'Exercise 7.2, questions 1 to 10', 'Show all steps in your notebook.'],
+    ['English', 'Write a paragraph: My favourite festival', 'About 120 words.'],
+    ['Science', 'Draw and label the parts of a plant', 'Use a sharp pencil. Colour is optional.'],
+  ];
+  const entries: Record<string, unknown>[] = [];
+  const work: Record<string, unknown>[] = [];
+  for (const [si, sec] of sections.entries()) {
+    for (let day = 1; day <= 6; day++) {
+      for (const [pi, periodId] of periodIds.entries()) {
+        // For one day and period every section gets a different teacher; period 1 is the class teacher.
+        // A school with fewer sections than periods leaves the extra periods without a teacher.
+        const teacherId = pi < sections.length ? sections[(si + pi) % sections.length].teacherId : null;
+        entries.push({
+          school_id: schoolId, section_id: sec.id, period_id: periodId, day,
+          subject: subjects[(pi + day + si) % subjects.length], teacher_id: teacherId,
+        });
+      }
+    }
+    for (const [i, [subject, title, details]] of tasks.entries()) {
+      work.push({
+        school_id: schoolId, section_id: sec.id, subject, title, details, due_date: addDays(today, 2 - i),
+        created_by: sec.teacherId, created_at: `${addDays(today, -i - 1)}T08:00:00Z`,
+      });
+    }
+  }
+  await bulkInsert(sql, 'timetable_entries', entries);
+  await bulkInsert(sql, 'homework', work);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
