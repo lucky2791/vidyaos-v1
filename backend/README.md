@@ -30,14 +30,15 @@ The platform admin also has an **Integrations** screen for the SMS, Razorpay, pu
 
 | Folder | What it is |
 | --- | --- |
-| `backend/` | API, database migrations, background worker, tests |
+| `backend/` | API, database migrations, background worker, tests, `.env`, `Dockerfile`, server files (`deploy/`), documentation (`docs/`) |
 | `frontend/app/` | The school app (installable web app) used after signing in |
 | `frontend/website/` | The public marketing website |
-| `deploy/`, `docs/` | Server setup files and documentation |
+
+The project folder itself holds only `backend/` and `frontend/`. Paths and commands in this file are written from the project folder. `backend/start-local.ps1` starts everything. `backend/` and `frontend/` each have their own `package.json`: run `npm` commands inside them.
 
 ## One address
 
-`start-local.ps1` serves everything on one address:
+`backend/start-local.ps1` serves everything on one address:
 
 | Path | What |
 | --- | --- |
@@ -50,18 +51,18 @@ On a server, put a reverse proxy in front: send the website paths listed in `fro
 ## Run on Windows with one command
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\start-local.ps1          # keeps data
-powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Reset   # fresh demo data
+powershell -ExecutionPolicy Bypass -File .\backend\start-local.ps1          # keeps data
+powershell -ExecutionPolicy Bypass -File .\backend\start-local.ps1 -Reset   # fresh demo data
 ```
 
-It needs PostgreSQL 18 installed in the default folder. It uses its own database in `..\vidyaos-localdb` and does not use the database named in `.env`. Website: http://localhost:4173 · Login: http://localhost:4173/login
+It needs PostgreSQL 18 installed in the default folder. It uses its own database in `..\vidyaos-localdb` and does not use the database named in `backend/.env`. Website: http://localhost:4173 · Login: http://localhost:4173/login
 
 > **Careful:** `npm run db:reset` and `npm run test:e2e` erase whatever database `DATABASE_URL` points to.
 
 ## Use it on the local network (phones and other computers)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Lan
+powershell -ExecutionPolicy Bypass -File .\backend\start-local.ps1 -Lan
 ```
 
 The window shows the address, for example `https://192.168.0.100:4173`. HTTPS is needed because phones allow location (bus tracking), app install, offline use and notifications only on a secure page. The script makes a private certificate authority for this computer, limited to private network addresses; each device must trust it once.
@@ -78,13 +79,13 @@ The window shows the address, for example `https://192.168.0.100:4173`. HTTPS is
 Good to know:
 
 - No certificate wanted? Add `-Http` for `http://<address>:4173`. Phones then get **no bus location, app install, offline use or push**, and passwords cross the Wi-Fi unencrypted, so use it only with demo data on your own network. `http://localhost:4173` on the computer itself has everything.
-- Add `-UseEnv` to use the database and keys in `.env` instead of the local database. The script then never resets or migrates it: back it up and run `npm run db:migrate` yourself after an update. Background work (notifications, OTP, late fees) runs only if `.env` has `RUN_WORKER_IN_PROCESS=true`.
-- A backup is saved to `..\vidyaos-backups` at every start and once a day while the app runs (newest 14 kept). Copy that folder to another disk. To put one back: stop the app, then `powershell -ExecutionPolicy Bypass -File .\deploy\local-restore.ps1 -File <file> -Yes`.
+- Add `-UseEnv` to use the database and keys in `backend/.env` instead of the local database. The script then never resets or migrates it: back it up and run `npm run db:migrate` in `backend/` yourself after an update. Background work (notifications, OTP, late fees) runs only if `backend/.env` has `RUN_WORKER_IN_PROCESS=true`.
+- A backup is saved to `..\vidyaos-backups` at every start and once a day while the app runs (newest 14 kept). Copy that folder to another disk. To put one back: stop the app, then `powershell -ExecutionPolicy Bypass -File .\backend\deploy\local-restore.ps1 -File <file> -Yes`.
 - The platform admin sees failed jobs, errors and the last backup under **System health**.
 - The computer must stay on and awake. If its address changes, install links change; reserve the address in the router.
 - Keep `..\vidyaos-localdb\lan\ca.key` private.
 - With the demo database the login page lists the demo accounts and their password, and shows the OTP, so that testing is easy. Anyone on the network can therefore sign in, also as platform admin: use `-Lan` only on a network you trust, and do not enter real student data or real API keys into the demo database. With `-UseEnv` none of this is shown.
-- Outside this network (parents at home, a bus on the road) the app cannot be reached. That needs a server with a domain: see `DEPLOYMENT.md`.
+- Outside this network (parents at home, a bus on the road) the app cannot be reached. That needs a server with a domain: see `backend/docs/DEPLOYMENT.md`.
 
 ## Quick start (local)
 
@@ -92,28 +93,30 @@ Requirements: **Node 20+**, **PostgreSQL 14+** (16 recommended), Python 3 + Pill
 
 ```bash
 # 1. Install
-npm install
+(cd backend && npm ci)
+(cd frontend && npm ci)
 
 # 2. Database: an owner role that can create the app role
 sudo -u postgres psql -c "create role vidya_owner login password 'vidya_owner_pw' createdb createrole;"
 sudo -u postgres psql -c "create database vidyaos owner vidya_owner;"
 
 # 3. Environment
+cd backend
 cp .env.example .env                       # then set JWT_SECRET (openssl rand -hex 32)
-npm run vapid -w backend                  # paste the two VAPID_* lines into .env (push notifications)
+npm run vapid                              # paste the two VAPID_* lines into .env (push notifications)
 
 # 4. Schema + demo data
 npm run db:reset                           # migrate (fresh) + seed
 
 # 5. Run (two terminals)
-npm run dev -w backend                    # API      → http://localhost:4000  (docs: /api/docs)
-npm run dev -w frontend/app                    # Web/PWA  → http://localhost:5173
+npm run dev                                # API      → http://localhost:4000  (docs: /api/docs)
+cd ../frontend && npm run dev -w app       # Web/PWA  → http://localhost:5173  (second terminal)
 ```
 
 To test the installable PWA and offline mode locally, use the production build. The service worker only runs in builds.
 
 ```bash
-npm run build -w frontend/app && npm run preview -w frontend/app   # → http://localhost:4173
+cd frontend && npm run build -w app && npm run preview -w app   # → http://localhost:4173
 ```
 
 ### Demo accounts
@@ -163,49 +166,32 @@ It also includes about 140 days of attendance, monthly invoices since April, abo
 
 ```
 vidyaos/
-├─ apps/
-│  ├─ api/                      Fastify + TypeScript API (modular monolith)
-│  │  ├─ migrations/            SQL per module (001 platform … 005 comms, 900 grants)
-│  │  ├─ src/
-│  │  │  ├─ app.ts              plugins, auth hook, error shape, module registration
-│  │  │  ├─ config.ts           env schema (zod) — deployment settings
-│  │  │  ├─ core/               db (RLS transactions), errors, permissions, utils
-│  │  │  ├─ modules/<name>/     *.routes.ts (HTTP+validation) · *.service.ts (use cases+SQL) · *.domain.ts (pure rules)
-│  │  │  │   auth · schools · settings · users · academics · students · attendance
-│  │  │  │   fees (+payments, gateways, receipt) · comms · dashboard · reports · audit · parent
-│  │  │  ├─ jobs/               outbox worker, push, SMS adapter
-│  │  │  └─ scripts/            migrate, seed, openapi, vapid
-│  │  └─ test/                  Vitest API + rule tests
-│  └─ web/                      React 18 + Vite PWA
-│     ├─ src/
-│     │  ├─ lib/                api client, auth, query cache (IndexedDB), offline outbox, push, hooks
-│     │  ├─ ui/                 design-system components + SVG charts
-│     │  ├─ layout/             DesktopShell (sidebar) · MobileShell (bottom tabs) · nav per role
-│     │  ├─ features/<area>/    screens (each adapts to desktop and mobile)
-│     │  ├─ sw.ts               service worker
-│     │  └─ styles/app.css      tokens + components (light/dark)
-│     ├─ public/                icons, splash screens, manifest screenshots
-│     ├─ scripts/make-icons.py  regenerates all icons/splash from brand/vidyaos-logo.png
-│     └─ e2e/                   Playwright specs (desktop + mobile projects)
-├─ deploy/                      docker-compose, Caddyfile, nginx, systemd, backup script
-├─ docs/                        ARCHITECTURE.md, API.md, openapi.json
-├─ Dockerfile
-├─ DEPLOYMENT.md
-└─ .env.example
+├─ backend/                   Fastify + TypeScript API (modular monolith)
+│  ├─ start-local.ps1         starts everything on this computer
+│  ├─ src/                    app.ts, config.ts, core/, modules/<name>/, jobs/, scripts/
+│  ├─ migrations/             SQL per module
+│  ├─ test/                   Vitest API + rule tests
+│  ├─ deploy/                 docker-compose, Caddyfile, nginx, systemd, backup and LAN scripts
+│  ├─ docs/                   deployment, architecture, API, project status
+│  ├─ Dockerfile
+│  └─ .env.example
+└─ frontend/
+   ├─ app/                    React 18 + Vite PWA (src/, public/, e2e/)
+   └─ website/                Next.js public website (app/, components/, content/)
 ```
 
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev -w backend` | API with reload, worker inside the process (`RUN_WORKER_IN_PROCESS=true`) |
-| `npm run dev -w frontend/app` | Vite dev server (proxies `/api` to :4000) |
-| `npm run db:migrate` / `npm run db:seed` / `npm run db:reset` | Schema, demo data, or both from scratch |
-| `npm test` | API test suite. Uses a separate `<db>_test` database that is reset on every run. |
-| `npm run build -w frontend/app && npm run test:e2e -w frontend/app` | Browser tests on desktop + mobile. Set `PW_CHROME_PATH` to use an installed Chrome. |
-| `npm run openapi -w backend` | Writes `docs/openapi.json` |
-| `npm run icons -w frontend/app` | Regenerates icons and splash screens from the logo |
-| `npm run build` | Production builds of API (`backend/dist`) and PWA (`frontend/app/dist`) |
+| In | Command | What it does |
+| --- | --- | --- |
+| `backend/` | `npm run dev` | API with reload, worker inside the process (`RUN_WORKER_IN_PROCESS=true`) |
+| `backend/` | `npm run db:migrate` / `db:seed` / `db:reset` | Schema, demo data, or both from scratch |
+| `backend/` | `npm test` | API test suite. Uses a separate `<db>_test` database that is reset on every run. |
+| `backend/` | `npm run build` | Production build (`backend/dist`) |
+| `backend/` | `npm run openapi` | Writes `docs/openapi.json` |
+| `frontend/` | `npm run build` | Production builds of the app and the website |
+| `frontend/` | `npm run test:e2e` | Browser tests on desktop + mobile. Set `PW_CHROME_PATH` to use an installed Chrome. |
+| `frontend/` | `npm run icons -w app` | Regenerates icons and splash screens from the logo |
 
 For the API test database, create it once:
 
@@ -213,4 +199,6 @@ For the API test database, create it once:
 sudo -u postgres psql -c "create database vidyaos_test owner vidya_owner;"
 ```
 
-See **DEPLOYMENT.md** for production, and **docs/ARCHITECTURE.md** for how the pieces fit together and why.
+The Docker image needs both folders, so build it from the project folder: `docker build -f backend/Dockerfile -t vidyaos:1.0 .`
+
+See **backend/docs/DEPLOYMENT.md** for production, and **backend/docs/ARCHITECTURE.md** for how the pieces fit together and why.

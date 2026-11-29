@@ -1,4 +1,4 @@
-# systemd unit for a non-Docker VPS install (see DEPLOYMENT.md, option B).
+# systemd unit for a non-Docker VPS install (see backend/docs/DEPLOYMENT.md, option B).
 [Unit]
 Description=VidyaOS API + PWA
 After=network.target postgresql.service
@@ -7,7 +7,7 @@ After=network.target postgresql.service
 Type=simple
 User=vidyaos
 WorkingDirectory=/opt/vidyaos/backend
-EnvironmentFile=/opt/vidyaos/.env
+EnvironmentFile=/opt/vidyaos/backend/.env
 ExecStartPre=/usr/bin/node dist/scripts/migrate.js
 ExecStart=/usr/bin/node dist/main.js
 Restart=always

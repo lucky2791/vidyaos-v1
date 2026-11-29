@@ -4,7 +4,7 @@
 
 ![request flow: PWA → Caddy/nginx → Fastify API → PostgreSQL; worker → outbox → Web Push/SMS](./architecture.svg)
 
-- **One TypeScript monorepo** (npm workspaces):
+- **One TypeScript monorepo** (two folders, `backend/` and `frontend/`, each with its own packages):
   - `backend` is a modular-monolith API.
   - `frontend/app` is one React PWA. It serves every role on every screen size.
 - **PostgreSQL is the system of record and the job queue.** Background jobs live in an `outbox` table, so production needs no Redis.
@@ -90,7 +90,7 @@ How a payment is recorded:
 
 | # | Decision | Why |
 | --- | --- | --- |
-| 001 | TypeScript everywhere, npm workspaces | One language for API, PWA and tests; simple tooling |
+| 001 | TypeScript everywhere | One language for API, PWA and tests; simple tooling |
 | 002 | **Fastify** + zod (`fastify-type-provider-zod`) instead of NestJS | Same modular-monolith shape with far less framework code. Schemas give validation, types and OpenAPI from one source. |
 | 003 | **postgres.js** tagged-template SQL instead of an ORM / query builder | Readable SQL, parameterised by construction, camelCase results; the schema stays in plain migration files |
 | 004 | **Postgres outbox** instead of Redis/BullMQ | One less moving part for school-scale load. Jobs commit atomically with the change that caused them. Redis can be added later without changing call sites (`enqueue`). |

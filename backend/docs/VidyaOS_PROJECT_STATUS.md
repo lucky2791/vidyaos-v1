@@ -136,9 +136,9 @@ Contact details used in the videos:
 **Deployment:**
 - Dockerfile, docker-compose (Postgres + app + worker + Caddy with automatic HTTPS).
 - nginx config, systemd unit, backup script.
-- `DEPLOYMENT.md` and `docs/ARCHITECTURE.md`.
+- `backend/docs/DEPLOYMENT.md` and `backend/docs/ARCHITECTURE.md`.
 
-**Plan se badlav:** Plan said NestJS, Kysely and Redis. v1.0 uses Fastify, plain SQL (postgres.js) and a Postgres job queue. The module structure is the same; the reasons are in `docs/ARCHITECTURE.md`.
+**Plan se badlav:** Plan said NestJS, Kysely and Redis. v1.0 uses Fastify, plain SQL (postgres.js) and a Postgres job queue. The module structure is the same; the reasons are in `backend/docs/ARCHITECTURE.md`.
 
 ---
 
@@ -169,7 +169,7 @@ Contact details used in the videos:
 - Owner/principal: dashboard par "Waiting for you" (leave approve/reject, unmarked attendance, unread messages, unpublished exams).
 - PDF (receipt, report card) me Hindi text.
 - Pickup QR: parent pass banata hai, staff code/QR check karke bachcha saunpta hai.
-- Local run: `powershell -ExecutionPolicy Bypass -File .\\start-local.ps1` (alag local database).
+- Local run: `powershell -ExecutionPolicy Bypass -File .\\backend\\start-local.ps1` (alag local database).
 - Tests: 103 API tests pass; browser suite 52 pass, 1 skip (bus test alag se dobara pass).
 - Load test (50 ek saath, local machine, demo data): screens 1 second se kam; dashboard 30 second cache ke baad ~0.2 s.
 - Security: `npm audit` (production) 0 vulnerabilities (react-router v7). Chat par 20 message/minute ki limit. Professional audit abhi nahi hua.
@@ -221,9 +221,9 @@ Contact details used in the videos:
 | v1.0 code (Phase 0–2) | `VidyaOS_v1.0_Phase0-2_Source.zip` |
 | v1.0 screens preview | `VidyaOS_v1.0_Screens_Preview.png` |
 | Run locally | `README.md` (ZIP ke andar) |
-| Server par lagana | `DEPLOYMENT.md` (ZIP ke andar) |
-| Architecture aur decisions | `docs/ARCHITECTURE.md` (ZIP ke andar) |
-| API list | `docs/API.md`, `docs/openapi.json` |
+| Server par lagana | `backend/docs/DEPLOYMENT.md` (ZIP ke andar) |
+| Architecture aur decisions | `backend/docs/ARCHITECTURE.md` (ZIP ke andar) |
+| API list | `backend/docs/API.md`, `backend/docs/openapi.json` |
 | Rebuild plan | "VidyaOS — Final Development Plan (Rebuild)" doc |
 | Purana v0.5 | v0.5 ZIPs (pehle deliver kiye the) |
 | Videos | `VidyaOS_*.mp4` (upar section 2B) |

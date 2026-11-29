@@ -1,0 +1,18 @@
+{
+  "name": "vidyaos-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VidyaOS front end: the school app (app/) and the public website (website/)",
+  "workspaces": [
+    "app",
+    "website"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm run build -w app && npm run build -w website",
+    "test:e2e": "npm run test:e2e -w app",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}

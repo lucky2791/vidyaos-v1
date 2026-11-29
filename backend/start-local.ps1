@@ -1,35 +1,45 @@
 # Runs VidyaOS on this computer. By default it uses its own local database; the .env file
 # and the database named in it are not touched (the variables set here take priority).
 #
-#   powershell -ExecutionPolicy Bypass -File .\start-local.ps1            start (keeps data)
-#   powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Reset     start with fresh demo data
-#   powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Lan       also open it to phones and computers
+#   powershell -ExecutionPolicy Bypass -File .\backend\start-local.ps1            start (keeps data)
+#   powershell -ExecutionPolicy Bypass -File .\backend\start-local.ps1 -Reset     start with fresh demo data
+#   powershell -ExecutionPolicy Bypass -File .\backend\start-local.ps1 -Lan       also open it to phones and computers
 #                                                                          on this network, over HTTPS
 #   (-Lan -Ip 192.168.1.20 chooses the address if this computer has several)
-#   powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -Lan -Http  plain http on the network (no certificate);
+#   powershell -ExecutionPolicy Bypass -File .\backend\start-local.ps1 -Lan -Http  plain http on the network (no certificate);
 #                                                                          phones then get no location, install, offline or push
-#   powershell -ExecutionPolicy Bypass -File .\start-local.ps1 -UseEnv    use the database and keys in .env
+#   powershell -ExecutionPolicy Bypass -File .\backend\start-local.ps1 -UseEnv    use the database and keys in backend\.env
 #                                                                          (can be combined with -Lan)
 #
 # With -UseEnv the database is real: it is never reset or migrated by this script.
-# After updating the code, back it up and run "npm run db:migrate" yourself.
+# After updating the code, back it up and run "npm run db:migrate" in backend\ yourself.
 #
 # Stop the app with Ctrl+C.
 param([switch]$Reset, [switch]$Lan, [string]$Ip, [switch]$UseEnv, [switch]$Http)
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
+# This file is in backend\; everything below is relative to the project folder.
+$root = Split-Path $PSScriptRoot -Parent
+Set-Location $root
 
 # Passwords travel unencrypted over http, so it is not offered for the live database.
 if ($Http -and $UseEnv) { throw '-Http cannot be combined with -UseEnv: real passwords and data would cross the network unencrypted.' }
 if ($Http -and -not $Lan) { throw '-Http only applies with -Lan (this computer already uses http).' }
 if ($UseEnv -and $Reset) { throw '-Reset erases a database. It is not allowed together with -UseEnv.' }
-if ($UseEnv -and -not (Test-Path '.env')) { throw 'There is no .env file in the project folder.' }
+if ($UseEnv -and -not (Test-Path 'backend\.env')) { throw 'There is no backend\.env file.' }
 
 $bin = 'C:\Program Files\PostgreSQL\18\bin'
-$data = Join-Path (Split-Path $PSScriptRoot -Parent) 'vidyaos-localdb'
+$data = Join-Path (Split-Path $root -Parent) 'vidyaos-localdb'
 $port = 55433
-$backups = Join-Path (Split-Path $PSScriptRoot -Parent) 'vidyaos-backups'
+$backups = Join-Path (Split-Path $root -Parent) 'vidyaos-backups'
 $backupScript = Join-Path $PSScriptRoot 'deploy\local-backup.ps1'
+
+# Install the packages the first time.
+foreach ($folder in 'backend', 'frontend') {
+    if (-not (Test-Path "$folder\node_modules")) {
+        npm ci --prefix $folder
+        if ($LASTEXITCODE -ne 0) { throw "Installing packages in $folder failed." }
+    }
+}
 
 # The API (and a local database) are reachable from this computer only; the web server forwards /api to it.
 $env:HOST = '127.0.0.1'
@@ -56,7 +66,7 @@ if (-not $UseEnv) {
     # Push notification keys for this computer only, kept outside the project folder.
     $vapid = Join-Path $data 'vapid.env'
     if (-not (Test-Path $vapid)) {
-        npm run vapid -w backend | Where-Object { $_ -match '^VAPID_(PUBLIC|PRIVATE)_KEY=' } | Set-Content -Encoding ascii $vapid
+        npm run vapid --prefix backend | Where-Object { $_ -match '^VAPID_(PUBLIC|PRIVATE)_KEY=' } | Set-Content -Encoding ascii $vapid
     }
     Get-Content $vapid | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v.Trim() }
 
@@ -76,7 +86,7 @@ if (-not $UseEnv) {
     # Keep a copy of what is there before it is migrated or replaced.
     if ($exists -eq '1') { & $backupScript -Dir $backups -Port $port }
 
-    if ($Reset) { npm run db:reset } else { npm run db:migrate }
+    if ($Reset) { npm run db:reset --prefix backend } else { npm run db:migrate --prefix backend }
     if ($LASTEXITCODE -ne 0) { throw 'Database setup failed.' }
     if ($exists -ne '1') { & $backupScript -Dir $backups -Port $port }
 }
@@ -116,12 +126,12 @@ $env:SITE_PROXY = 'http://127.0.0.1:3000'
 # Someone who types port 3000 is sent on to the real address.
 $env:APP_REDIRECT = $url
 if (Get-NetTCPConnection -State Listen -LocalPort 3000 -ErrorAction SilentlyContinue) { throw 'Port 3000 is in use. Close the program using it and start again.' }
-npm run build -w frontend/website
+npm run build --prefix frontend/website
 if ($LASTEXITCODE -ne 0) { throw 'Website build failed.' }
 
 # The web app must be a production build, otherwise the service worker (offline, push) is switched off.
 $env:NODE_ENV = 'production'
-npm run build -w frontend/app
+npm run build --prefix frontend/app
 if ($LASTEXITCODE -ne 0) { throw 'Web build failed.' }
 if ($UseEnv) { Remove-Item env:NODE_ENV } else { $env:NODE_ENV = 'development' }
 # Phones download this to trust the certificate. It holds no secret (the key stays in the data folder).
@@ -135,11 +145,11 @@ if ($Lan -and -not $Http) {
     Write-Host "Phones:   first install the certificate from $url/vidyaos-ca.crt (see README)"
 }
 Write-Host 'API docs: http://localhost:4000/api/docs'
-if ($UseEnv) { Write-Host 'Database: the one in .env (live data)' } else { Write-Host 'Password for every demo account: Demo@123' }
+if ($UseEnv) { Write-Host 'Database: the one in backend\.env (live data)' } else { Write-Host 'Password for every demo account: Demo@123' }
 Write-Host ''
 
 # The API runs in the background of this window; the web server runs in front.
-$api = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c npm run dev -w backend' -NoNewWindow -PassThru
+$api = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c cd backend && npm run dev' -NoNewWindow -PassThru
 $siteServer = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c cd frontend\website && npx next start -H 127.0.0.1 -p 3000' -NoNewWindow -PassThru
 $daily = $null
 if (-not $UseEnv) {

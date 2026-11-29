@@ -1,12 +1,12 @@
 # Backup of the local VidyaOS database (see start-local.ps1, which runs this at every start
 # and then once a day).
 #
-#   powershell -ExecutionPolicy Bypass -File .\deploy\local-backup.ps1
+#   powershell -ExecutionPolicy Bypass -File .\backend\deploy\local-backup.ps1
 #
 # Files go to ..\vidyaos-backups next to the project. The newest $Keep are kept.
 # Copy that folder to another disk or computer: a backup on the same disk does not survive a disk failure.
 param(
-    [string]$Dir = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'vidyaos-backups'),
+    [string]$Dir = (Join-Path (Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent) 'vidyaos-backups'),
     [int]$Port = 55433,
     [string]$Database = 'vidyaos',
     [int]$Keep = 14,

@@ -4,20 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --env-file-if-exists=../.env src/main.ts",
-    "worker": "tsx --env-file-if-exists=../.env src/worker.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/main.ts",
+    "worker": "tsx --env-file-if-exists=.env src/worker.ts",
     "build": "tsup src/main.ts src/worker.ts src/scripts/migrate.ts src/scripts/seed.ts --format esm --target node20 --out-dir dist --clean --sourcemap && cp -r migrations dist/",
-    "start": "node --env-file-if-exists=../.env dist/main.js",
-    "start:worker": "node --env-file-if-exists=../.env dist/worker.js",
-    "db:migrate": "tsx --env-file-if-exists=../.env src/scripts/migrate.ts",
-    "db:seed": "tsx --env-file-if-exists=../.env src/scripts/seed.ts",
-    "db:reset": "tsx --env-file-if-exists=../.env src/scripts/migrate.ts --reset && tsx --env-file-if-exists=../.env src/scripts/seed.ts",
-    "openapi": "tsx --env-file-if-exists=../.env src/scripts/openapi.ts",
+    "start": "node --env-file-if-exists=.env dist/main.js",
+    "start:worker": "node --env-file-if-exists=.env dist/worker.js",
+    "db:migrate": "tsx --env-file-if-exists=.env src/scripts/migrate.ts",
+    "db:seed": "tsx --env-file-if-exists=.env src/scripts/seed.ts",
+    "db:reset": "tsx --env-file-if-exists=.env src/scripts/migrate.ts --reset && tsx --env-file-if-exists=.env src/scripts/seed.ts",
+    "openapi": "tsx --env-file-if-exists=.env src/scripts/openapi.ts",
     "vapid": "tsx src/scripts/vapid.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "start:migrate": "node --env-file-if-exists=../.env dist/scripts/migrate.js",
-    "start:seed": "node --env-file-if-exists=../.env dist/scripts/seed.js"
+    "start:migrate": "node --env-file-if-exists=.env dist/scripts/migrate.js",
+    "start:seed": "node --env-file-if-exists=.env dist/scripts/seed.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -48,5 +48,8 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

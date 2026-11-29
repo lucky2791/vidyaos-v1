@@ -1,7 +1,7 @@
 # VidyaOS API reference
 
 - **Interactive docs:** Swagger UI at `/api/docs` on any running server.
-- **Machine-readable spec:** [`openapi.json`](./openapi.json) (OpenAPI 3). Regenerate it with `npm run openapi -w backend`.
+- **Machine-readable spec:** [`openapi.json`](./openapi.json) (OpenAPI 3). Regenerate it with `npm run openapi` in `backend/`.
 
 ## Conventions
 

@@ -24,8 +24,8 @@ Hosting in an Indian region (for example AWS Mumbai `ap-south-1`) keeps student 
 2. Get the code onto the server and create the environment file:
 
    ```bash
-   cp deploy/.env.production.example deploy/.env
-   nano deploy/.env
+   cp backend/deploy/.env.production.example backend/deploy/.env
+   nano backend/deploy/.env
    ```
 
    Set these values:
@@ -38,7 +38,7 @@ Hosting in an Indian region (for example AWS Mumbai `ap-south-1`) keeps student 
 3. Start everything:
 
    ```bash
-   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+   docker compose -f backend/deploy/docker-compose.yml --env-file backend/deploy/.env up -d --build
    ```
 
    The app container applies database migrations on every start; this is safe to repeat. Caddy obtains the TLS certificate automatically.
@@ -46,13 +46,13 @@ Hosting in an Indian region (for example AWS Mumbai `ap-south-1`) keeps student 
    - **Demo data** (for a sales demo server):
 
      ```bash
-     docker compose -f deploy/docker-compose.yml exec app node dist/scripts/seed.js
+     docker compose -f backend/deploy/docker-compose.yml exec app node dist/scripts/seed.js
      ```
 
    - **Real onboarding:** create the platform admin once:
 
      ```bash
-     docker compose -f deploy/docker-compose.yml exec db psql -U vidya_owner vidyaos -c \
+     docker compose -f backend/deploy/docker-compose.yml exec db psql -U vidya_owner vidyaos -c \
        "insert into users (name, email, password_hash, is_platform_admin) values ('Ethersoftex Admin','admin@ethersoftex.org', crypt('ChangeMe@123', gen_salt('bf', 10)), true);"
      ```
 
@@ -74,13 +74,13 @@ sudo -u postgres psql -c "create database vidyaos owner vidya_owner;"
 
 sudo useradd -r -m -d /opt/vidyaos vidyaos
 sudo -u vidyaos git clone <repo> /opt/vidyaos && cd /opt/vidyaos
-sudo -u vidyaos npm ci
-sudo -u vidyaos VITE_DEMO_MODE=false npm run build
+sudo -u vidyaos sh -c 'cd backend && npm ci && npm run build'
+sudo -u vidyaos sh -c 'cd frontend && npm ci && VITE_DEMO_MODE=false npm run build'
 
-sudo -u vidyaos cp .env.example .env
+sudo -u vidyaos cp backend/.env.example backend/.env
 ```
 
-Then edit `.env` with these values:
+Then edit `backend/.env` with these values:
 
 | Key | Value |
 | --- | --- |
@@ -98,8 +98,8 @@ Then edit `.env` with these values:
 Install the service, configure nginx and get a TLS certificate:
 
 ```bash
-sudo cp deploy/vidyaos.service /etc/systemd/system/ && sudo systemctl enable --now vidyaos
-sudo cp deploy/nginx.conf /etc/nginx/sites-available/vidyaos && sudo ln -s /etc/nginx/sites-available/vidyaos /etc/nginx/sites-enabled/
+sudo cp backend/deploy/vidyaos.service /etc/systemd/system/ && sudo systemctl enable --now vidyaos
+sudo cp backend/deploy/nginx.conf /etc/nginx/sites-available/vidyaos && sudo ln -s /etc/nginx/sites-available/vidyaos /etc/nginx/sites-enabled/
 sudo certbot --nginx -d app.yourschool.in && sudo systemctl reload nginx
 ```
 
@@ -119,7 +119,7 @@ With `RUN_WORKER_IN_PROCESS=true`, one process does everything. When you run the
 | `SERVE_WEB_DIST` | Path of the built PWA, so the API serves it on the same origin |
 | `OTP_DEV_ECHO` | `true` returns the OTP in the API response. **Development only.** |
 | `SMS_PROVIDER`, `SMS_WEBHOOK_URL`, `SMS_WEBHOOK_TOKEN` | `log`, or `webhook`: POSTs `{to, message, template, vars}` to your DLT-registered SMS provider or bridge |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push keys. Generate with `npm run vapid -w backend`. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push keys. Generate with `npm run vapid` (in `backend/`). |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Live payments. Webhook URL: `https://DOMAIN/api/payments/webhook/razorpay`, event `payment.captured`. |
 | `MOCK_GATEWAY_SECRET` | Signing key for the test gateway |
 | `AUTH_RATE_LIMIT_PER_MIN`, `API_RATE_LIMIT_PER_MIN` | Per-IP limits (defaults 10 and 600) |
@@ -142,7 +142,7 @@ The app verifies every payment signature on the server. The webhook also records
 
 - Create each driver under **Staff & roles** with the **Driver** role, then add routes, stops and students under **School buses**.
 - The driver uses the web app on their phone. Location is sent only while a trip is running **and the app is open with the screen on**; a locked phone stops sending. Keep the phone charging in the bus.
-- Location needs HTTPS and the header `Permissions-Policy: geolocation=(self)` (set in `deploy/Caddyfile`).
+- Location needs HTTPS and the header `Permissions-Policy: geolocation=(self)` (set in `backend/deploy/Caddyfile`).
 - Only the latest position of a running trip is stored, and it is removed when the trip ends.
 - Parents' phones load map images from the tile server, which therefore sees which map area they look at.
 
@@ -151,7 +151,7 @@ The app verifies every payment signature on the server. The webhook also records
 - **Backups:** add this to cron:
 
   ```
-  30 1 * * * /opt/vidyaos/deploy/backup.sh
+  30 1 * * * /opt/vidyaos/backend/deploy/backup.sh
   ```
 
   It writes a nightly `pg_dump`, keeps 14 days, and works with both Docker and plain installs. Copy the backup folder off-server, for example to S3. **Test a restore every month:**

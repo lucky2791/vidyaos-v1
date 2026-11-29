@@ -1,7 +1,7 @@
 # Puts a backup back into the local database. Everything now in that database is replaced.
 # Stop the app first (Ctrl+C in its window).
 #
-#   powershell -ExecutionPolicy Bypass -File .\deploy\local-restore.ps1 -File ..\vidyaos-backups\vidyaos-....dump -Yes
+#   powershell -ExecutionPolicy Bypass -File .\backend\deploy\local-restore.ps1 -File ..\vidyaos-backups\vidyaos-....dump -Yes
 #
 # A backup of the current data is taken before anything is replaced.
 param(

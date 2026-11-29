@@ -1,30 +1,33 @@
 # VidyaOS — one image runs the API, serves the PWA, and (as a second container) the worker.
-# Build:  docker build -t vidyaos:1.0 .
+# Build from the project folder, because both folders are needed:
+#   docker build -f backend/Dockerfile -t vidyaos:1.0 .
 FROM node:22-alpine AS build
-WORKDIR /src
-COPY package.json package-lock.json ./
-COPY backend/package.json backend/
-COPY frontend/app/package.json frontend/app/
-COPY frontend/website/package.json frontend/website/
+WORKDIR /src/backend
+COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --ignore-scripts
-COPY backend backend
-COPY frontend/app frontend/app
+COPY backend/tsconfig.json ./
+COPY backend/src src
+COPY backend/migrations migrations
+RUN npm run build
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+COPY frontend/app/package.json app/
+COPY frontend/website/package.json website/
+RUN npm ci --ignore-scripts
+COPY frontend/app app
 ARG VITE_DEMO_MODE=false
 ENV VITE_DEMO_MODE=$VITE_DEMO_MODE
-RUN npm run build -w backend && npm run build -w frontend/app
+RUN npm run build -w app
 
 FROM node:22-alpine AS deps
-WORKDIR /app
-COPY package.json package-lock.json ./
-COPY backend/package.json backend/
-COPY frontend/app/package.json frontend/app/
-COPY frontend/website/package.json frontend/website/
-RUN npm ci --omit=dev --ignore-scripts -w backend
+WORKDIR /app/backend
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts
 
 FROM node:22-alpine
 ENV NODE_ENV=production PORT=4000 SERVE_WEB_DIST=/app/web
 WORKDIR /app/backend
-COPY --from=deps /app/node_modules /app/node_modules
+COPY --from=deps /app/backend/node_modules ./node_modules
 COPY --from=build /src/backend/dist ./dist
 COPY --from=build /src/backend/package.json ./package.json
 COPY --from=build /src/frontend/app/dist /app/web

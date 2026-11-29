@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config.js';
  * Tests run against a separate database (<name>_test, or TEST_DATABASE_URL /
  * TEST_DATABASE_URL_APP) that is wiped and re-seeded before every run.
  */
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (existsSync(path.join(root, '.env'))) process.loadEnvFile(path.join(root, '.env'));
 
 const toTest = (url: string) => {

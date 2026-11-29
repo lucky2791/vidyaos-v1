@@ -10,7 +10,7 @@ const config = loadConfig();
 const db = new Db(createSql(config.DATABASE_URL_APP, 1));
 const app = await buildApp(config, { db, logger: false });
 await app.ready();
-const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../docs/openapi.json');
+const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/openapi.json');
 await mkdir(path.dirname(out), { recursive: true });
 await writeFile(out, JSON.stringify(app.swagger(), null, 2));
 console.log(`Wrote ${out} (${Object.keys((app.swagger() as any).paths).length} paths)`);
