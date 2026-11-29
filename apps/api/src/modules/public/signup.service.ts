@@ -1,0 +1,94 @@
+import type { Config } from '../../config.js';
+import type { Tx } from '../../core/db.js';
+import { AppError } from '../../core/errors.js';
+import { audit, todayIn } from '../../core/util.js';
+import { gatewayFor } from '../fees/gateways.js';
+import { provisionSchool } from '../schools/schools.service.js';
+
+export type Cycle = 'monthly' | 'yearly' | 'trial';
+
+export interface Plan {
+  key: string; name: string; tagline: string; features: string[]; pricePaise: number; minYearlyPaise: number;
+  studentLimit: number | null; trialDays: number; isPublic: boolean; selfServe: boolean; popular: boolean; sort: number;
+}
+
+export const gstPercent = async (tx: Tx) => {
+  const [row] = await tx<{ value: string }[]>`select value from platform_settings where key = 'billing.gst_percent'`;
+  const n = Number(row?.value ?? 18);
+  return Number.isFinite(n) && n >= 0 && n <= 40 ? n : 18;
+};
+
+/**
+ * What a purchase costs. The price is per student per year; a monthly payment is a
+ * tenth of that, so paying for a year gives two months free. Worked out on the
+ * server only: nothing the browser sends can change the amount.
+ */
+export function quote(plan: Plan, students: number, cycle: 'monthly' | 'yearly', gst: number) {
+  const yearly = Math.max(plan.pricePaise * students, plan.pricePaise > 0 ? plan.minYearlyPaise : 0);
+  const basePaise = cycle === 'yearly' ? yearly : Math.ceil(yearly / 10);
+  const gstPaise = Math.round((basePaise * gst) / 100);
+  return { basePaise, gstPaise, amountPaise: basePaise + gstPaise };
+}
+
+/**
+ * Which gateway takes website payments. Razorpay when its keys are set; the test
+ * gateway only when explicitly allowed and never in production, because it would
+ * let anyone create a paid school for free.
+ */
+export function signupGateway(rc: Config) {
+  if (rc.RAZORPAY_KEY_ID && rc.RAZORPAY_KEY_SECRET) return gatewayFor('razorpay', rc);
+  if (rc.SIGNUP_TEST_PAYMENTS && rc.NODE_ENV !== 'production') return gatewayFor('mock', rc);
+  return null;
+}
+
+/** A school code from its name, made unique. */
+export async function freeCode(tx: Tx, name: string, city: string) {
+  const letters = (s: string) => s.toUpperCase().replace(/[^A-Z0-9 ]/g, '').split(/\s+/).filter(Boolean);
+  const base = `${letters(name).map((w) => w[0]).join('').slice(0, 5) || 'SCH'}-${(letters(city).join('') || 'IN').slice(0, 3)}`.padEnd(4, 'X');
+  for (let n = 0; n < 200; n++) {
+    const code = n ? `${base}-${n + 1}` : base;
+    const [taken] = await tx`select 1 from schools where code = ${code}`;
+    if (!taken) return code;
+  }
+  throw new AppError(409, 'CONFLICT', 'Could not choose a school code. Please contact us.');
+}
+
+const addMonths = (date: string, months: number) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return d.toISOString().slice(0, 10);
+};
+
+/** The Indian school year runs April to March. */
+export function academicYear(today = todayIn('Asia/Kolkata')) {
+  const start = Number(today.slice(5, 7)) >= 4 ? Number(today.slice(0, 4)) : Number(today.slice(0, 4)) - 1;
+  return { name: `${start}-${String((start + 1) % 100).padStart(2, '0')}`, startsOn: `${start}-04-01`, endsOn: `${start + 1}-03-31` };
+}
+
+/**
+ * Creates the school of a paid (or free trial) order, once. Safe to call again:
+ * the browser and the payment webhook may both report the same payment.
+ */
+export async function provisionOrder(tx: Tx, orderId: string, paymentId: string | null) {
+  const [order] = await tx<any[]>`select * from signup_orders where id = ${orderId} for update`;
+  if (!order) throw new AppError(404, 'NOT_FOUND', 'Order not found.');
+  if (order.status === 'provisioned') {
+    const [school] = await tx<{ code: string; name: string }[]>`select code, name from schools where id = ${order.schoolId}`;
+    return { schoolName: school?.name ?? order.school.name, schoolCode: school?.code ?? '', adminEmail: order.adminEmail };
+  }
+  const code = await freeCode(tx, order.school.name, order.school.city);
+  const created = await provisionSchool(tx, {
+    code, ...order.school, plan: order.planKey,
+    admin: { name: order.adminName, email: order.adminEmail, phone: order.adminPhone, passwordHash: order.passwordHash },
+    academicYear: academicYear(),
+  });
+  const today = todayIn('Asia/Kolkata');
+  const [plan] = await tx<{ trialDays: number }[]>`select trial_days from plans where key = ${order.planKey}`;
+  const paidUntil = order.cycle === 'yearly' ? addMonths(today, 12) : order.cycle === 'monthly' ? addMonths(today, 1)
+    : new Date(Date.parse(`${today}T00:00:00Z`) + plan!.trialDays * 86_400_000).toISOString().slice(0, 10);
+  await tx`update schools set paid_until = ${paidUntil} where id = ${created.schoolId}`;
+  await tx`update signup_orders set status = 'provisioned', school_id = ${created.schoolId}, gateway_payment_id = ${paymentId},
+    paid_at = ${order.amountPaise > 0 ? new Date() : null} where id = ${order.id}`;
+  await audit(tx, null, { schoolId: created.schoolId, userId: created.adminUserId, action: 'platform.signup_completed', entity: 'school', entityId: created.schoolId, meta: { plan: order.planKey, cycle: order.cycle, amountPaise: order.amountPaise } });
+  return { schoolName: order.school.name as string, schoolCode: code, adminEmail: order.adminEmail as string };
+}

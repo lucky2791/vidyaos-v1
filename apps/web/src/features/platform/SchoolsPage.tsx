@@ -19,6 +19,7 @@ export default function SchoolsPage() {
   const dq = useDebounced(q);
   const res = useApi<any[]>(['platform-schools', dq], '/platform/schools', { q: dq });
   const [adding, setAdding] = useState(false);
+  const plans = useApi<{ plans: { key: string; name: string }[] }>(['platform-plans'], '/platform/plans');
   const items = res.data ?? [];
   const navigate = useNavigate();
   const { ask, dialog } = useConfirm();
@@ -58,7 +59,7 @@ export default function SchoolsPage() {
               columns={[
                 { key: 'school', header: 'School', required: true, sortBy: (s) => s.name, value: (s) => s.name, cell: (s) => <><div className="bold">{s.name}</div><div className="tiny muted">{s.city}, {s.state} · {s.board}</div></> },
                 { key: 'code', header: 'Code', sortBy: (s) => s.code, value: (s) => s.code, cell: (s) => <span className="mono">{s.code}</span> },
-                { key: 'plan', header: 'Plan', sortBy: (s) => s.plan, value: (s) => s.plan, cell: (s) => <Select value={s.plan} onClick={(e) => e.stopPropagation()} onChange={(e) => update(s.id, { plan: e.target.value })} aria-label="Plan" style={{ height: 32, width: 120 }}><option value="trial">Trial</option><option value="standard">Standard</option><option value="premium">Premium</option></Select> },
+                { key: 'plan', header: 'Plan', sortBy: (s) => s.plan, value: (s) => s.plan, cell: (s) => <Select value={s.plan} onClick={(e) => e.stopPropagation()} onChange={(e) => update(s.id, { plan: e.target.value })} aria-label="Plan" style={{ height: 32, width: 120 }}>{plans.data?.plans.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}</Select> },
                 { key: 'students', header: 'Students', align: 'right', sortBy: (s) => s.students, value: (s) => s.students, cell: (s) => s.students },
                 { key: 'staff', header: 'Staff', align: 'right', sortBy: (s) => s.staff, value: (s) => s.staff, cell: (s) => s.staff },
                 { key: 'fees', header: 'Fees (30d)', align: 'right', sortBy: (s) => Number(s.collected30dPaise), value: (s) => Number(s.collected30dPaise) / 100, cell: (s) => inrShort(s.collected30dPaise) },

@@ -7,7 +7,7 @@ const noSideScroll = async (page: import('@playwright/test').Page) =>
 test('platform console: every screen opens, a school can be inspected, suspend asks first', async ({ page }, info) => {
   const errors = trackErrors(page);
   await loginWithPassword(page, 'admin@ethersoftex.org');
-  for (const [path, heading] of [['/overview', 'Platform overview'], ['/billing', 'Usage & billing'], ['/announcements', 'Announcements'], ['/admins', 'Platform admins'], ['/platform-audit', 'Platform audit log'], ['/health', 'System health']] as const) {
+  for (const [path, heading] of [['/overview', 'Platform overview'], ['/plans', 'Plans & sales'], ['/billing', 'Usage & billing'], ['/announcements', 'Announcements'], ['/admins', 'Platform admins'], ['/platform-audit', 'Platform audit log'], ['/health', 'System health']] as const) {
     await page.goto(path);
     await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
     await page.waitForLoadState('networkidle');

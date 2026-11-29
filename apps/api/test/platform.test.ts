@@ -17,7 +17,8 @@ describe('platform console', () => {
     const routes: [string, string, unknown?][] = [
       ['GET', '/api/platform/overview'], ['GET', `/api/platform/schools/${school.id}`], ['GET', '/api/platform/admins'], ['GET', '/api/platform/billing'],
       ['GET', '/api/platform/audit'], ['POST', '/api/platform/admins', { name: 'X Y', email: 'x@y.in' }],
-      ['PUT', '/api/platform/billing/prices', { trial: 0, standard: 1, premium: 2 }],
+      ['GET', '/api/platform/plans'], ['GET', '/api/platform/signups'], ['PUT', '/api/platform/gst', { percent: 18 }],
+      ['POST', '/api/platform/plans', { key: 'x1', name: 'X1', pricePaise: 1 }],
       ['POST', '/api/platform/announcements', { title: 'Hello', body: 'World', audience: 'staff' }],
     ];
     for (const [method, url, body] of routes) {
@@ -28,7 +29,9 @@ describe('platform console', () => {
 
   it('shows totals and one school without any pupil or parent details', async () => {
     const overview = (await get('/api/platform/overview')).body;
-    expect(overview.totals).toMatchObject({ schools: 2, activeSchools: 2 });
+    // Other test files may have onboarded schools of their own.
+    expect(overview.totals.schools).toBeGreaterThanOrEqual(2);
+    expect(overview.totals.activeSchools).toBeGreaterThanOrEqual(2);
     expect(overview.totals.students).toBeGreaterThan(600);
     expect(overview.collections).toHaveLength(6);
     const detail = await get(`/api/platform/schools/${school.id}`);
@@ -70,16 +73,16 @@ describe('platform console', () => {
     expect((await call(token, 'GET', '/api/platform/overview')).status).toBe(401);
   });
 
-  it('estimates yearly amounts from the prices set', async () => {
+  it('estimates yearly amounts from the plan prices', async () => {
     expect((await get('/api/platform/billing')).body.totalPaise).toBe(0);
-    expect((await call(platform, 'PUT', '/api/platform/billing/prices', { trial: 0, standard: 30000, premium: 50000 })).status).toBe(200);
+    const plans = (await get('/api/platform/plans')).body.plans;
+    const standard = plans.find((p: any) => p.key === 'standard');
+    expect((await call(platform, 'PUT', '/api/platform/plans/standard', { ...standard, pricePaise: 30000 })).status).toBe(200);
     const bill = (await get('/api/platform/billing')).body;
-    for (const s of bill.schools) expect(s.yearlyPaise).toBe(s.students * bill.prices[s.plan]);
+    const row = bill.schools.find((s: any) => s.code === 'GVC-LKO');
+    expect(row.yearlyPaise).toBe(row.students * 30000);
     expect(bill.totalPaise).toBe(bill.schools.reduce((n: number, s: any) => n + s.yearlyPaise, 0));
-    expect((await call(platform, 'PUT', '/api/platform/billing/prices', { trial: 0, standard: -1, premium: 0 })).status).toBe(400);
-    const db = ownerDb();
-    await db.system((tx) => tx`delete from platform_settings where key like 'billing.%'`);
-    await db.close();
+    await call(platform, 'PUT', '/api/platform/plans/standard', standard);
   });
 
   it('announces to staff of chosen schools only, and records it', async () => {

@@ -10,6 +10,7 @@ import { balanceOf } from './fees.domain.js';
 import { assertInvoiceAccess, getInvoice, recordPayment } from './fees.service.js';
 import { gatewayFor, hmac, mockGateway, safeEqual } from './gateways.js';
 import { runtimeConfig } from '../integrations/integrations.service.js';
+import { provisionOrder } from '../public/signup.service.js';
 
 /**
  * Online fee payment:
@@ -126,7 +127,12 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
       if (event.event !== 'payment.captured' || !p?.order_id) return { ok: true, ignored: true };
       await db.system(async (tx) => {
         const [order] = await tx<any[]>`select * from payment_orders where gateway_order_id = ${p.order_id} for update`;
-        if (!order) return;
+        if (!order) {
+          // A plan bought on the website: create the school if the amount matches.
+          const [signup] = await tx<{ id: string; amountPaise: number }[]>`select id, amount_paise from signup_orders where gateway_order_id = ${p.order_id}`;
+          if (signup && Number(p.amount) === signup.amountPaise) await provisionOrder(tx, signup.id, p.id);
+          return;
+        }
         const method = ['card', 'netbanking', 'upi'].includes(p.method) ? p.method : 'upi';
         await recordPayment(tx, order.schoolId, { invoiceId: order.invoiceId, amountPaise: p.amount, method, gateway: 'razorpay', gatewayPaymentId: p.id });
         await tx`update payment_orders set status = 'paid' where id = ${order.id}`;

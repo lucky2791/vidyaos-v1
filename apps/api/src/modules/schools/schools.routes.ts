@@ -25,7 +25,7 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
     preHandler: requirePlatform,
     schema: { tags, summary: 'List all schools with usage', querystring: z.object({ q: z.string().optional() }) },
   }, async (req) => db.system((tx) => tx`
-    select s.id, s.code, s.name, s.city, s.state, s.board, s.plan, s.status, s.created_at,
+    select s.id, s.code, s.name, s.city, s.state, s.board, s.plan, s.status, s.created_at, s.paid_until,
       (select count(*)::int from students st where st.school_id = s.id and st.status = 'active') as students,
       (select count(*)::int from users u join roles r on r.id = u.role_id where u.school_id = s.id and r.key <> 'parent') as staff,
       (select coalesce(sum(amount_paise), 0) from payments p where p.school_id = s.id and p.paid_at > now() - interval '30 days') as collected_30d_paise
@@ -39,7 +39,7 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
       tags, summary: 'Onboard a new school (creates roles, academic year and admin account)',
       body: schoolBody.extend({
         code: z.string().regex(/^[A-Za-z0-9-]{3,20}$/),
-        plan: z.enum(['trial', 'standard', 'premium']).default('trial'),
+        plan: z.string().regex(/^[a-z0-9_]{2,30}$/).default('trial'),
         admin: z.object({ name: z.string().min(2), email: z.string().email(), phone: z.string().optional(), password: z.string().min(8) }),
         academicYear: z.object({ name: z.string().min(4), startsOn: isoDate, endsOn: isoDate }),
       }),
@@ -47,6 +47,8 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req, reply) => {
     const a = authOf(req);
     const result = await db.system(async (tx) => {
+      const [plan] = await tx`select 1 from plans where key = ${req.body.plan}`;
+      if (!plan) throw notFound('Plan');
       const r = await provisionSchool(tx, req.body);
       await audit(tx, req, { schoolId: r.schoolId, userId: a.userId, action: 'school.created', entity: 'school', entityId: r.schoolId, meta: { code: req.body.code } });
       return r;
@@ -59,9 +61,13 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
     schema: {
       tags, summary: 'Suspend / reactivate a school or change plan',
       params: z.object({ id: z.string().uuid() }),
-      body: z.object({ status: z.enum(['active', 'suspended']).optional(), plan: z.enum(['trial', 'standard', 'premium']).optional() }),
+      body: z.object({ status: z.enum(['active', 'suspended']).optional(), plan: z.string().regex(/^[a-z0-9_]{2,30}$/).optional() }),
     },
   }, async (req) => db.system(async (tx) => {
+    if (req.body.plan) {
+      const [plan] = await tx`select 1 from plans where key = ${req.body.plan}`;
+      if (!plan) throw notFound('Plan');
+    }
     const [row] = await tx`
       update schools set status = coalesce(${req.body.status ?? null}, status), plan = coalesce(${req.body.plan ?? null}, plan)
       where id = ${req.params.id} returning id, status, plan`;

@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { BellRing, CalendarCheck, IndianRupee, KeyRound, Phone, ShieldCheck, Smartphone, WifiOff } from 'lucide-react';
+import { KeyRound, Phone, ShieldCheck, Smartphone } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AuthLayout } from './AuthLayout';
+import { PasswordInput } from './PasswordInput';
 import { useAuth, type Profile } from '@/lib/auth';
 import { ApiError } from '@/lib/api';
 import { Alert, Button, Field, Input, Segmented, errorMessage } from '@/ui';
@@ -104,32 +107,12 @@ export function LoginPage() {
   };
 
   return (
-    <div className="auth">
-      <div className="auth-art">
-        <div className="row" style={{ gap: 12 }}>
-          <img src="/icons/logo-mark.png" alt="" style={{ height: 44, background: '#fff', borderRadius: 12, padding: 4 }} />
-          <div style={{ fontWeight: 750, fontSize: 20 }}>VidyaOS</div>
-        </div>
-        <div>
-          <h2>Run your whole school from one app — on the laptop and on every phone.</h2>
-          <div className="points">
-            <div><CalendarCheck /><span>Attendance in 30 seconds, even without internet. Parents get an alert when a child is absent.</span></div>
-            <div><IndianRupee /><span>Fees, invoices and UPI payments with instant receipts and late-fee rules you control.</span></div>
-            <div><BellRing /><span>Circulars and push notifications that reach every parent, with read receipts.</span></div>
-            <div><WifiOff /><span>Installable app for Android, iPhone and desktop. Works offline.</span></div>
-          </div>
-        </div>
-        <div className="small" style={{ opacity: 0.7 }}>© {new Date().getFullYear()} Ethersoftex Pvt Ltd · Varanasi · Lucknow</div>
-      </div>
-
-      <div className="auth-form">
-        <div className="auth-card">
-          <img className="logo" src="/icons/logo-full.png" alt="VidyaOS — Smart School Management System" />
+    <AuthLayout headline="Run your whole school from one app — on the laptop and on every phone.">
           {profiles ? (
             <ProfilePicker profiles={profiles} busy={busy} onPick={(p) => (mode === 'otp' ? verify(undefined, p.schoolId ?? undefined) : submitPassword(undefined, p.schoolId ?? undefined))} />
           ) : (
             <>
-              <h1 style={{ fontSize: 24 }}>Sign in</h1>
+              <h1>Welcome back</h1>
               <p className="muted mt-4">Staff use email and password. Parents can sign in with an OTP on their mobile.</p>
               <div className="mt-16"><Segmented ariaLabel="Sign-in method" value={mode} onChange={(m) => { setMode(m); setError(null); }}
                 items={[{ value: 'password', label: <span className="row gap-4"><KeyRound size={14} />Password</span> }, { value: 'otp', label: <span className="row gap-4"><Smartphone size={14} />Mobile OTP</span> }]} /></div>
@@ -141,9 +124,10 @@ export function LoginPage() {
                     <Input id="identifier" autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required placeholder="you@school.edu.in" />
                   </Field>
                   <Field label="Password" htmlFor="password">
-                    <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+                    <PasswordInput id="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
                   </Field>
                   <Button type="submit" variant="primary" size="lg" block loading={busy}>Sign in</Button>
+                  <div className="tiny muted center">Forgot it? Sign in with a mobile OTP, or ask your school office to reset it.</div>
                 </form>
               ) : !otpSent ? (
                 <form className="col gap-12 mt-16" onSubmit={sendOtp}>
@@ -162,6 +146,11 @@ export function LoginPage() {
                 </form>
               )}
 
+              <div className="auth-register">
+                <span>New school?</span>
+                <Link to="/register" className="btn btn-block">Create your school account</Link>
+              </div>
+
               {DEMO && (
                 <div className="demo-accounts">
                   <div className="tiny subtle bold" style={{ padding: '0 8px 6px', textTransform: 'uppercase', letterSpacing: '.06em' }}>Demo accounts · password Demo@123</div>
@@ -172,9 +161,7 @@ export function LoginPage() {
               )}
             </>
           )}
-        </div>
-      </div>
-    </div>
+    </AuthLayout>
   );
 }
 

@@ -52,6 +52,8 @@ const BillingPage = lazy(() => import('./features/platform/BillingPage'));
 const AnnouncePage = lazy(() => import('./features/platform/AnnouncePage'));
 const AdminsPage = lazy(() => import('./features/platform/AdminsPage'));
 const PlatformAudit = lazy(() => import('./features/platform/PlatformAudit'));
+const PlansPage = lazy(() => import('./features/platform/PlansPage'));
+const RegisterPage = lazy(() => import('./features/auth/RegisterPage'));
 
 function Guard({ perm, children }: { perm: string[]; children: ReactNode }) {
   const { can } = useAuth();
@@ -80,7 +82,14 @@ export function App() {
     return <div style={{ display: 'grid', placeItems: 'center', height: '100dvh' }}><img src="/icons/logo-full.png" alt="VidyaOS" style={{ width: 220, opacity: 0.95 }} /></div>;
   }
   if (auth.status === 'anon') {
-    return <Routes><Route path="*" element={<LoginPage />} /></Routes>;
+    return (
+      <Suspense fallback={<Spinner />}>
+        <Routes>
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="*" element={<LoginPage />} />
+        </Routes>
+      </Suspense>
+    );
   }
 
   const Shell = mobile ? MobileShell : DesktopShell;
@@ -92,6 +101,7 @@ export function App() {
       <Route path="/overview" element={<OverviewPage />} />
       <Route path="/schools/:id" element={<SchoolDetail />} />
       <Route path="/billing" element={<BillingPage />} />
+      <Route path="/plans" element={<PlansPage />} />
       <Route path="/announcements" element={<AnnouncePage />} />
       <Route path="/admins" element={<AdminsPage />} />
       <Route path="/platform-audit" element={<PlatformAudit />} />

@@ -47,6 +47,8 @@ if (-not $UseEnv) {
     $env:RUN_WORKER_IN_PROCESS = 'true'
     $env:AUTH_RATE_LIMIT_PER_MIN = '100'
     $env:BACKUP_DIR = $backups
+    # School registration can be tried without real money (demo database only).
+    $env:SIGNUP_TEST_PAYMENTS = 'true'
 
     $fresh = -not (Test-Path (Join-Path $data 'PG_VERSION'))
     if ($fresh) { & "$bin\initdb.exe" -D $data -U owner -A trust -E UTF8 --locale=C | Out-Null }

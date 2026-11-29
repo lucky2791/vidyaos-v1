@@ -13,7 +13,6 @@ import { hashPassword, normalizePhone } from '../auth/auth.service.js';
  * runs across schools. Student and parent details are never returned here: only
  * counts, and the staff accounts that run each school.
  */
-const PLANS = ['trial', 'standard', 'premium'] as const;
 const id = z.object({ id: z.string().uuid() });
 const userParams = z.object({ id: z.string().uuid(), userId: z.string().uuid() });
 const newAdmin = z.object({
@@ -29,13 +28,6 @@ async function setPassword(tx: Tx, userId: string) {
   await tx`update users set password_hash = ${await hashPassword(password)} where id = ${userId}`;
   await tx`update refresh_tokens set revoked_at = now() where user_id = ${userId} and revoked_at is null`;
   return password;
-}
-
-/** Prices per student per year, in paise, set by the platform. */
-async function prices(tx: Tx) {
-  const rows = await tx<{ key: string; value: string }[]>`select key, value from platform_settings where key like 'billing.price.%'`;
-  const saved = new Map(rows.map((r) => [r.key.replace('billing.price.', ''), Number(r.value)]));
-  return Object.fromEntries(PLANS.map((p) => [p, saved.get(p) ?? 0])) as Record<(typeof PLANS)[number], number>;
 }
 
 export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -205,28 +197,19 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
     }));
 
   // ── Usage and billing ─────────────────────────────────────────────────────
-  app.get('/platform/billing', { schema: { tags, summary: 'Students per school and the yearly amount at the set prices (an estimate, not an invoice)' } },
+  app.get('/platform/billing', { schema: { tags, summary: 'Students per school and the yearly amount at the plan prices (an estimate, not an invoice)' } },
     async () => db.system(async (tx) => {
-      const price = await prices(tx);
-      const rows = await tx<{ id: string; name: string; code: string; plan: (typeof PLANS)[number]; status: string; students: number; aiRequests: number }[]>`
-        select s.id, s.name, s.code, s.plan, s.status,
-          (select count(*)::int from students st where st.school_id = s.id and st.status = 'active') as students,
-          (select coalesce(sum(requests), 0)::int from ai_usage a where a.school_id = s.id and a.month = to_char(now(), 'YYYY-MM')) as ai_requests
-        from schools s order by s.name`;
-      const schools = rows.map((r) => ({ ...r, yearlyPaise: r.status === 'active' ? r.students * price[r.plan] : 0 }));
-      return { prices: price, schools, totalPaise: schools.reduce((sum, s) => sum + s.yearlyPaise, 0) };
+      const schools = await tx<{ id: string; name: string; code: string; plan: string; status: string; paidUntil: string | null; students: number; aiRequests: number; yearlyPaise: string }[]>`
+        select s.id, s.name, s.code, p.name as plan, s.status, s.paid_until,
+          c.students,
+          (select coalesce(sum(requests), 0)::int from ai_usage a where a.school_id = s.id and a.month = to_char(now(), 'YYYY-MM')) as ai_requests,
+          case when s.status <> 'active' or p.price_paise = 0 then 0 else greatest(c.students::bigint * p.price_paise, p.min_yearly_paise) end as yearly_paise
+        from schools s join plans p on p.key = s.plan
+        cross join lateral (select count(*)::int as students from students st where st.school_id = s.id and st.status = 'active') c
+        order by s.name`;
+      const rows = schools.map((r) => ({ ...r, yearlyPaise: Number(r.yearlyPaise) }));
+      return { schools: rows, totalPaise: rows.reduce((sum, r) => sum + r.yearlyPaise, 0) };
     }));
-
-  app.put('/platform/billing/prices', {
-    schema: { tags, summary: 'Set the price per student per year of each plan, in paise', body: z.object({ trial: z.number().int().min(0).max(10_000_000), standard: z.number().int().min(0).max(10_000_000), premium: z.number().int().min(0).max(10_000_000) }) },
-  }, async (req) => db.system(async (tx) => {
-    for (const plan of PLANS) {
-      await tx`insert into platform_settings (key, value, updated_by) values (${`billing.price.${plan}`}, ${String(req.body[plan])}, ${authOf(req).userId})
-        on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`;
-    }
-    await log(tx, req, 'platform.prices_updated', null, null, req.body);
-    return prices(tx);
-  }));
 
   // ── Announcements to schools (staff only, never parents or students) ──────
   app.post('/platform/announcements', {

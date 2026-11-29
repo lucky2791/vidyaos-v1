@@ -11,8 +11,9 @@ export interface ProvisionInput {
   address?: string;
   phone?: string;
   email?: string;
-  plan?: 'trial' | 'standard' | 'premium';
-  admin: { name: string; email: string; phone?: string; password: string };
+  plan?: string;
+  /** `passwordHash` is used when the password was already hashed (website signup). */
+  admin: { name: string; email: string; phone?: string; password?: string; passwordHash?: string };
   academicYear: { name: string; startsOn: string; endsOn: string };
 }
 
@@ -41,7 +42,7 @@ export async function provisionSchool(tx: Tx, input: ProvisionInput) {
   const [admin] = await tx<{ id: string }[]>`
     insert into users (school_id, role_id, name, email, phone, password_hash, designation)
     values (${school.id}, ${roleIds.school_admin}, ${input.admin.name}, ${input.admin.email.toLowerCase()},
-            ${input.admin.phone ? normalizePhone(input.admin.phone) : null}, ${await hashPassword(input.admin.password)}, 'Administrator')
+            ${input.admin.phone ? normalizePhone(input.admin.phone) : null}, ${input.admin.passwordHash ?? await hashPassword(input.admin.password!)}, 'Administrator')
     returning id`;
 
   return { schoolId: school.id, adminUserId: admin.id, roleIds };
