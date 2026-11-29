@@ -20,9 +20,11 @@ Every screen, button and form in this release talks to the real API and database
 
 ## Added after 1.0 (Phase 3 and 4)
 
-Timetable, homework, student leave, exams and marks (CBSE, custom or marks-only grading), report card PDF with Hindi text, parent to class teacher chat, staff leave and attendance, pickup QR, and a "Waiting for you" card for the owner or principal. Migrations `006` to `012`.
+Timetable, homework, student leave, exams and marks (CBSE, custom or marks-only grading), report card PDF with Hindi text, parent to class teacher chat, staff leave and attendance, pickup QR, and a "Waiting for you" card for the owner or principal. Migrations `006` to `013`.
 
-The platform admin also has an **Integrations** screen for the SMS, Razorpay, push and AI keys (secrets are stored encrypted; set `SECRETS_KEY` first). With an AI key saved, staff can draft a circular with Claude and check it before publishing.
+The platform admin also has an **Integrations** screen for the SMS, Razorpay, push and AI keys (secrets are stored encrypted; set `SECRETS_KEY` first). With an AI key saved, staff can draft a circular with Claude and check it before publishing, and staff with report access can **Ask Vidya** about the school. Ask Vidya sends the AI only class-wise totals and the typed question, never names or phone numbers.
+
+**School buses:** routes, stops and riders; a driver screen to start a trip and mark who got on and off; parents follow the bus on a map. The driver's phone must keep the app open with the screen on. Demo driver: `driver@kvp.school`.
 
 ## Run on Windows with one command
 

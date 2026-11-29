@@ -448,10 +448,26 @@ async function seedSchool(
   ]);
 
   await seedTimetable(sql, schoolId, sections, today);
+  if (isMain) await seedTransport(sql, schoolId, await staff('Ramesh Yadav', `driver@${d}`, 'driver', 'Bus Driver', '+919839055555'), demoParent);
   await seedExams(sql, schoolId, year.id, sections, students, today);
 
   await sql`insert into audit_log (school_id, user_id, action, entity, meta, created_at)
             values (${schoolId}, ${adminId}, 'school.seeded', 'school', ${sql.json({ students: students.length })}, now() - interval '1 day')`;
+}
+
+/** One bus route with three stops. The demo parent's children and a few others ride it. */
+async function seedTransport(sql: postgres.Sql, schoolId: string, driverId: string, demoParentId: string) {
+  const [route] = await sql<{ id: string }[]>`insert into bus_routes (school_id, name, vehicle_no, driver_id)
+    values (${schoolId}, 'Route 1 · Sigra', 'UP65 AB 1234', ${driverId}) returning id`;
+  const stops: string[] = [];
+  for (const [seq, name] of ['Sigra crossing', 'Rathyatra', 'Mahmoorganj'].entries()) {
+    const [stop] = await sql<{ id: string }[]>`insert into bus_stops (school_id, route_id, name, seq) values (${schoolId}, ${route.id}, ${name}, ${seq}) returning id`;
+    stops.push(stop.id);
+  }
+  const mine = await sql<{ id: string }[]>`select student_id as id from guardians where user_id = ${demoParentId}`;
+  const others = await sql<{ id: string }[]>`select id from students where school_id = ${schoolId} and status = 'active'
+    and id not in (select student_id from guardians where user_id = ${demoParentId}) order by admission_no limit 8`;
+  await bulkInsert(sql, 'bus_riders', [...mine, ...others].map((st, i) => ({ student_id: st.id, school_id: schoolId, route_id: route.id, stop_id: stops[i % stops.length] })));
 }
 
 /** A published Half Yearly exam with marks, and an Annual exam still waiting for marks. */
@@ -535,6 +551,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
       console.log(`\nSeed complete in ${((Date.now() - t0) / 1000).toFixed(1)}s. Demo password for every account: ${DEMO_PASSWORD}`);
       console.log('  Platform admin   admin@ethersoftex.org');
       console.log('  School admin     admin@kvp.school        (also principal@, accounts@, teacher@kvp.school)');
+      console.log('  Bus driver       driver@kvp.school');
       console.log('  Parent           9876500001  (OTP or password; has children in two schools)');
     })
     .catch((err) => { console.error(err.message ?? err); process.exit(1); });

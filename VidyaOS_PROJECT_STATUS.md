@@ -170,18 +170,18 @@ Contact details used in the videos:
 - PDF (receipt, report card) me Hindi text.
 - Pickup QR: parent pass banata hai, staff code/QR check karke bachcha saunpta hai.
 - Local run: `powershell -ExecutionPolicy Bypass -File .\\start-local.ps1` (alag local database).
-- Tests: 92 API tests pass; browser tests 45 pass, 1 skip.
+- Tests: 97 API tests pass; browser tests 51 pass, 1 skip.
 - Load test (50 ek saath, local machine, demo data): screens 1 second se kam; dashboard 30 second cache ke baad ~0.2 s.
 - Security: `npm audit` (production) 0 vulnerabilities (react-router v7). Chat par 20 message/minute ki limit. Professional audit abhi nahi hua.
 - Backup se restore ka drill local par sahi raha.
 - Git repository ban gayi (branch `main`).
 - Super Admin > Integrations: SMS, Razorpay, push aur AI ki keys (database me encrypted). AI: circular draft (Claude). Offline-start browser test sahi Chromium (`npx playwright install chromium`) ke saath pass hota hai.
-- Remote (Railway) database par migrations `006` se `012` **abhi nahi chali**: `npm run db:migrate`.
+- Remote (Railway) database par migrations `006` se `013` **abhi nahi chali**: `npm run db:migrate`.
 
 **Baaki:**
 
-- Driver app: start/stop trip, live GPS, boarding check.
-- Parent app: live bus tracking.
+- Driver app: start/stop trip, live GPS, boarding check — ✅ web app (PWA) me ho gaya. Phone ki screen on aur app khuli rehni chahiye.
+- Parent app: live bus tracking — ✅ ho gaya. Asli bus me phone se field test baaki. Bade rollout se pehle paid map tile service chahiye.
 
 ### C. Phase 4 — exams, comms, HR, AI (plan: weeks 15–21)
 
@@ -189,7 +189,7 @@ Contact details used in the videos:
 - Inbox and chat (parent ↔ teacher) — ✅ ho gaya.
 - Staff HR: attendance and leave — ✅ ho gaya (payroll baad me).
 - Owner/principal app: KPIs and approvals — ✅ ho gaya.
-- AI: insights, "Ask Vidya" — **baaki**. (Circular draft ban gaya hai; asli key se check karna baaki.)
+- AI: circular draft aur "Ask Vidya" — ✅ ho gaya. Ask Vidya AI ko sirf class-wise totals aur sawal bhejta hai. Dono ka asli key se check baaki.
 
 ### D. Phase 5 — hardening aur launch (plan: weeks 21–24)
 

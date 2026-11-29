@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarCheck, CalendarClock, CalendarOff, Award, MessageSquare, QrCode, NotebookPen, ChevronRight, IndianRupee, Megaphone, PartyPopper } from 'lucide-react';
+import { CalendarCheck, CalendarClock, CalendarOff, Award, MessageSquare, QrCode, Bus, NotebookPen, ChevronRight, IndianRupee, Megaphone, PartyPopper } from 'lucide-react';
 import { useApi } from '@/lib/query';
 import { useAuth } from '@/lib/auth';
 import { useIsMobile } from '@/lib/hooks';
@@ -68,6 +68,7 @@ export default function ParentHome() {
         { to: '/results', label: 'Results', icon: Award },
         { to: '/messages', label: 'Messages', icon: MessageSquare },
         { to: '/pickup', label: 'Pickup', icon: QrCode },
+        { to: '/bus', label: 'Bus', icon: Bus },
       ].map((a) => (
         <Link key={a.to} to={a.to} className="card center" style={{ padding: '14px 8px', color: 'var(--text)' }}>
           <span className="m-icon" style={{ margin: '0 auto 6px' }}><a.icon /></span><span className="small bold">{a.label}</span>

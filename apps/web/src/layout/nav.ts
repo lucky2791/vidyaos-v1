@@ -1,5 +1,5 @@
 import {
-  Bell, BookOpenCheck, Building2, CalendarCheck, CalendarClock, NotebookPen, CalendarOff, Award, MessageSquare, Briefcase, QrCode, KeyRound, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
+  Bell, BookOpenCheck, Building2, CalendarCheck, CalendarClock, NotebookPen, CalendarOff, Award, MessageSquare, Briefcase, QrCode, KeyRound, Bus, Sparkles, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
   LayoutDashboard, Megaphone, Menu, Settings, ShieldCheck, User, Users, type LucideIcon,
 } from 'lucide-react';
 import type { useAuth } from '@/lib/auth';
@@ -34,6 +34,7 @@ export function navFor(auth: Auth): NavItem[] {
       { to: '/results', label: 'Results', icon: Award },
       { to: '/messages', label: 'Messages', icon: MessageSquare },
       { to: '/pickup', label: 'Pickup pass', icon: QrCode },
+      { to: '/bus', label: 'School bus', icon: Bus },
       { to: '/circulars', label: 'Circulars', icon: Megaphone, badge: 'circulars' },
       { to: '/notifications', label: 'Notifications', icon: Bell, badge: 'notifications' },
       { to: '/account', label: 'My account', icon: User },
@@ -41,7 +42,9 @@ export function navFor(auth: Auth): NavItem[] {
   }
   const c = auth.can;
   const items: (NavItem | false)[] = [
-    { to: '/', label: 'Dashboard', icon: LayoutDashboard, group: 'Overview' },
+    c('dashboard.read') ? { to: '/', label: 'Dashboard', icon: LayoutDashboard, group: 'Overview' }
+      : { to: '/', label: c('transport.drive') ? 'My bus trips' : 'Home', icon: c('transport.drive') ? Bus : Home, group: 'Overview' },
+    c('reports.read') && { to: '/ask', label: 'Ask Vidya', icon: Sparkles, group: 'Overview' },
     { to: '/notifications', label: 'Notifications', icon: Bell, group: 'Overview', badge: 'notifications' },
     c('students.read') && { to: '/students', label: 'Students', icon: GraduationCap, group: 'School' },
     c('attendance.read') && { to: '/attendance', label: 'Attendance', icon: CalendarCheck, group: 'School' },
@@ -51,6 +54,7 @@ export function navFor(auth: Auth): NavItem[] {
     (c('marks.enter') || c('exams.manage')) && { to: '/exams', label: 'Exams & marks', icon: Award, group: 'School' },
     c('messages.use') && { to: '/messages', label: 'Messages', icon: MessageSquare, group: 'School' },
     c('pickup.verify') && { to: '/pickup', label: 'Pickup check', icon: QrCode, group: 'School' },
+    c('transport.manage') && { to: '/transport', label: 'School buses', icon: Bus, group: 'School' },
     c('fees.read') && { to: '/fees', label: 'Fees & invoices', icon: IndianRupee, group: 'School' },
     c('fees.read') && { to: '/fees/payments', label: 'Payments', icon: ClipboardList, group: 'School' },
     c('circulars.read') && { to: '/circulars', label: 'Circulars', icon: Megaphone, group: 'School', badge: 'circulars' },

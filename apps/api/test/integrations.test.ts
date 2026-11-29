@@ -104,6 +104,34 @@ describe('integrations set by the platform admin', () => {
     expect((await draft()).status).toBe(429);
   });
 
+  it('answers questions from totals only: no names, phone numbers or ids leave the school', async () => {
+    await put({ 'ai.monthly_limit': '50' });
+    const ask = (token: string) => call(token, 'POST', '/api/ai/ask', { question: 'Which class has the most pending fees?' });
+    expect((await ask(parent)).status).toBe(403);
+    expect((await ask(await login('teacher@kvp.school'))).status).toBe(403);
+    const res = await ask(admin);
+    expect(res.status).toBe(200);
+    expect(res.body.answer).toContain('Holiday on Friday'); // whatever the stand-in replies
+
+    const message = seen.filter((s) => s.path.startsWith('/v1/messages')).at(-1)!.body.messages[0].content as string;
+    expect(message).toContain('feesPendingByClass');
+    expect(message).toContain('attendanceLast30DaysByClass');
+    expect(message).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+    const db = ownerDb();
+    const people = await db.system((tx) => tx<{ name: string }[]>`
+      select name from users union select first_name || ' ' || last_name from students
+      union select phone from users where phone is not null`);
+    await db.close();
+    expect(people.length).toBeGreaterThan(500);
+    expect(people.filter((p) => message.includes(p.name))).toEqual([]);
+
+    // The accountant sees fees but not attendance, and the AI gets the same.
+    expect((await ask(await login('accounts@kvp.school'))).status).toBe(200);
+    const theirs = seen.filter((s) => s.path.startsWith('/v1/messages')).at(-1)!.body.messages[0].content as string;
+    expect(theirs).toContain('feesPendingByClass');
+    expect(theirs).not.toContain('attendanceLast30DaysByClass');
+  });
+
   it('sends OTP messages through the saved SMS webhook without a restart', async () => {
     await put({ 'sms.provider': 'webhook', 'sms.webhook_url': `${base}/sms`, 'sms.webhook_token': 'hook-token-123456' });
     expect((await call(null, 'POST', '/api/auth/otp/request', { phone: '9876500001' })).status).toBe(200);

@@ -15,6 +15,7 @@ import { studentResults } from '../exams/exams.routes.js';
 import { messageBody, postMessage, readThread } from '../messages/messages.routes.js';
 import { createPass, passBody, studentPasses } from '../pickup/pickup.routes.js';
 import { loadReportCards, renderReportCards } from '../exams/reportcard.js';
+import { studentBus } from '../transport/transport.routes.js';
 
 /** Parent app endpoints. Every child id is checked against the caller's guardian links. */
 async function assertChild(tx: Tx, req: FastifyRequest, studentId: string) {
@@ -78,6 +79,12 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
       await assertChild(tx, req, req.params.id);
       const [st] = await tx<{ sectionId: string }[]>`select section_id from students where id = ${req.params.id}`;
       return sectionTimetable(tx, st.sectionId);
+    }));
+
+  app.get('/parent/children/:id/bus', { schema: { tags, summary: 'Bus route of my child and the running trip', params: child } },
+    async (req) => withTenant(req, async (tx) => {
+      await assertChild(tx, req, req.params.id);
+      return studentBus(tx, req.params.id);
     }));
 
   app.get('/parent/children/:id/homework', { schema: { tags, summary: 'Recent homework of my child', params: child } },

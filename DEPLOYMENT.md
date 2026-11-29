@@ -125,6 +125,7 @@ With `RUN_WORKER_IN_PROCESS=true`, one process does everything. When you run the
 | `AUTH_RATE_LIMIT_PER_MIN`, `API_RATE_LIMIT_PER_MIN` | Per-IP limits (defaults 10 and 600) |
 | `RUN_WORKER_IN_PROCESS`, `WORKER_POLL_MS` | Run the job worker inside the API process, and its poll interval |
 | `VITE_DEMO_MODE` (build time) | `false` hides the demo-accounts panel on the login screen |
+| `VITE_MAP_TILE_URL` (build time) | Map tile URL for bus tracking, for example `https://tiles.example.com/{z}/{x}/{y}.png`. Empty uses OpenStreetMap's own servers, which are for light use only. |
 
 School-level behaviour lives in **Settings** inside the app (per school), not in env. Examples: late fees, grace days, gateway choice, edit window, brand colour.
 
@@ -135,6 +136,14 @@ School-level behaviour lives in **Settings** inside the app (per school), not in
 3. In the app, go to **Settings → Payments → Payment gateway** and choose **Razorpay**. This is set per school.
 
 The app verifies every payment signature on the server. The webhook also records payments if the parent closes the app mid-payment. Duplicates are ignored.
+
+## School buses
+
+- Create each driver under **Staff & roles** with the **Driver** role, then add routes, stops and students under **School buses**.
+- The driver uses the web app on their phone. Location is sent only while a trip is running **and the app is open with the screen on**; a locked phone stops sending. Keep the phone charging in the bus.
+- Location needs HTTPS and the header `Permissions-Policy: geolocation=(self)` (set in `deploy/Caddyfile`).
+- Only the latest position of a running trip is stored, and it is removed when the trip ends.
+- Parents' phones load map images from the tile server, which therefore sees which map area they look at.
 
 ## Backups & monitoring
 

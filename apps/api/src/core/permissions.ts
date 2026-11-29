@@ -29,6 +29,8 @@ export const PERMISSIONS = {
   'messages.use': 'Exchange messages with parents',
   'pickup.verify': 'Check pickup passes and hand over children',
   'hr.manage': 'Mark staff attendance and approve staff leave',
+  'transport.manage': 'Manage bus routes and riders, see running buses',
+  'transport.drive': 'Run bus trips and mark who got on and off',
   'circulars.read': 'Read circulars',
   'circulars.write': 'Publish circulars',
   'reports.read': 'View and export reports',
@@ -59,7 +61,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
     permissions: [
       'dashboard.read', 'settings.read', 'users.read', 'academics.read', 'students.read', 'students.export',
       'attendance.read', 'attendance.mark', 'attendance.mark_any', 'fees.read', 'circulars.read',
-      'timetable.manage', 'homework.write', 'leave.decide', 'exams.manage', 'marks.enter', 'messages.use', 'hr.manage', 'pickup.verify',
+      'timetable.manage', 'homework.write', 'leave.decide', 'exams.manage', 'marks.enter', 'messages.use', 'hr.manage', 'pickup.verify', 'transport.manage',
       'circulars.write', 'reports.read', 'audit.read',
     ],
   },
@@ -77,6 +79,12 @@ export const SYSTEM_ROLES: SystemRole[] = [
     name: 'Teacher',
     description: 'Marks attendance, gives homework and reads circulars.',
     permissions: ['dashboard.read', 'academics.read', 'students.read', 'attendance.read', 'attendance.mark', 'circulars.read', 'homework.write', 'leave.decide', 'marks.enter', 'messages.use', 'pickup.verify'],
+  },
+  {
+    key: 'driver',
+    name: 'Driver',
+    description: 'Runs bus trips and marks who got on and off.',
+    permissions: ['transport.drive', 'circulars.read'],
   },
   {
     key: 'parent',

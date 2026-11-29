@@ -41,6 +41,10 @@ const MessagesPage = lazy(() => import('./features/messages/MessagesPage'));
 const HrPage = lazy(() => import('./features/hr/HrPage'));
 const PickupPage = lazy(() => import('./features/pickup/PickupPage'));
 const IntegrationsPage = lazy(() => import('./features/platform/IntegrationsPage'));
+const DriverPage = lazy(() => import('./features/transport/DriverPage'));
+const TransportPage = lazy(() => import('./features/transport/TransportPage'));
+const ParentBus = lazy(() => import('./features/transport/ParentBus'));
+const AskPage = lazy(() => import('./features/ask/AskPage'));
 
 function Guard({ perm, children }: { perm: string[]; children: ReactNode }) {
   const { can } = useAuth();
@@ -90,6 +94,7 @@ export function App() {
       <Route path="/leaves" element={<LeavePage />} />
       <Route path="/results" element={<ParentResults />} />
       <Route path="/pickup" element={<PickupPage />} />
+      <Route path="/bus" element={<ParentBus />} />
       <Route path="/messages" element={<MessagesPage />} />
       <Route path="/circulars" element={<CircularsPage />} />
       <Route path="/circulars/:id" element={<CircularDetail />} />
@@ -99,7 +104,11 @@ export function App() {
     </>
   ) : (
     <>
-      <Route path="/" element={<Dashboard />} />
+      {/* A driver has no dashboard: their home is the trip screen. */}
+      <Route path="/" element={!auth.can('dashboard.read') && auth.can('transport.drive') ? <DriverPage /> : <Dashboard />} />
+      <Route path="/drive" element={<Guard perm={['transport.drive']}><DriverPage /></Guard>} />
+      <Route path="/transport" element={<Guard perm={['transport.manage']}><TransportPage /></Guard>} />
+      <Route path="/ask" element={<Guard perm={['reports.read']}><AskPage /></Guard>} />
       <Route path="/students" element={<Guard perm={['students.read']}><StudentsPage /></Guard>} />
       <Route path="/students/:id" element={<Guard perm={['students.read']}><StudentDetail /></Guard>} />
       <Route path="/attendance" element={<Guard perm={['attendance.read']}><AttendancePage /></Guard>} />

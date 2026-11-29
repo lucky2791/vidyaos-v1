@@ -55,3 +55,27 @@ export async function draftCircular(rc: Runtime, input: { schoolName: string; in
     throw readable(err);
   }
 }
+
+/** "Ask Vidya": answers a staff member's question from class-wise totals only (see summary.ts). */
+export async function answerQuestion(rc: Runtime, input: { question: string; summary: unknown }) {
+  const haiku = rc.AI_MODEL.startsWith('claude-haiku');
+  try {
+    const response = await clientFor(rc).beta.messages.create({
+      model: rc.AI_MODEL,
+      max_tokens: 16000,
+      ...(haiku ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
+      output_config: { effort: 'low' },
+      system:
+        'You are Vidya, an assistant for the staff who run an Indian school. Answer from the school summary given in the message. ' +
+        'It holds class-wise totals only, with amounts in rupees. If it cannot answer the question, say what is missing and which VidyaOS screen to check. ' +
+        'Never invent figures or names. Reply in the language of the question (English, Hindi or Hinglish), in plain text without Markdown, in at most 150 words.',
+      messages: [{ role: 'user', content: `School summary (JSON):\n${JSON.stringify(input.summary)}\n\nQuestion: ${input.question}` }],
+    });
+    if (response.stop_reason === 'refusal') throw new AppError(422, 'AI_DECLINED', 'The AI declined to answer this. Please word it differently.');
+    const text = response.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim();
+    if (!text) throw new AppError(502, 'AI_ERROR', 'No answer came back. Please try again.');
+    return text.slice(0, 6000);
+  } catch (err) {
+    throw readable(err);
+  }
+}

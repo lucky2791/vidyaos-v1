@@ -46,6 +46,7 @@ import { hrRoutes } from './modules/hr/hr.routes.js';
 import { pickupRoutes } from './modules/pickup/pickup.routes.js';
 import { integrationsRoutes } from './modules/integrations/integrations.routes.js';
 import { aiRoutes } from './modules/ai/ai.routes.js';
+import { transportRoutes } from './modules/transport/transport.routes.js';
 
 export const API_VERSION = '1.0.0';
 
@@ -65,7 +66,9 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   app.decorate('deps', { db, config, cache });
   // A change made by anyone in a school makes that school's cached summaries stale.
   app.addHook('onSend', async (req, reply, payload) => {
-    if (req.method !== 'GET' && reply.statusCode < 400 && req.auth?.schoolId) cache.clear(req.auth.schoolId);
+    // A running bus sends its position every few seconds; no cached summary depends on it.
+    const changes = req.method !== 'GET' && !req.routeOptions.url?.endsWith('/location');
+    if (changes && reply.statusCode < 400 && req.auth?.schoolId) cache.clear(req.auth.schoolId);
     return payload;
   });
   app.addHook('onClose', async () => { if (!opts.db) await db.close(); });
@@ -159,7 +162,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   const modules = [
     authRoutes, schoolsRoutes, settingsRoutes, usersRoutes, academicsRoutes, studentsRoutes,
     attendanceRoutes, feesRoutes, paymentsRoutes, circularsRoutes, notificationsRoutes,
-    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes,
+    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes,
   ];
   for (const m of modules) await app.register(m, { prefix: '/api' });
 

@@ -186,6 +186,7 @@
 | `GET` | `/api/parent/children/{id}/pickup-passes` | Pickup passes of my child from today |
 | `POST` | `/api/parent/children/{id}/pickup-passes` | Make a pickup pass |
 | `POST` | `/api/parent/pickup-passes/{id}/cancel` | Cancel an unused pickup pass |
+| `GET` | `/api/parent/children/{id}/bus` | Bus route of my child and the running trip |
 
 ## Dashboard
 
@@ -296,3 +297,23 @@
 | --- | --- | --- |
 | `GET` | `/api/ai/status` | Is AI set up, and how many requests are left this month |
 | `POST` | `/api/ai/circular-draft` | Draft a circular (a person must check it before publishing) |
+| `POST` | `/api/ai/ask` | Ask Vidya about the school (only class-wise totals are sent to the AI) |
+
+## Transport
+
+| Method | Path | Summary |
+| --- | --- | --- |
+| `GET` | `/api/transport/routes` | Bus routes with riders count and any running trip |
+| `POST` | `/api/transport/routes` | Add a bus route |
+| `GET` | `/api/transport/drivers` | Staff who can be given a route |
+| `PUT` | `/api/transport/routes/{id}` | Edit a bus route |
+| `DELETE` | `/api/transport/routes/{id}` | Delete a bus route (its riders are removed) |
+| `GET` | `/api/transport/routes/{id}` | Stops and riders of a route |
+| `PUT` | `/api/transport/routes/{id}/stops` | Save the stops of a route, in order |
+| `PUT` | `/api/transport/riders/{id}` | Put a student on a route (moves them if they were on another) |
+| `DELETE` | `/api/transport/riders/{id}` | Take a student off the bus |
+| `GET` | `/api/driver/today` | My routes, and the trip I am running |
+| `POST` | `/api/driver/trips` | Start a trip on my route |
+| `POST` | `/api/driver/trips/{id}/location` | Send the bus position of my running trip |
+| `PUT` | `/api/driver/trips/{id}/riders/{studentId}` | Mark a rider as on board, got off, or not coming (null clears) |
+| `POST` | `/api/driver/trips/{id}/end` | End my trip (its location is removed) |
