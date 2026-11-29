@@ -1,0 +1,116 @@
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { useAuth } from './lib/auth';
+import { useIsMobile } from './lib/hooks';
+import { DesktopShell, MobileShell } from './layout/Shell';
+import { Empty, Spinner } from './ui';
+import { LoginPage } from './features/auth/LoginPage';
+
+// Screens are split into chunks; the service worker precaches all of them for offline use.
+const Dashboard = lazy(() => import('./features/dashboard/Dashboard'));
+const ParentHome = lazy(() => import('./features/parent/ParentHome'));
+const ParentAttendance = lazy(() => import('./features/parent/ParentAttendance'));
+const ParentFees = lazy(() => import('./features/parent/ParentFees'));
+const StudentsPage = lazy(() => import('./features/students/StudentsPage'));
+const StudentDetail = lazy(() => import('./features/students/StudentDetail'));
+const AttendancePage = lazy(() => import('./features/attendance/AttendancePage'));
+const MarkAttendance = lazy(() => import('./features/attendance/MarkAttendance'));
+const InvoicesPage = lazy(() => import('./features/fees/InvoicesPage'));
+const InvoiceDetail = lazy(() => import('./features/fees/InvoiceDetail'));
+const PaymentsPage = lazy(() => import('./features/fees/PaymentsPage'));
+const FeeStructurePage = lazy(() => import('./features/fees/FeeStructurePage'));
+const CircularsPage = lazy(() => import('./features/circulars/CircularsPage'));
+const CircularDetail = lazy(() => import('./features/circulars/CircularDetail'));
+const ReportsPage = lazy(() => import('./features/reports/ReportsPage'));
+const StaffPage = lazy(() => import('./features/staff/StaffPage'));
+const AcademicsPage = lazy(() => import('./features/academics/AcademicsPage'));
+const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
+const AuditPage = lazy(() => import('./features/audit/AuditPage'));
+const NotificationsPage = lazy(() => import('./features/notifications/NotificationsPage'));
+const AccountPage = lazy(() => import('./features/account/AccountPage'));
+const MorePage = lazy(() => import('./features/account/MorePage'));
+const SchoolsPage = lazy(() => import('./features/platform/SchoolsPage'));
+
+function Guard({ perm, children }: { perm: string[]; children: ReactNode }) {
+  const { can } = useAuth();
+  if (!can(...perm)) return <Empty title="No access">Your role does not include this section. Ask your school admin if you need it.</Empty>;
+  return <>{children}</>;
+}
+
+/** The service worker asks an open window to navigate (notification tap). */
+function useSwNavigation() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const h = (e: MessageEvent) => {
+      if (e.data?.type === 'NAVIGATE') navigate(new URL(e.data.url).pathname + new URL(e.data.url).search);
+    };
+    navigator.serviceWorker?.addEventListener('message', h);
+    return () => navigator.serviceWorker?.removeEventListener('message', h);
+  }, [navigate]);
+}
+
+export function App() {
+  const auth = useAuth();
+  const mobile = useIsMobile();
+  useSwNavigation();
+
+  if (auth.status === 'loading') {
+    return <div style={{ display: 'grid', placeItems: 'center', height: '100dvh' }}><img src="/icons/logo-full.png" alt="VidyaOS" style={{ width: 220, opacity: 0.95 }} /></div>;
+  }
+  if (auth.status === 'anon') {
+    return <Routes><Route path="*" element={<LoginPage />} /></Routes>;
+  }
+
+  const Shell = mobile ? MobileShell : DesktopShell;
+  const routes = auth.isPlatform ? (
+    <>
+      <Route path="/" element={<SchoolsPage />} />
+      <Route path="/account" element={<AccountPage />} />
+      <Route path="/more" element={<MorePage />} />
+    </>
+  ) : auth.isParent ? (
+    <>
+      <Route path="/" element={<ParentHome />} />
+      <Route path="/attendance" element={<ParentAttendance />} />
+      <Route path="/fees" element={<ParentFees />} />
+      <Route path="/circulars" element={<CircularsPage />} />
+      <Route path="/circulars/:id" element={<CircularDetail />} />
+      <Route path="/notifications" element={<NotificationsPage />} />
+      <Route path="/account" element={<AccountPage />} />
+      <Route path="/more" element={<MorePage />} />
+    </>
+  ) : (
+    <>
+      <Route path="/" element={<Dashboard />} />
+      <Route path="/students" element={<Guard perm={['students.read']}><StudentsPage /></Guard>} />
+      <Route path="/students/:id" element={<Guard perm={['students.read']}><StudentDetail /></Guard>} />
+      <Route path="/attendance" element={<Guard perm={['attendance.read']}><AttendancePage /></Guard>} />
+      <Route path="/attendance/mark/:sectionId" element={<Guard perm={['attendance.read']}><MarkAttendance /></Guard>} />
+      <Route path="/fees" element={<Guard perm={['fees.read']}><InvoicesPage /></Guard>} />
+      <Route path="/fees/invoices/:id" element={<Guard perm={['fees.read']}><InvoiceDetail /></Guard>} />
+      <Route path="/fees/payments" element={<Guard perm={['fees.read']}><PaymentsPage /></Guard>} />
+      <Route path="/fees/structure" element={<Guard perm={['fees.read']}><FeeStructurePage /></Guard>} />
+      <Route path="/circulars" element={<Guard perm={['circulars.read']}><CircularsPage /></Guard>} />
+      <Route path="/circulars/:id" element={<Guard perm={['circulars.read']}><CircularDetail /></Guard>} />
+      <Route path="/reports" element={<Guard perm={['reports.read', 'attendance.read']}><ReportsPage /></Guard>} />
+      <Route path="/staff" element={<Guard perm={['users.read']}><StaffPage /></Guard>} />
+      <Route path="/academics" element={<Guard perm={['academics.read']}><AcademicsPage /></Guard>} />
+      <Route path="/settings" element={<Guard perm={['settings.read']}><SettingsPage /></Guard>} />
+      <Route path="/audit" element={<Guard perm={['audit.read']}><AuditPage /></Guard>} />
+      <Route path="/notifications" element={<NotificationsPage />} />
+      <Route path="/account" element={<AccountPage />} />
+      <Route path="/more" element={<MorePage />} />
+    </>
+  );
+
+  return (
+    <Shell>
+      <Suspense fallback={<Spinner />}>
+        <Routes>
+          {routes}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </Shell>
+  );
+}

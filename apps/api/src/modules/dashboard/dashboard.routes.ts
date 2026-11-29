@@ -1,0 +1,105 @@
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { authOf, can, requirePerm, schoolOf, withTenant } from '../../core/context.js';
+import { addDays, todayIn } from '../../core/util.js';
+import { getSettings } from '../settings/settings.service.js';
+
+export const dashboardRoutes: FastifyPluginAsyncZod = async (app) => {
+  app.addHook('onRequest', app.authenticate);
+
+  app.get('/dashboard', {
+    preHandler: requirePerm('dashboard.read'),
+    schema: { tags: ['Dashboard'], summary: 'Role-aware dashboard: school KPIs, fee and attendance trends, teacher worklist' },
+  }, async (req) => withTenant(req, async (tx) => {
+    const a = authOf(req);
+    const schoolId = schoolOf(req);
+    const s = await getSettings(tx, schoolId, ['school.timezone', 'attendance.low_threshold_percent']);
+    const today = todayIn(s['school.timezone']);
+    const monthStart = today.slice(0, 8) + '01';
+    const out: Record<string, unknown> = { today };
+
+    // ── Attendance (everyone with attendance.read) ─────────────────────────
+    if (can(a, 'attendance.read')) {
+      const mine = !can(a, 'attendance.mark_any') && a.roleKey === 'teacher';
+      const sections = await tx<any[]>`
+        select se.id, se.name, c.name as class_name, c.grade,
+          (select count(*)::int from students st where st.section_id = se.id and st.status = 'active') as total,
+          (select count(*)::int from attendance at where at.section_id = se.id and at.date = ${today}) as marked,
+          (select count(*)::int from attendance at where at.section_id = se.id and at.date = ${today} and at.status in ('P','L','H')) as present
+        from sections se join classes c on c.id = se.class_id
+        where ${mine ? tx`se.class_teacher_id = ${a.userId}` : tx`true`} order by c.grade, se.name`;
+      const [holiday] = await tx`select name from holidays where date = ${today}`;
+      const totals = sections.reduce((t, x) => ({ total: t.total + x.total, marked: t.marked + x.marked, present: t.present + x.present }), { total: 0, marked: 0, present: 0 });
+      const trend = await tx`
+        select a.date, round(100.0 * count(*) filter (where a.status in ('P','L','H')) / nullif(count(*), 0), 1) as percent
+        from attendance a join sections se on se.id = a.section_id
+        where a.date between ${addDays(today, -29)} and ${today} ${mine ? tx`and se.class_teacher_id = ${a.userId}` : tx``}
+        group by a.date order by a.date`;
+      const lowAttendance = await tx<any[]>`
+        select st.id, st.first_name, st.last_name, c.name as class_name, se.name as section_name,
+               round(100.0 * count(*) filter (where a.status in ('P','L','H')) / count(*), 1) as percent
+        from attendance a join students st on st.id = a.student_id join classes c on c.id = st.class_id join sections se on se.id = st.section_id
+        where a.date between ${addDays(today, -29)} and ${today} and st.status = 'active' ${mine ? tx`and se.class_teacher_id = ${a.userId}` : tx``}
+        group by st.id, c.name, c.grade, se.name having 100.0 * count(*) filter (where a.status in ('P','L','H')) / count(*) < ${s['attendance.low_threshold_percent']}
+        order by percent limit 8`;
+      out.attendance = {
+        holiday: holiday?.name ?? null,
+        sectionsTotal: sections.length,
+        sectionsMarked: sections.filter((x) => x.total > 0 && x.marked >= x.total).length,
+        studentsMarked: totals.marked,
+        studentsTotal: totals.total,
+        presentPercent: totals.marked ? Math.round((1000 * totals.present) / totals.marked) / 10 : null,
+        sections: sections.map(({ grade, ...x }) => x),
+        trend,
+        lowAttendance,
+        lowThreshold: s['attendance.low_threshold_percent'],
+      };
+    }
+
+    // ── Students ──────────────────────────────────────────────────────────
+    if (can(a, 'students.read')) {
+      const [st] = await tx<any[]>`
+        select count(*) filter (where status = 'active')::int as active,
+               count(*) filter (where status = 'active' and admitted_on >= ${monthStart})::int as new_this_month,
+               count(*) filter (where status = 'active' and gender = 'F')::int as girls,
+               count(*) filter (where status = 'active' and gender = 'M')::int as boys
+        from students`;
+      const byClass = await tx`
+        select c.name, count(st.id)::int as students from classes c left join students st on st.class_id = c.id and st.status = 'active'
+        group by c.id order by c.grade`;
+      out.students = { ...st, byClass };
+    }
+
+    // ── Fees ──────────────────────────────────────────────────────────────
+    if (can(a, 'fees.read')) {
+      const [f] = await tx<any[]>`
+        select
+          (select coalesce(sum(amount_paise), 0) from payments where paid_at >= ${monthStart}::date) as collected_month_paise,
+          (select coalesce(sum(amount_paise), 0) from payments where paid_at >= ${today}::date) as collected_today_paise,
+          (select coalesce(sum(subtotal_paise + late_fee_paise - discount_paise - paid_paise), 0) from invoices where status in ('due','partial','overdue')) as outstanding_paise,
+          (select coalesce(sum(subtotal_paise + late_fee_paise - discount_paise - paid_paise), 0) from invoices where status = 'overdue') as overdue_paise,
+          (select count(distinct student_id)::int from invoices where status = 'overdue') as overdue_students,
+          (select coalesce(sum(subtotal_paise + late_fee_paise - discount_paise), 0) from invoices where status <> 'cancelled' and issue_date >= ${monthStart}::date) as billed_month_paise`;
+      const monthly = await tx`
+        select to_char(m, 'YYYY-MM') as month, to_char(m, 'Mon') as label,
+          coalesce((select sum(amount_paise) from payments p where date_trunc('month', p.paid_at) = m), 0) as collected_paise
+        from generate_series(date_trunc('month', ${today}::date) - interval '5 months', date_trunc('month', ${today}::date), interval '1 month') m
+        order by m`;
+      const methods = await tx`select method, count(*)::int as count, sum(amount_paise) as amount_paise from payments where paid_at >= ${monthStart}::date group by method order by amount_paise desc`;
+      const recent = await tx`
+        select p.id, p.receipt_no, p.amount_paise, p.method, p.paid_at, st.first_name, st.last_name, c.name as class_name
+        from payments p join students st on st.id = p.student_id join classes c on c.id = st.class_id order by p.paid_at desc limit 6`;
+      const defaulters = await tx`
+        select st.id, st.first_name, st.last_name, c.name as class_name, se.name as section_name,
+               sum(i.subtotal_paise + i.late_fee_paise - i.discount_paise - i.paid_paise) as due_paise, min(i.due_date) as oldest_due
+        from invoices i join students st on st.id = i.student_id join classes c on c.id = st.class_id join sections se on se.id = st.section_id
+        where i.status = 'overdue' group by st.id, c.name, se.name order by due_paise desc limit 6`;
+      out.fees = { ...f, monthly, methods, recent, defaulters };
+    }
+
+    // ── Comms ─────────────────────────────────────────────────────────────
+    const [{ unread }] = await tx<{ unread: number }[]>`select count(*)::int as unread from notifications where user_id = ${a.userId} and read_at is null`;
+    const circulars = await tx`select id, title, priority, published_at from circulars order by published_at desc limit 4`;
+    out.comms = { unreadNotifications: unread, circulars };
+    return out;
+  }));
+};

@@ -1,0 +1,173 @@
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import cookie from '@fastify/cookie';
+import jwt from '@fastify/jwt';
+import rateLimit from '@fastify/rate-limit';
+import swagger from '@fastify/swagger';
+import swaggerUi from '@fastify/swagger-ui';
+import fastifyStatic from '@fastify/static';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import {
+  hasZodFastifySchemaValidationErrors,
+  jsonSchemaTransform,
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
+import type { Config } from './config.js';
+import { Db, createSql } from './core/db.js';
+import { AppError, fromPgError, unauthorized } from './core/errors.js';
+import type { AuthContext } from './core/context.js';
+import { PARENT_ROLE } from './core/permissions.js';
+import { authRoutes } from './modules/auth/auth.routes.js';
+import { schoolsRoutes } from './modules/schools/schools.routes.js';
+import { settingsRoutes } from './modules/settings/settings.routes.js';
+import { usersRoutes } from './modules/users/users.routes.js';
+import { academicsRoutes } from './modules/academics/academics.routes.js';
+import { studentsRoutes } from './modules/students/students.routes.js';
+import { attendanceRoutes } from './modules/attendance/attendance.routes.js';
+import { feesRoutes } from './modules/fees/fees.routes.js';
+import { paymentsRoutes } from './modules/fees/payments.routes.js';
+import { circularsRoutes } from './modules/comms/circulars.routes.js';
+import { notificationsRoutes } from './modules/comms/notifications.routes.js';
+import { dashboardRoutes } from './modules/dashboard/dashboard.routes.js';
+import { reportsRoutes } from './modules/reports/reports.routes.js';
+import { auditRoutes } from './modules/audit/audit.routes.js';
+import { parentRoutes } from './modules/parent/parent.routes.js';
+
+export const API_VERSION = '1.0.0';
+
+export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean } = {}): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: opts.logger === false ? false : { level: config.LOG_LEVEL, redact: ['req.headers.authorization', 'req.headers.cookie'] },
+    trustProxy: true,
+    bodyLimit: 5 * 1024 * 1024,
+    genReqId: () => crypto.randomUUID(),
+  }).withTypeProvider<ZodTypeProvider>();
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  const db = opts.db ?? new Db(createSql(config.DATABASE_URL_APP, config.DB_POOL_MAX));
+  app.decorate('deps', { db, config });
+  app.addHook('onClose', async () => { if (!opts.db) await db.close(); });
+
+  // ── Security & platform plugins ──────────────────────────────────────────
+  await app.register(helmet, { contentSecurityPolicy: false, crossOriginEmbedderPolicy: false });
+  await app.register(cors, { origin: config.CORS_ORIGINS.split(',').map((s) => s.trim()), credentials: true });
+  await app.register(cookie);
+  await app.register(jwt, { secret: config.JWT_SECRET, sign: { expiresIn: config.JWT_ACCESS_TTL } });
+  await app.register(rateLimit, { global: true, max: config.NODE_ENV === 'test' ? 100_000 : config.API_RATE_LIMIT_PER_MIN, timeWindow: '1 minute' });
+
+  await app.register(swagger, {
+    openapi: {
+      info: {
+        title: 'VidyaOS API',
+        version: API_VERSION,
+        description:
+          'School management SaaS API. Authenticate with `POST /api/auth/login`, then send `Authorization: Bearer <accessToken>`. ' +
+          'Money is always in paise (₹1 = 100). Dates are `YYYY-MM-DD` in the school time zone.',
+      },
+      servers: [{ url: '/' }],
+      components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
+      security: [{ bearer: [] }],
+    },
+    transform: jsonSchemaTransform,
+  });
+  await app.register(swaggerUi, { routePrefix: '/api/docs' });
+
+  // ── Authentication: verify JWT, then load the current user fresh from the DB ──
+  app.decorateRequest('auth', null as unknown as AuthContext);
+  app.decorate('authenticate', async (req) => {
+    let payload: { sub: string };
+    try {
+      payload = await req.jwtVerify<{ sub: string }>();
+    } catch {
+      throw unauthorized();
+    }
+    const [row] = await db.system((tx) => tx<any[]>`
+      select u.id, u.school_id, u.name, u.status, u.is_platform_admin, r.key as role_key,
+             coalesce(r.permissions, '{}') as permissions, s.status as school_status
+      from users u
+      left join roles r on r.id = u.role_id
+      left join schools s on s.id = u.school_id
+      where u.id = ${payload.sub}`);
+    if (!row || row.status !== 'active') throw unauthorized('Your account is disabled.');
+    if (row.schoolId && row.schoolStatus !== 'active') throw new AppError(403, 'SCHOOL_SUSPENDED', 'This school account is suspended.');
+    req.auth = {
+      userId: row.id,
+      schoolId: row.schoolId,
+      name: row.name,
+      roleKey: row.roleKey,
+      permissions: new Set(row.permissions),
+      isPlatformAdmin: row.isPlatformAdmin,
+      isParent: row.roleKey === PARENT_ROLE,
+    };
+  });
+
+  // Treat empty query-string values (?classId=) as "not given".
+  app.addHook('preValidation', async (req) => {
+    const q = req.query as Record<string, unknown> | undefined;
+    if (q && typeof q === 'object') for (const k of Object.keys(q)) if (q[k] === '') delete q[k];
+  });
+
+  // ── Errors: one JSON shape { error: { code, message, details? } } ─────────
+  app.setErrorHandler((err: FastifyError, req, reply) => {
+    if (hasZodFastifySchemaValidationErrors(err)) {
+      const fields: Record<string, string> = {};
+      for (const v of err.validation) {
+        const p = (v.instancePath || '').replace(/^\//, '').replace(/\//g, '.') || String((v.params as any)?.issue?.path?.join('.') ?? '');
+        fields[p || '_'] = v.message ?? 'Invalid value';
+      }
+      return reply.status(400).send({ error: { code: 'VALIDATION', message: 'Please check the highlighted fields.', details: { fields } } });
+    }
+    const known = err instanceof AppError ? err : fromPgError(err);
+    if (known) {
+      return reply.status(known.status).send({ error: { code: known.code, message: known.message, details: known.details } });
+    }
+    if (err.statusCode && err.statusCode < 500) {
+      return reply.status(err.statusCode).send({ error: { code: err.code ?? 'BAD_REQUEST', message: err.message } });
+    }
+    req.log.error({ err }, 'unhandled error');
+    return reply.status(500).send({ error: { code: 'INTERNAL', message: 'Something went wrong. Please try again.' } });
+  });
+
+  // ── Routes ───────────────────────────────────────────────────────────────
+  app.get('/api/health', { schema: { hide: true } }, async () => {
+    await db.sql`select 1`;
+    return { ok: true, version: API_VERSION, time: new Date().toISOString() };
+  });
+
+  const modules = [
+    authRoutes, schoolsRoutes, settingsRoutes, usersRoutes, academicsRoutes, studentsRoutes,
+    attendanceRoutes, feesRoutes, paymentsRoutes, circularsRoutes, notificationsRoutes,
+    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes,
+  ];
+  for (const m of modules) await app.register(m, { prefix: '/api' });
+
+  // ── Optional: serve the built PWA from the same origin (single-container deploy) ──
+  if (config.SERVE_WEB_DIST && existsSync(config.SERVE_WEB_DIST)) {
+    const root = path.resolve(config.SERVE_WEB_DIST);
+    await app.register(fastifyStatic, {
+      root,
+      wildcard: false,
+      setHeaders: (res, file) => {
+        if (file.endsWith('sw.js') || file.endsWith('.webmanifest') || file.endsWith('index.html')) {
+          (res as any).setHeader('Cache-Control', 'no-cache');
+        } else if (file.includes(`${path.sep}assets${path.sep}`)) {
+          (res as any).setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+      },
+    });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith('/api/')) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Route not found.' } });
+      return reply.header('Cache-Control', 'no-cache').sendFile('index.html');
+    });
+  } else {
+    app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Route not found.' } }));
+  }
+
+  return app;
+}

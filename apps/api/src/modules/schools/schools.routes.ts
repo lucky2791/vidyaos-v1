@@ -1,0 +1,97 @@
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { authOf, requirePerm, requirePlatform, schoolOf, withTenant } from '../../core/context.js';
+import { notFound } from '../../core/errors.js';
+import { audit, isoDate } from '../../core/util.js';
+import { provisionSchool } from './schools.service.js';
+
+const schoolBody = z.object({
+  name: z.string().min(3).max(120),
+  board: z.string().max(40).default('CBSE'),
+  city: z.string().max(80).optional(),
+  state: z.string().max(80).optional(),
+  address: z.string().max(300).optional(),
+  phone: z.string().max(20).optional(),
+  email: z.string().email().optional().or(z.literal('').transform(() => undefined)),
+});
+
+export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
+  const { db } = app.deps;
+  app.addHook('onRequest', app.authenticate);
+  const tags = ['Schools (platform)'];
+
+  // ── Platform admin: all tenants ─────────────────────────────────────────
+  app.get('/platform/schools', {
+    preHandler: requirePlatform,
+    schema: { tags, summary: 'List all schools with usage', querystring: z.object({ q: z.string().optional() }) },
+  }, async (req) => db.system((tx) => tx`
+    select s.id, s.code, s.name, s.city, s.state, s.board, s.plan, s.status, s.created_at,
+      (select count(*)::int from students st where st.school_id = s.id and st.status = 'active') as students,
+      (select count(*)::int from users u join roles r on r.id = u.role_id where u.school_id = s.id and r.key <> 'parent') as staff,
+      (select coalesce(sum(amount_paise), 0) from payments p where p.school_id = s.id and p.paid_at > now() - interval '30 days') as collected_30d_paise
+    from schools s
+    where ${req.query.q ? tx`(s.name ilike ${'%' + req.query.q + '%'} or s.code ilike ${'%' + req.query.q + '%'})` : tx`true`}
+    order by s.created_at desc`));
+
+  app.post('/platform/schools', {
+    preHandler: requirePlatform,
+    schema: {
+      tags, summary: 'Onboard a new school (creates roles, academic year and admin account)',
+      body: schoolBody.extend({
+        code: z.string().regex(/^[A-Za-z0-9-]{3,20}$/),
+        plan: z.enum(['trial', 'standard', 'premium']).default('trial'),
+        admin: z.object({ name: z.string().min(2), email: z.string().email(), phone: z.string().optional(), password: z.string().min(8) }),
+        academicYear: z.object({ name: z.string().min(4), startsOn: isoDate, endsOn: isoDate }),
+      }),
+    },
+  }, async (req, reply) => {
+    const a = authOf(req);
+    const result = await db.system(async (tx) => {
+      const r = await provisionSchool(tx, req.body);
+      await audit(tx, req, { schoolId: r.schoolId, userId: a.userId, action: 'school.created', entity: 'school', entityId: r.schoolId, meta: { code: req.body.code } });
+      return r;
+    });
+    return reply.status(201).send(result);
+  });
+
+  app.patch('/platform/schools/:id', {
+    preHandler: requirePlatform,
+    schema: {
+      tags, summary: 'Suspend / reactivate a school or change plan',
+      params: z.object({ id: z.string().uuid() }),
+      body: z.object({ status: z.enum(['active', 'suspended']).optional(), plan: z.enum(['trial', 'standard', 'premium']).optional() }),
+    },
+  }, async (req) => db.system(async (tx) => {
+    const [row] = await tx`
+      update schools set status = coalesce(${req.body.status ?? null}, status), plan = coalesce(${req.body.plan ?? null}, plan)
+      where id = ${req.params.id} returning id, status, plan`;
+    if (!row) throw notFound('School');
+    await audit(tx, req, { schoolId: req.params.id, userId: authOf(req).userId, action: 'school.updated', entity: 'school', entityId: req.params.id, meta: req.body });
+    return row;
+  }));
+
+  // ── School admin: own school profile ────────────────────────────────────
+  app.get('/school', { schema: { tags: ['School'], summary: 'Own school profile' } }, async (req) => {
+    schoolOf(req);
+    return withTenant(req, async (tx) => {
+      const [s] = await tx`select id, code, name, board, city, state, address, phone, email, plan, status, created_at from schools where id = app_school_id()`;
+      return s;
+    });
+  });
+
+  app.put('/school', {
+    preHandler: requirePerm('settings.write'),
+    schema: { tags: ['School'], summary: 'Update own school profile', body: schoolBody },
+  }, async (req) => {
+    const schoolId = schoolOf(req);
+    return withTenant(req, async (tx) => {
+      const b = req.body;
+      const [s] = await tx`
+        update schools set name = ${b.name}, board = ${b.board}, city = ${b.city ?? null}, state = ${b.state ?? null},
+          address = ${b.address ?? null}, phone = ${b.phone ?? null}, email = ${b.email ?? null}
+        where id = ${schoolId} returning id, code, name, board, city, state, address, phone, email`;
+      await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'school.profile_updated', entity: 'school', entityId: schoolId });
+      return s;
+    });
+  });
+};

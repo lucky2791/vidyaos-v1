@@ -1,0 +1,140 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { api, OfflineError, refreshAccessToken, tokenStore } from './api';
+import { clearPersistedCache } from './query';
+import { unsubscribePush } from './push';
+
+export interface Me {
+  user: { id: string; name: string; email: string | null; phone: string | null; designation: string | null; lastLoginAt: string | null };
+  role: { key: string; name: string };
+  permissions: string[];
+  school: { id: string; name: string; code: string; city: string | null; board: string } | null;
+  settings: Record<string, any> | null;
+  children: { id: string; firstName: string; lastName: string; admissionNo: string; gender: string; className: string; sectionName: string; relation: string }[];
+  sections: { id: string; name: string; className: string; classId: string }[];
+}
+
+export interface Profile { userId: string; schoolId: string | null; schoolName: string | null; role: string | null; name: string }
+type LoginResponse = { accessToken: string } | { needsProfile: true; profiles: Profile[] };
+
+interface AuthState {
+  status: 'loading' | 'anon' | 'ready';
+  me: Me | null;
+  offlineSession: boolean;
+  can: (...perms: string[]) => boolean;
+  isParent: boolean;
+  isPlatform: boolean;
+  login: (identifier: string, password: string, schoolId?: string) => Promise<Profile[] | null>;
+  requestOtp: (phone: string) => Promise<{ devCode?: string; expiresIn: number }>;
+  verifyOtp: (phone: string, code: string, schoolId?: string) => Promise<Profile[] | null>;
+  logout: () => Promise<void>;
+  reload: () => Promise<void>;
+}
+
+const Ctx = createContext<AuthState | null>(null);
+const ME_KEY = 'vos.me';
+
+function applyBrand(me: Me | null) {
+  const color = me?.settings?.['branding.primary_color'];
+  document.documentElement.style.setProperty('--brand', color || '#2D5BFF');
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
+  const [status, setStatus] = useState<AuthState['status']>('loading');
+  const [me, setMe] = useState<Me | null>(null);
+  const [offlineSession, setOfflineSession] = useState(false);
+
+  const loadMe = useCallback(async () => {
+    const data = await api<Me>('/auth/me');
+    localStorage.setItem(ME_KEY, JSON.stringify(data));
+    setMe(data);
+    applyBrand(data);
+    setOfflineSession(false);
+    setStatus('ready');
+  }, []);
+
+  const reset = useCallback(async () => {
+    tokenStore.set(null);
+    localStorage.removeItem(ME_KEY);
+    qc.clear();
+    await clearPersistedCache();
+    setMe(null);
+    applyBrand(null);
+    setStatus('anon');
+  }, [qc]);
+
+  // Boot: restore the session from the refresh cookie; offline → use the cached profile.
+  useEffect(() => {
+    (async () => {
+      try {
+        const token = await refreshAccessToken();
+        if (!token) return reset();
+        await loadMe();
+      } catch (err) {
+        const cached = localStorage.getItem(ME_KEY);
+        if (err instanceof OfflineError && cached) {
+          const data = JSON.parse(cached) as Me;
+          setMe(data);
+          applyBrand(data);
+          setOfflineSession(true);
+          setStatus('ready');
+        } else {
+          await reset();
+        }
+      }
+    })();
+  }, [loadMe, reset]);
+
+  // When the connection comes back after an offline start, finish signing in.
+  useEffect(() => {
+    if (!offlineSession) return;
+    const retry = () => refreshAccessToken().then((t) => (t ? loadMe() : reset())).catch(() => {});
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [offlineSession, loadMe, reset]);
+
+  useEffect(() => tokenStore.onExpired(() => { void reset(); }), [reset]);
+
+  const finish = useCallback(async (res: LoginResponse) => {
+    if ('needsProfile' in res) return res.profiles;
+    tokenStore.set(res.accessToken);
+    qc.clear();
+    await loadMe();
+    return null;
+  }, [qc, loadMe]);
+
+  const value = useMemo<AuthState>(() => {
+    const perms = new Set(me?.permissions ?? []);
+    return {
+      status, me, offlineSession,
+      can: (...p) => p.some((x) => perms.has(x)),
+      isParent: me?.role.key === 'parent',
+      isPlatform: me?.role.key === 'platform_admin',
+      login: async (identifier, password, schoolId) => finish(await api<LoginResponse>('/auth/login', { body: { identifier, password, schoolId } })),
+      requestOtp: (phone) => api('/auth/otp/request', { body: { phone } }),
+      verifyOtp: async (phone, code, schoolId) => finish(await api<LoginResponse>('/auth/otp/verify', { body: { phone, code, schoolId } })),
+      logout: async () => {
+        await unsubscribePush().catch(() => {});
+        await api('/auth/logout', { method: 'POST' }).catch(() => {});
+        await reset();
+      },
+      reload: loadMe,
+    };
+  }, [status, me, offlineSession, finish, reset, loadMe]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useAuth() {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useAuth outside AuthProvider');
+  return v;
+}
+
+/** Convenience for screens that only render when signed in. */
+export function useMe(): Me {
+  const { me } = useAuth();
+  if (!me) throw new Error('Not signed in');
+  return me;
+}

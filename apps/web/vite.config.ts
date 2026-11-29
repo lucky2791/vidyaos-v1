@@ -1,0 +1,65 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * PWA: custom service worker (src/sw.ts, injectManifest) so we control caching,
+ * offline sync and push. The manifest below makes the app installable on Android,
+ * iOS (Add to Home Screen) and desktop Chrome/Edge.
+ */
+export default defineConfig({
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  server: {
+    port: 5173,
+    proxy: { '/api': { target: process.env.VITE_API_PROXY ?? 'http://localhost:4000', changeOrigin: false } },
+  },
+  preview: {
+    port: 4173,
+    proxy: { '/api': { target: process.env.VITE_API_PROXY ?? 'http://localhost:4000', changeOrigin: false } },
+  },
+  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 900 },
+  plugins: [
+    react(),
+    VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      registerType: 'prompt',
+      injectRegister: false,
+      devOptions: { enabled: false, type: 'module' },
+      injectManifest: { globPatterns: ['**/*.{js,css,html,woff2,png,svg,ico}'], globIgnores: ['splash/**', 'screenshots/**'], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
+      includeAssets: ['favicon.ico', 'icons/apple-touch-icon.png'],
+      manifest: {
+        id: '/',
+        name: 'VidyaOS — Smart School',
+        short_name: 'VidyaOS',
+        description: 'Attendance, fees, circulars and dashboards for schools, teachers and parents.',
+        lang: 'en-IN',
+        start_url: '/?source=pwa',
+        scope: '/',
+        display: 'standalone',
+        display_override: ['window-controls-overlay', 'standalone'],
+        orientation: 'any',
+        background_color: '#FFFFFF',
+        theme_color: '#1E3FAE',
+        categories: ['education', 'productivity'],
+        icons: [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icons/maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+        screenshots: [
+          { src: '/screenshots/desktop-dashboard.png', sizes: '1440x900', type: 'image/png', form_factor: 'wide', label: 'School dashboard' },
+          { src: '/screenshots/mobile-parent-home.png', sizes: '390x844', type: 'image/png', form_factor: 'narrow', label: 'Parent home' },
+        ],
+        shortcuts: [
+          { name: 'Mark attendance', url: '/attendance', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Fees', url: '/fees', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Circulars', url: '/circulars', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] },
+        ],
+      },
+    }),
+  ],
+});

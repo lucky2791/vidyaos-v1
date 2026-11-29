@@ -1,0 +1,81 @@
+/**
+ * Permission catalogue. Roles are stored per school as a list of these keys, so a
+ * school can create its own roles from the Roles screen. System roles below are
+ * created for every new school and can be edited but not deleted.
+ */
+export const PERMISSIONS = {
+  'dashboard.read': 'View dashboard',
+  'settings.read': 'View settings',
+  'settings.write': 'Change settings',
+  'users.read': 'View staff and users',
+  'users.write': 'Add and edit staff and users',
+  'roles.write': 'Create and edit roles',
+  'academics.read': 'View classes and sections',
+  'academics.write': 'Manage classes, sections and holidays',
+  'students.read': 'View students',
+  'students.write': 'Add, edit and import students',
+  'students.export': 'Export student data',
+  'attendance.read': 'View attendance',
+  'attendance.mark': 'Mark attendance for own sections',
+  'attendance.mark_any': 'Mark or edit attendance for any section, any day',
+  'fees.read': 'View fees, invoices and payments',
+  'fees.write': 'Manage fee heads, structures and invoices',
+  'fees.collect': 'Record offline payments (cash, cheque, transfer)',
+  'circulars.read': 'Read circulars',
+  'circulars.write': 'Publish circulars',
+  'reports.read': 'View and export reports',
+  'audit.read': 'View audit log',
+} as const;
+
+export type Permission = keyof typeof PERMISSIONS;
+export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
+
+export interface SystemRole {
+  key: string;
+  name: string;
+  description: string;
+  permissions: Permission[];
+}
+
+export const SYSTEM_ROLES: SystemRole[] = [
+  {
+    key: 'school_admin',
+    name: 'School Admin',
+    description: 'Full access to this school.',
+    permissions: ALL_PERMISSIONS,
+  },
+  {
+    key: 'principal',
+    name: 'Principal',
+    description: 'Sees everything, publishes circulars, edits attendance.',
+    permissions: [
+      'dashboard.read', 'settings.read', 'users.read', 'academics.read', 'students.read', 'students.export',
+      'attendance.read', 'attendance.mark', 'attendance.mark_any', 'fees.read', 'circulars.read',
+      'circulars.write', 'reports.read', 'audit.read',
+    ],
+  },
+  {
+    key: 'accountant',
+    name: 'Accountant',
+    description: 'Fees, invoices, payments and collection reports.',
+    permissions: [
+      'dashboard.read', 'academics.read', 'students.read', 'students.export', 'fees.read', 'fees.write',
+      'fees.collect', 'circulars.read', 'reports.read',
+    ],
+  },
+  {
+    key: 'teacher',
+    name: 'Teacher',
+    description: 'Marks attendance for own sections and reads circulars.',
+    permissions: ['dashboard.read', 'academics.read', 'students.read', 'attendance.read', 'attendance.mark', 'circulars.read'],
+  },
+  {
+    key: 'parent',
+    name: 'Parent',
+    description: 'Sees own children only: attendance, fees, circulars.',
+    permissions: ['circulars.read'],
+  },
+];
+
+/** Role keys whose users are parents: they only ever see their own children. */
+export const PARENT_ROLE = 'parent';

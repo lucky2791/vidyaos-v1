@@ -1,0 +1,148 @@
+# VidyaOS 1.0 — School Management SaaS (Phase 0–2)
+
+VidyaOS is a multi-school SaaS by **Ethersoftex Pvt Ltd**. One codebase serves:
+
+- a **laptop admin console** (sidebar, data tables, dashboards) for school admins, principals and accountants;
+- an **app-like mobile UI** (bottom tabs, cards, bottom sheets) for parents, teachers and staff on phones;
+- an **installable PWA** for Android, iPhone/iPad and desktop. It has its own icons and splash screens, opens standalone, works offline, syncs automatically and sends push notifications.
+
+This release is the **Phase 0–2 slice** of the rebuild plan:
+
+| Phase | Covers |
+| --- | --- |
+| Phase 0 — foundation | Tenants, auth, roles, settings, audit |
+| Phase 1 — core school operations | Students, guardians, classes, attendance, calendar |
+| Phase 2 — parent app + payments | Fees, invoices, online payment, receipts, circulars, push |
+
+Every screen, button and form in this release talks to the real API and database.
+
+---
+
+## Quick start (local)
+
+Requirements: **Node 20+**, **PostgreSQL 14+** (16 recommended), Python 3 + Pillow (only to regenerate icons).
+
+```bash
+# 1. Install
+npm install
+
+# 2. Database: an owner role that can create the app role
+sudo -u postgres psql -c "create role vidya_owner login password 'vidya_owner_pw' createdb createrole;"
+sudo -u postgres psql -c "create database vidyaos owner vidya_owner;"
+
+# 3. Environment
+cp .env.example .env                       # then set JWT_SECRET (openssl rand -hex 32)
+npm run vapid -w apps/api                  # paste the two VAPID_* lines into .env (push notifications)
+
+# 4. Schema + demo data
+npm run db:reset                           # migrate (fresh) + seed
+
+# 5. Run (two terminals)
+npm run dev -w apps/api                    # API      → http://localhost:4000  (docs: /api/docs)
+npm run dev -w apps/web                    # Web/PWA  → http://localhost:5173
+```
+
+To test the installable PWA and offline mode locally, use the production build. The service worker only runs in builds.
+
+```bash
+npm run build -w apps/web && npm run preview -w apps/web   # → http://localhost:4173
+```
+
+### Demo accounts
+
+Every demo account uses the password **`Demo@123`**. The login screen lists them all; tap one to fill it in.
+
+| Role | Sign in with | What to try |
+| --- | --- | --- |
+| School admin | `admin@kvp.school` | Dashboard, students, fees, settings, roles, audit log |
+| Principal | `principal@kvp.school` | Circulars, attendance for any day |
+| Accountant | `accounts@kvp.school` | Invoices, counter payments, receipts, collection reports |
+| Class teacher | `teacher@kvp.school` | Mark attendance, including offline on a phone |
+| Parent (two schools) | `9876500001` | Mobile OTP login (the demo shows the code), school picker, two children, pay fees |
+| Platform admin | `admin@ethersoftex.org` | All schools, onboard a new school, suspend, change plan |
+
+The demo data covers two schools:
+
+- **Kashi Vidya Peeth Public School (Varanasi):** 23 sections and about 620 students.
+- **Gomti Valley Convent School (Lucknow):** about 100 students.
+
+It also includes about 140 days of attendance, monthly invoices since April, about 6,000 payments, circulars with read receipts, and notifications. All dates are generated relative to *today*, so the demo always looks current.
+
+---
+
+## What is included
+
+| Area | Features |
+| --- | --- |
+| **Auth & security** | Password + mobile OTP login; a person in several schools picks a profile at login. 15-minute access JWT plus rotating httpOnly refresh cookie; reuse of an old refresh token ends every session. OTP rate limits and 5-attempt lockout. Per-IP rate limits. bcrypt passwords. Helmet headers. |
+| **Multi-tenancy** | Every school table is protected by **PostgreSQL row-level security**. The API connects as `vidya_app`, a role that cannot bypass RLS. The audit log is append-only at database level. |
+| **Roles & permissions** | 21 permissions; system roles: admin, principal, accountant, teacher, parent. Custom roles are edited from a permission matrix and take effect on the next request. |
+| **Settings-driven** | 18 school settings in one registry: late fee rule, grace days, edit window, gateway, partial payments, brand colour, OTP length, session days and more. The Settings screen is generated from the registry, so nothing is hardcoded. |
+| **Students** | Search by name, admission number or parent phone. Filters, sort, pagination. Admit and edit. Guardians automatically get a parent login, and siblings share it. Bulk CSV import validates every row before saving. CSV export. Profile shows attendance calendar and fees. |
+| **Attendance** | Class-teacher roster with Present, Absent, Late and Half-day. "All present" in one tap. Edit-window rules. Holidays. **Offline marking with automatic sync**, which is idempotent. Parents get a push when their child is absent. Month calendar, 30-day trend, low-attendance list. |
+| **Fees** | Fee heads (monthly, quarterly, annual, one-time). Class × fee-head structure grid. Invoice generation per period, safe to re-run. Counter payments (cash, UPI, card, cheque, transfer) with partial payments. Concessions, cancel, automatic overdue with late fee. Gap-free invoice and receipt numbers. **PDF receipts** with the amount in words. |
+| **Online payments** | Order → checkout → server-side signature check → receipt. Duplicate-safe. **Razorpay** adapter with a webhook, plus a clearly labelled **test gateway** for demos. Online payment can be switched off per school. |
+| **Circulars** | Audience: everyone, parents, staff or selected classes. Priority. Push and in-app notification to the audience. Read receipts and reach. Share. Withdraw. |
+| **Notifications** | In-app inbox and Web Push (VAPID). Fee reminders N days before the due date. Absence alerts. Payment confirmations. |
+| **Dashboards & reports** | Role-aware dashboards: KPIs, collection trend, payment-method split, attendance trend, sections pending, defaulters, low attendance. Reports for attendance, fee collection and defaulters, each with CSV export. |
+| **Platform console** | Ethersoftex admin: all schools with usage, onboard a school in one step (roles, year and admin created), suspend or reactivate, change plan. |
+| **PWA** | Manifest with any and maskable icons, shortcuts and screenshots. 15 iOS splash screens. Standalone mode. Custom service worker: precached app shell, offline navigation, Background Sync replay, push, and an update prompt. |
+| **Quality** | 55 API tests (Vitest, real Postgres) and 28 Playwright E2E runs (14 scenarios × desktop 1440×900 and mobile Pixel 7), including offline attendance sync, offline app start, online payment and a no-sideways-scroll check of every screen. OpenAPI 3 docs at `/api/docs`. |
+
+---
+
+## Project layout
+
+```
+vidyaos/
+├─ apps/
+│  ├─ api/                      Fastify + TypeScript API (modular monolith)
+│  │  ├─ migrations/            SQL per module (001 platform … 005 comms, 900 grants)
+│  │  ├─ src/
+│  │  │  ├─ app.ts              plugins, auth hook, error shape, module registration
+│  │  │  ├─ config.ts           env schema (zod) — deployment settings
+│  │  │  ├─ core/               db (RLS transactions), errors, permissions, utils
+│  │  │  ├─ modules/<name>/     *.routes.ts (HTTP+validation) · *.service.ts (use cases+SQL) · *.domain.ts (pure rules)
+│  │  │  │   auth · schools · settings · users · academics · students · attendance
+│  │  │  │   fees (+payments, gateways, receipt) · comms · dashboard · reports · audit · parent
+│  │  │  ├─ jobs/               outbox worker, push, SMS adapter
+│  │  │  └─ scripts/            migrate, seed, openapi, vapid
+│  │  └─ test/                  Vitest API + rule tests
+│  └─ web/                      React 18 + Vite PWA
+│     ├─ src/
+│     │  ├─ lib/                api client, auth, query cache (IndexedDB), offline outbox, push, hooks
+│     │  ├─ ui/                 design-system components + SVG charts
+│     │  ├─ layout/             DesktopShell (sidebar) · MobileShell (bottom tabs) · nav per role
+│     │  ├─ features/<area>/    screens (each adapts to desktop and mobile)
+│     │  ├─ sw.ts               service worker
+│     │  └─ styles/app.css      tokens + components (light/dark)
+│     ├─ public/                icons, splash screens, manifest screenshots
+│     ├─ scripts/make-icons.py  regenerates all icons/splash from brand/vidyaos-logo.png
+│     └─ e2e/                   Playwright specs (desktop + mobile projects)
+├─ deploy/                      docker-compose, Caddyfile, nginx, systemd, backup script
+├─ docs/                        ARCHITECTURE.md, API.md, openapi.json
+├─ Dockerfile
+├─ DEPLOYMENT.md
+└─ .env.example
+```
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev -w apps/api` | API with reload, worker inside the process (`RUN_WORKER_IN_PROCESS=true`) |
+| `npm run dev -w apps/web` | Vite dev server (proxies `/api` to :4000) |
+| `npm run db:migrate` / `npm run db:seed` / `npm run db:reset` | Schema, demo data, or both from scratch |
+| `npm test` | API test suite. Uses a separate `<db>_test` database that is reset on every run. |
+| `npm run build -w apps/web && npm run test:e2e -w apps/web` | Browser tests on desktop + mobile. Set `PW_CHROME_PATH` to use an installed Chrome. |
+| `npm run openapi -w apps/api` | Writes `docs/openapi.json` |
+| `npm run icons -w apps/web` | Regenerates icons and splash screens from the logo |
+| `npm run build` | Production builds of API (`apps/api/dist`) and PWA (`apps/web/dist`) |
+
+For the API test database, create it once:
+
+```bash
+sudo -u postgres psql -c "create database vidyaos_test owner vidya_owner;"
+```
+
+See **DEPLOYMENT.md** for production, and **docs/ARCHITECTURE.md** for how the pieces fit together and why.

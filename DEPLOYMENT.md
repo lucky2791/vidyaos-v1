@@ -1,0 +1,164 @@
+# Deploying VidyaOS
+
+VidyaOS needs four things in production:
+
+- PostgreSQL;
+- one Node process for the API, which also serves the PWA;
+- one Node process for the background worker;
+- **HTTPS**.
+
+HTTPS is mandatory: browsers only install PWAs, run service workers and deliver push notifications over HTTPS.
+
+There are two supported ways to deploy:
+
+- **A. Docker Compose** (recommended): Postgres, the app, the worker and Caddy, with automatic TLS.
+- **B. Plain VPS**: Node + Postgres + nginx + systemd.
+
+Hosting in an Indian region (for example AWS Mumbai `ap-south-1`) keeps student data in India, in line with DPDP expectations.
+
+---
+
+## A. Docker Compose (any Linux server with Docker)
+
+1. Point a DNS **A record** (for example `app.yourschool.in`) to the server's IP. Open ports 80 and 443.
+2. Get the code onto the server and create the environment file:
+
+   ```bash
+   cp deploy/.env.production.example deploy/.env
+   nano deploy/.env
+   ```
+
+   Set these values:
+   - `DOMAIN`
+   - the two DB passwords
+   - `JWT_SECRET`
+   - the VAPID keys
+   - SMS and Razorpay keys
+
+3. Start everything:
+
+   ```bash
+   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+   ```
+
+   The app container applies database migrations on every start; this is safe to repeat. Caddy obtains the TLS certificate automatically.
+4. Create your first school. Choose one of these:
+   - **Demo data** (for a sales demo server):
+
+     ```bash
+     docker compose -f deploy/docker-compose.yml exec app node dist/scripts/seed.js
+     ```
+
+   - **Real onboarding:** create the platform admin once:
+
+     ```bash
+     docker compose -f deploy/docker-compose.yml exec db psql -U vidya_owner vidyaos -c \
+       "insert into users (name, email, password_hash, is_platform_admin) values ('Ethersoftex Admin','admin@ethersoftex.org', crypt('ChangeMe@123', gen_salt('bf', 10)), true);"
+     ```
+
+     Then sign in at `https://DOMAIN` and use **Onboard school**.
+5. Check that it works:
+   - Open `https://DOMAIN/api/health`.
+   - Open `https://DOMAIN` on a phone and choose **Install** or **Add to Home Screen**.
+
+**Updates:** run `git pull`, then the same `docker compose ... up -d --build` command. Open apps then show an **"Update now"** banner. They never reload in the middle of a task.
+
+## B. Plain VPS (Ubuntu 22.04/24.04)
+
+```bash
+# Node 22 + Postgres 16 + nginx
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs postgresql nginx certbot python3-certbot-nginx
+
+sudo -u postgres psql -c "create role vidya_owner login password 'STRONG1' createdb createrole;"
+sudo -u postgres psql -c "create database vidyaos owner vidya_owner;"
+
+sudo useradd -r -m -d /opt/vidyaos vidyaos
+sudo -u vidyaos git clone <repo> /opt/vidyaos && cd /opt/vidyaos
+sudo -u vidyaos npm ci
+sudo -u vidyaos VITE_DEMO_MODE=false npm run build
+
+sudo -u vidyaos cp .env.example .env
+```
+
+Then edit `.env` with these values:
+
+| Key | Value |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `DATABASE_URL` | Owner connection URL |
+| `DATABASE_URL_APP` | App connection URL |
+| `APP_DB_PASSWORD` | Password for the app role |
+| `JWT_SECRET` | Long random string |
+| `OTP_DEV_ECHO` | `false` |
+| `RUN_WORKER_IN_PROCESS` | `true` |
+| `SERVE_WEB_DIST` | `/opt/vidyaos/apps/web/dist` |
+| `PUBLIC_APP_URL` / `CORS_ORIGINS` | `https://your-domain` |
+| VAPID, SMS and Razorpay keys | Your keys |
+
+Install the service, configure nginx and get a TLS certificate:
+
+```bash
+sudo cp deploy/vidyaos.service /etc/systemd/system/ && sudo systemctl enable --now vidyaos
+sudo cp deploy/nginx.conf /etc/nginx/sites-available/vidyaos && sudo ln -s /etc/nginx/sites-available/vidyaos /etc/nginx/sites-enabled/
+sudo certbot --nginx -d app.yourschool.in && sudo systemctl reload nginx
+```
+
+With `RUN_WORKER_IN_PROCESS=true`, one process does everything. When you run the API on several servers, set it to `false` and run `node dist/worker.js` once, as its own service.
+
+---
+
+## Configuration reference
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Owner connection. Used for migrations and seeds; owns the tables. |
+| `DATABASE_URL_APP` | App connection as `vidya_app`. Row-level security applies to it. |
+| `APP_DB_PASSWORD` | Password the migrate step gives `vidya_app` when it creates the role |
+| `JWT_SECRET`, `JWT_ACCESS_TTL` | Access-token signing key (≥ 32 chars) and lifetime (default `15m`) |
+| `PUBLIC_APP_URL`, `CORS_ORIGINS` | Public URL, and allowed browser origins (comma separated) |
+| `SERVE_WEB_DIST` | Path of the built PWA, so the API serves it on the same origin |
+| `OTP_DEV_ECHO` | `true` returns the OTP in the API response. **Development only.** |
+| `SMS_PROVIDER`, `SMS_WEBHOOK_URL`, `SMS_WEBHOOK_TOKEN` | `log`, or `webhook`: POSTs `{to, message, template, vars}` to your DLT-registered SMS provider or bridge |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push keys. Generate with `npm run vapid -w apps/api`. |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Live payments. Webhook URL: `https://DOMAIN/api/payments/webhook/razorpay`, event `payment.captured`. |
+| `MOCK_GATEWAY_SECRET` | Signing key for the test gateway |
+| `AUTH_RATE_LIMIT_PER_MIN`, `API_RATE_LIMIT_PER_MIN` | Per-IP limits (defaults 10 and 600) |
+| `RUN_WORKER_IN_PROCESS`, `WORKER_POLL_MS` | Run the job worker inside the API process, and its poll interval |
+| `VITE_DEMO_MODE` (build time) | `false` hides the demo-accounts panel on the login screen |
+
+School-level behaviour lives in **Settings** inside the app (per school), not in env. Examples: late fees, grace days, gateway choice, edit window, brand colour.
+
+## Going live with payments (Razorpay)
+
+1. Add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` to the env and restart.
+2. In the Razorpay dashboard, add the webhook `https://DOMAIN/api/payments/webhook/razorpay` with the event `payment.captured` and the same secret.
+3. In the app, go to **Settings → Payments → Payment gateway** and choose **Razorpay**. This is set per school.
+
+The app verifies every payment signature on the server. The webhook also records payments if the parent closes the app mid-payment. Duplicates are ignored.
+
+## Backups & monitoring
+
+- **Backups:** add this to cron:
+
+  ```
+  30 1 * * * /opt/vidyaos/deploy/backup.sh
+  ```
+
+  It writes a nightly `pg_dump`, keeps 14 days, and works with both Docker and plain installs. Copy the backup folder off-server, for example to S3. **Test a restore every month:**
+
+  ```
+  pg_restore -d vidyaos_restore_test file.dump
+  ```
+
+- **Health:** `GET /api/health` checks the database. Docker's `HEALTHCHECK` uses it too.
+- **Logs:** structured JSON (pino) on stdout. Authorization and cookie headers are redacted.
+- **Failed jobs:** run `select kind, last_error, attempts from outbox where status = 'failed';`.
+
+## Security checklist
+
+- [ ] `OTP_DEV_ECHO=false`, `VITE_DEMO_MODE=false`, and demo seed **not** loaded on a real school server
+- [ ] Long random `JWT_SECRET`, DB passwords and `MOCK_GATEWAY_SECRET`
+- [ ] Postgres not exposed to the internet (the compose file keeps it on the internal network)
+- [ ] HTTPS only (Caddy and nginx configs redirect and send HSTS)
+- [ ] Nightly backups copied off-server; restore tested
+- [ ] SMS templates registered on DLT before enabling the `webhook` SMS provider

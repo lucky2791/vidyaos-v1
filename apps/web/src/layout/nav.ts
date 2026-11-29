@@ -1,0 +1,73 @@
+import {
+  Bell, BookOpenCheck, Building2, CalendarCheck, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
+  LayoutDashboard, Megaphone, Menu, Settings, ShieldCheck, User, Users, type LucideIcon,
+} from 'lucide-react';
+import type { useAuth } from '@/lib/auth';
+
+export interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  group?: string;
+  badge?: 'notifications' | 'circulars';
+}
+
+type Auth = ReturnType<typeof useAuth>;
+
+/** Sidebar / "More" menu items the current user may open. */
+export function navFor(auth: Auth): NavItem[] {
+  if (auth.isPlatform) {
+    return [
+      { to: '/', label: 'Schools', icon: Building2, group: 'Platform' },
+      { to: '/account', label: 'My account', icon: User, group: 'Account' },
+    ];
+  }
+  if (auth.isParent) {
+    return [
+      { to: '/', label: 'Home', icon: Home },
+      { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
+      { to: '/fees', label: 'Fees', icon: IndianRupee },
+      { to: '/circulars', label: 'Circulars', icon: Megaphone, badge: 'circulars' },
+      { to: '/notifications', label: 'Notifications', icon: Bell, badge: 'notifications' },
+      { to: '/account', label: 'My account', icon: User },
+    ];
+  }
+  const c = auth.can;
+  const items: (NavItem | false)[] = [
+    { to: '/', label: 'Dashboard', icon: LayoutDashboard, group: 'Overview' },
+    { to: '/notifications', label: 'Notifications', icon: Bell, group: 'Overview', badge: 'notifications' },
+    c('students.read') && { to: '/students', label: 'Students', icon: GraduationCap, group: 'School' },
+    c('attendance.read') && { to: '/attendance', label: 'Attendance', icon: CalendarCheck, group: 'School' },
+    c('fees.read') && { to: '/fees', label: 'Fees & invoices', icon: IndianRupee, group: 'School' },
+    c('fees.read') && { to: '/fees/payments', label: 'Payments', icon: ClipboardList, group: 'School' },
+    c('circulars.read') && { to: '/circulars', label: 'Circulars', icon: Megaphone, group: 'School', badge: 'circulars' },
+    (c('reports.read') || c('attendance.read')) && { to: '/reports', label: 'Reports', icon: FileBarChart, group: 'School' },
+    c('users.read') && { to: '/staff', label: 'Staff & roles', icon: Users, group: 'Administration' },
+    c('academics.read') && { to: '/academics', label: 'Classes & calendar', icon: BookOpenCheck, group: 'Administration' },
+    c('settings.read') && { to: '/settings', label: 'Settings', icon: Settings, group: 'Administration' },
+    c('audit.read') && { to: '/audit', label: 'Audit log', icon: ShieldCheck, group: 'Administration' },
+  ];
+  return items.filter(Boolean) as NavItem[];
+}
+
+/** Bottom tab bar (max 5) for the mobile app shell. */
+export function tabsFor(auth: Auth): NavItem[] {
+  if (auth.isPlatform) return [{ to: '/', label: 'Schools', icon: Building2 }, { to: '/account', label: 'Account', icon: User }];
+  if (auth.isParent) {
+    return [
+      { to: '/', label: 'Home', icon: Home },
+      { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
+      { to: '/fees', label: 'Fees', icon: IndianRupee },
+      { to: '/circulars', label: 'Notices', icon: Megaphone, badge: 'circulars' },
+      { to: '/account', label: 'Profile', icon: User },
+    ];
+  }
+  const c = auth.can;
+  const tabs: NavItem[] = [{ to: '/', label: 'Home', icon: Home }];
+  if (c('attendance.mark', 'attendance.mark_any') && !c('fees.write')) tabs.push({ to: '/attendance', label: 'Attendance', icon: CalendarCheck });
+  if (c('students.read')) tabs.push({ to: '/students', label: 'Students', icon: GraduationCap });
+  if (c('fees.read')) tabs.push({ to: '/fees', label: 'Fees', icon: IndianRupee });
+  if (c('circulars.read') && tabs.length < 4) tabs.push({ to: '/circulars', label: 'Notices', icon: Megaphone, badge: 'circulars' });
+  tabs.push({ to: '/more', label: 'More', icon: Menu });
+  return tabs.slice(0, 5);
+}
