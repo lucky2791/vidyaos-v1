@@ -1,4 +1,4 @@
-# Production stack: Postgres + VidyaOS (API + PWA) + worker + Caddy (automatic HTTPS).
+# Production stack: Postgres + VidyaOS (API + app) + worker + public website + Caddy (automatic HTTPS).
 #   cp backend/deploy/.env.production.example backend/deploy/.env   # fill in secrets and your domain
 #   docker compose -f backend/deploy/docker-compose.yml --env-file backend/deploy/.env up -d --build
 name: vidyaos
@@ -41,10 +41,21 @@ services:
       DATABASE_URL_APP: postgres://vidya_app:${APP_DB_PASSWORD}@db:5432/vidyaos
     command: ['node', 'dist/worker.js']
 
+  website:
+    build: { context: ../.., dockerfile: backend/deploy/website.Dockerfile, args: { SITE_URL: 'https://${DOMAIN}' } }
+    image: vidyaos-website:1.0
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      # Only for emailing demo requests as well as saving them; may be left empty.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      LEAD_TO_EMAIL: ${LEAD_TO_EMAIL:-}
+      LEAD_FROM_EMAIL: ${LEAD_FROM_EMAIL:-}
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    depends_on: [app]
+    depends_on: [app, website]
     ports: ['80:80', '443:443']
     environment: { DOMAIN: '${DOMAIN}' }
     volumes:

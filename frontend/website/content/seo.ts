@@ -154,7 +154,7 @@ export const BOARDS: Topic[] = [
 export const SOLUTIONS: Topic[] = [
   { slug: 'fee-management', name: 'Fee management', title: 'Fee management software for schools', description: 'Fee heads, class-wise structure, invoices, counter and online payment, receipts, late fees, reminders and defaulter reports.',
     intro: 'VidyaOS handles school fees from the fee structure to the receipt: invoices per period, payments at the counter or online, automatic late fees and a list of who still owes.',
-    points: [['Set up once', 'Monthly, quarterly, annual and one-time heads, class-wise.'], ['Collect', 'Cash, UPI, card, cheque, bank transfer, or online by parents through Razorpay.'], ['Follow up', 'Reminders before the due date, late fee after it, defaulter report.']],
+    points: [['Set up once', 'Monthly, quarterly, annual and one-time heads, class-wise.'], ['Collect', 'Cash, UPI, card, cheque, bank transfer, or online by parents through Razorpay or Cashfree.'], ['Follow up', 'Reminders before the due date, late fee after it, defaulter report.']],
     faq: [{ q: 'Are part payments possible?', a: 'Yes, if your school allows them in Settings.' }, { q: 'Can we give concessions?', a: 'Yes, per invoice, with a reason that is recorded.' }, { q: 'Do receipts print?', a: 'Yes, as PDF receipts with the amount in words.' }] },
   { slug: 'attendance-app', name: 'Attendance app', title: 'Offline student attendance app for schools', description: 'Mark class attendance in seconds, even without internet; parents are alerted to absences; calendar and low-attendance alerts.',
     intro: 'Teachers mark a class on their phone in seconds, with or without internet. Parents of absent children are told, and the school sees who needs follow-up.',

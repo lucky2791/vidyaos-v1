@@ -144,6 +144,8 @@ School-level behaviour lives in **Settings** inside the app (per school), not in
 1. The school admin opens **Settings → Online payments** and saves the Key ID, Key secret and a webhook secret.
 2. In that school's Razorpay dashboard, add the webhook address shown on the same screen, event `payment.captured`, with the same secret.
 
+**Public website:** `docker compose` now also builds and runs the website (`deploy/website.Dockerfile`), and Caddy sends its addresses to it. Set `DOMAIN` before building: it is written into the pages and sitemaps. Without Docker, run `npm run build -w website` with `NEXT_PUBLIC_SITE_URL` set and `next start` on port 3000 (see `deploy/nginx.conf`). This setup has not yet been tried on a real server.
+
 **VidyaOS plan payments** (website signup and renewals) go to your account: under **Integrations** choose Razorpay or Cashfree, enter its keys, and add the webhook `https://DOMAIN/api/payments/webhook/razorpay` (or `/cashfree`).
 
 **Cashfree:** keep the mode on Test until the live keys are in; the account screen of a school shows its own webhook address. Cashfree signs webhooks with the secret key, so no separate webhook secret is needed.

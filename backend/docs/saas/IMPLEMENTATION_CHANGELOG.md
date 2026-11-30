@@ -103,4 +103,9 @@
 - Optional administrator approval for concessions and reversals; daily cash closing; daily summary email; class teacher notices, remarks and notes; substitute teachers who can mark the covered section that day; optional parent messaging for subject teachers.
 - Not included: homework attachments or hand-in record, co-scholastic grades.
 
+## 30 Nov 2026 — website deployment and wording
+
+- The public website was missing from the server setup. Added its image, compose service and Caddy and nginx routing, with a test that they match the local preview. Not tried: Docker is not installed on the development computer.
+- Website mentions accounts, the new fee, student and teacher features and Cashfree; privacy page mentions Google Maps; Premium no longer lists school colours.
+
 Add an entry for each change: what changed, why, migration steps, and how it was verified.

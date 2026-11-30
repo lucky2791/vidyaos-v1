@@ -13,7 +13,7 @@ const SECTIONS = [
   ['Sharing', 'With providers needed to run the service (for example payment, SMS, email or AI providers the school or platform has switched on), and where the law requires. We do not sell personal data.'],
   ['Keeping and deleting', 'Data is kept while the school uses the service and for [RETENTION PERIOD] afterwards, then deleted unless the law requires otherwise.'],
   ['Your rights', 'You may ask to see, correct or delete your data. Students and parents should first contact their school. Write to [PRIVACY EMAIL].'],
-  ['Cookies', 'The service uses a sign-in cookie. This website sets no analytics cookies unless analytics is switched on.'],
+  ['Cookies', 'The service uses a sign-in cookie. This website sets no analytics cookies unless analytics is switched on. The demo and contact pages show Google Maps, which is provided by Google and may set its own cookies.'],
 ];
 
 export default function Privacy() {

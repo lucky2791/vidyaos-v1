@@ -16,11 +16,20 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
 	}
-	reverse_proxy app:4000
 }
 
+# The public website and the app share the main address. These paths are the
+# website's; everything else is the app. Keep in step with
+# frontend/app/src/website-paths.ts (a test compares them).
 {$DOMAIN} {
 	import vidyaos
+	@website path_regexp ^/($|(features|apps|pricing|security|about|demo|privacy|terms|resources|boards|solutions|school-management-software|sitemaps|_next|screens|api/demo-request)($|/)|(sitemap\.xml|robots\.txt|llms\.txt|llms-full\.txt|og\.png|site-icon\.png|site-icon-apple\.png|logo-vidyaos\.png|logo-ethersoftex\.png)$)
+	handle @website {
+		reverse_proxy website:3000
+	}
+	handle {
+		reverse_proxy app:4000
+	}
 }
 
 https:// {
@@ -28,4 +37,6 @@ https:// {
 		on_demand
 	}
 	import vidyaos
+	# A school's own address opens the app only.
+	reverse_proxy app:4000
 }

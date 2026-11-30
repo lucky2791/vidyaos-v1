@@ -10,14 +10,14 @@ const pricingFaq = [
   { q: 'How is the price worked out?', a: 'Number of students multiplied by the plan’s price per student per year, with any minimum shown on the plan, plus GST.' },
   { q: 'What does paying monthly cost?', a: 'A month is one tenth of the yearly amount, so paying for a year at once gives two months free.' },
   { q: 'Does the payment renew by itself?', a: 'No. Each payment is for one period. Automatic UPI mandates are not available yet.' },
-  { q: 'Are there other charges?', a: 'Online fee payments by parents carry Razorpay’s own transaction charges, as per Razorpay.' },
+  { q: 'Are there other charges?', a: 'Online fee payments by parents carry the payment gateway’s own transaction charges (Razorpay or Cashfree, whichever you connect).' },
 ];
 
 // Only what the plan descriptions promise; edit together with the plans.
 const COMPARE: [string, boolean, boolean, boolean][] = [
   ['Students, attendance, fees and online payment', true, true, true], ['Circulars and push notifications', true, true, true],
   ['Parent and teacher app', true, true, true], ['Reports, roles and settings', true, true, true], ['CSV import and export', true, true, true],
-  ['Onboarding help', false, true, true], ['School colours on apps and receipts', false, false, true], ['Priority support', false, false, true],
+  ['Onboarding help', false, true, true], ['School colours on apps and receipts', true, true, true], ['Priority support', false, false, true],
   ['Data migration from old software', false, false, true], ['Staff training sessions', false, false, true],
 ];
 
@@ -29,7 +29,7 @@ export default async function Pricing() {
       <div className="wrap section">
         <h2 className="sr-only">Plans</h2>
         <PlanCards data={data} />
-        <p className="mt-6 text-sm text-slate-600">Razorpay transaction charges on parents’ online payments are as per Razorpay.</p>
+        <p className="mt-6 text-sm text-slate-600">Transaction charges on parents’ online payments are as per your payment gateway.</p>
 
         <h2 className="h2 mt-16">Compare plans</h2>
         <div className="mt-6 overflow-x-auto rounded-xl2 border border-slate-200">

@@ -38,7 +38,7 @@ export const hero = {
   sub: 'Attendance, fees, circulars and dashboards for schools, teachers and parents — installable app for Android, iPhone and desktop, works offline.',
 };
 
-export const trust = ['Made in India · Varanasi & Lucknow', 'Multi-school SaaS', 'Works offline', 'Data isolated per school', 'UPI / cards via Razorpay'];
+export const trust = ['Made in India · Varanasi & Lucknow', 'Multi-school SaaS', 'Works offline', 'Data isolated per school', 'UPI / cards via Razorpay or Cashfree'];
 
 export const keyFacts: [string, string][] = [
   ['Product', company.productLong],
@@ -46,7 +46,7 @@ export const keyFacts: [string, string][] = [
   ['For', 'Schools in India'],
   ['Platforms', 'Android, iPhone/iPad and desktop (installable web app)'],
   ['Offline', 'Attendance can be marked without internet and syncs later'],
-  ['Payments', 'UPI, cards and net banking through Razorpay'],
+  ['Payments', 'UPI, cards and net banking through the school’s own Razorpay or Cashfree account'],
   ['Contact', `Phone / WhatsApp ${company.phone}`],
 ];
 
@@ -79,23 +79,33 @@ export const featureGroups: FeatureGroup[] = [
   { group: 'Students', icon: 'GraduationCap', items: [
     on('Admission and guardians', 'Admission form with parent details.'), on('Fast search and filters', 'By name, admission number or parent phone.'),
     on('Import from Excel/CSV', 'Every row is checked before anything is saved.'), on('Export', 'To Excel, CSV or PDF.'), on('Student profile', 'Attendance calendar and fee history.'),
+    on('Class promotion', 'A section moves up at year end; some can be held back, and it can be undone.'),
+    on('Certificates and cards', 'Transfer, bonafide and character certificates, identity cards and admit cards.'),
   ] },
   { group: 'Attendance', icon: 'CalendarCheck', items: [
     on('Class-teacher roster', 'Present, Absent, Late, Half-day and “mark all present”.'), on('Works offline', 'Syncs by itself when internet returns.'),
-    on('Instant absence alert', 'Parents are notified.'), on('Holidays and edit rules', 'You decide how long a day can be changed.'), on('Low-attendance alerts', 'See who needs follow-up.'),
+    on('Instant absence alert', 'Parents are notified in the app; by SMS too once your SMS templates are approved.'), on('Holidays and edit rules', 'You decide how long a day can be changed.'), on('Low-attendance alerts', 'See who needs follow-up.'),
   ] },
   { group: 'Fees and payments', icon: 'IndianRupee', items: [
     on('Fee heads and structure', 'Monthly, quarterly, annual and one-time, class-wise.'), on('Invoices', 'Generated for a period.'),
     on('Counter payments', 'Cash, UPI, card, cheque, bank transfer; part payments and concessions.'), on('Overdue and late fee', 'Applied automatically.'),
-    on('PDF receipts and invoices', 'With the amount in words.'), on('Reminders', 'Before the due date.'), on('Online payment', 'Parents pay by UPI, cards or net banking into your school’s own Razorpay account.'),
+    on('PDF receipts and invoices', 'With the amount in words.'), on('Reminders', 'Before the due date.'), on('Online payment', 'Parents pay by UPI, cards or net banking into your school’s own Razorpay or Cashfree account.'),
+    on('Fees for single students', 'Bus or hostel fee, standing concessions, extra bills and old dues.'),
+    on('Family collection', 'Several bills of brothers and sisters on one receipt.'),
+  ] },
+  { group: 'Accounts', icon: 'IndianRupee', items: [
+    on('Day book and registers', 'Money in and out, dues by age, concessions, reversals and fee statements.'),
+    on('Income and expenses', 'Salaries, bills and other money, with an export for your accountant.'),
+    on('Owner controls', 'Optional approval for concessions and refunds, and a daily cash closing.'),
   ] },
   { group: 'Communication', icon: 'Megaphone', items: [
     on('Circulars', 'To everyone, parents, staff or selected classes, with priority.'), on('Read receipts', 'Reach of every circular.'),
-    on('Notifications', 'In-app inbox and push on phone and desktop.'), on('Parent–teacher chat', 'Messages with the class teacher.'),
+    on('Notifications', 'In-app inbox and push on phone and desktop.'), on('Parent–teacher chat', 'Messages with the class teacher.'), on('Class notices', 'A class teacher writes to the parents of their section.'),
   ] },
   { group: 'Academics', icon: 'BookOpen', items: [
     on('Timetable', 'Class-wise week and each teacher’s week.'), on('Homework', 'Given by teachers, seen by parents.'),
     on('Exams and report cards', 'Marks entry, CBSE or your own grading, printable report cards.'), on('Leave requests', 'Parents apply; teachers approve.'),
+    on('Substitute teachers', 'Cover an absent teacher’s periods.'),
   ] },
   { group: 'Transport and safety', icon: 'Bus', items: [
     on('Bus tracking', 'Parents follow the bus. The driver’s phone must keep the app open with the screen on.'),
@@ -129,7 +139,7 @@ export const onboarding = [
 
 export const faq = [
   { q: 'Does VidyaOS work without internet?', a: 'Yes, for the parts that matter in class. The app opens offline with the last data, and attendance marked offline is saved on the device and sent automatically when internet returns. Payments need internet.' },
-  { q: 'Can parents pay fees online?', a: 'Yes. Parents can pay by UPI, cards or net banking through Razorpay, and the receipt appears in the app. The money goes to your school’s own Razorpay account, which you connect in Settings; the Pay button appears once that is done.' },
+  { q: 'Can parents pay fees online?', a: 'Yes. Parents can pay by UPI, cards or net banking through Razorpay or Cashfree, and the receipt appears in the app. The money goes to your school’s own account, which you connect in Settings; the Pay button appears once that is done.' },
   { q: 'Is our data safe and private?', a: 'Each school’s data is kept separate at the database level, parents see only their own children, passwords and one-time codes protect sign-in, and every change is recorded in an audit log.' },
   { q: 'Can we import our existing student data?', a: 'Yes, from an Excel or CSV file. VidyaOS checks every row and shows problems before saving anything.' },
   { q: 'Does it work on iPhone?', a: 'Yes. Open it in Safari and choose “Add to Home Screen”. On Android and desktop it can be installed from the browser too.' },
