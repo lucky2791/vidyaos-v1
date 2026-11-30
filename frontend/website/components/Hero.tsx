@@ -3,6 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { hero } from '@/content/site';
 import { APP_URL } from '@/lib/config';
+import { WatchDemo } from './WatchDemo';
 
 const POPULAR = [
   { href: '/solutions/fee-management', label: 'Fees', icon: IndianRupee }, { href: '/solutions/attendance-app', label: 'Attendance', icon: CalendarCheck },
@@ -69,10 +70,12 @@ export function Hero() {
             {POPULAR.map((p) => <Link key={p.href} href={p.href} className="lift inline-flex items-center gap-1.5 rounded-full border border-white bg-white/85 px-3.5 py-2 font-semibold text-navy shadow-sm"><p.icon className="h-3.5 w-3.5 text-brand" aria-hidden />{p.label}</Link>)}
           </div>
 
-          <p className="mt-6 flex flex-wrap justify-center gap-3 lg:justify-start">
+          {/* Not a paragraph: the video popup holds blocks of its own. */}
+          <div className="mt-6 flex flex-wrap justify-center gap-3 lg:justify-start">
+            <WatchDemo />
             <Link href="/demo" className="btn-light"><Sparkles className="h-4 w-4 text-brand" aria-hidden />Book free demo</Link>
             <Link href="/features" className="btn min-h-[46px] text-brand underline-offset-4 hover:underline">See features</Link>
-          </p>
+          </div>
         </div>
 
         <div className="rise relative mx-auto w-full max-w-[40rem] pb-10 pr-6 sm:pr-10" style={{ animationDelay: '0.2s' }}>
