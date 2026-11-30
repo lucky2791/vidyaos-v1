@@ -3,6 +3,9 @@ import { AppError, badRequest, notFound } from '../../core/errors.js';
 import { PARENT_ROLE } from '../../core/permissions.js';
 import { normalizePhone } from '../auth/auth.service.js';
 import { queueParentSms } from '../../jobs/parentsms.js';
+import { and, asc, between, desc, eq, exists, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { orm, report } from '../../core/orm.js';
+import { academicYears, attendance, classes, guardians, invoices, roles, sections, students, users } from '../../db/schema.js';
 
 export interface GuardianInput {
   name: string;
@@ -41,75 +44,101 @@ export interface StudentFilters {
 }
 
 export const SORTS = {
-  name: 'st.first_name, st.last_name',
-  admission: 'st.admission_no',
-  class: 'c.grade, se.name, st.roll_no',
-  recent: 'st.created_at desc',
-} as const;
+  name: [asc(students.firstName), asc(students.lastName)],
+  admission: [asc(students.admissionNo)],
+  class: [asc(classes.grade), asc(sections.name), asc(students.rollNo)],
+  recent: [desc(students.createdAt)],
+};
 
-/** SQL fragment for list filters — shared by the list endpoint and CSV export. */
-export function studentWhere(tx: Tx, f: StudentFilters) {
+const OPEN = ['due', 'partial', 'overdue'];
+const balance = sql`${invoices.subtotalPaise} + ${invoices.lateFeePaise} - ${invoices.discountPaise} - ${invoices.paidPaise}`;
+
+/** Condition for the list filters, shared by the list endpoint and CSV export. */
+export function studentWhere(tx: Tx, f: StudentFilters): SQL | undefined {
+  const q = orm(tx);
   const like = f.q ? `%${f.q.trim()}%` : null;
-  return tx`
-    true
-    ${like ? tx`and (st.first_name || ' ' || st.last_name ilike ${like} or st.admission_no ilike ${like}
-                   or exists (select 1 from guardians g join users gu on gu.id = g.user_id
-                              where g.student_id = st.id and (${f.phoneSearch === false ? tx`false` : tx`gu.phone ilike ${like}`} or gu.name ilike ${like})))` : tx``}
-    ${f.classId ? tx`and st.class_id = ${f.classId}` : tx``}
-    ${f.sectionId ? tx`and st.section_id = ${f.sectionId}` : tx``}
-    ${f.status ? tx`and st.status = ${f.status}` : tx``}
-    ${f.gender ? tx`and st.gender = ${f.gender}` : tx``}
-    ${f.hasDues ? tx`and exists (select 1 from invoices i where i.student_id = st.id and i.status in ('due','partial','overdue'))` : tx``}`;
+  const guardianMatches = (text: string) => exists(q.select({ one: sql`1` }).from(guardians)
+    .innerJoin(users, eq(users.id, guardians.userId))
+    .where(and(eq(guardians.studentId, students.id), or(f.phoneSearch === false ? undefined : ilike(users.phone, text), ilike(users.name, text)))));
+  return and(
+    like ? or(sql`${students.firstName} || ' ' || ${students.lastName} ilike ${like}`, ilike(students.admissionNo, like), guardianMatches(like)) : undefined,
+    f.classId ? eq(students.classId, f.classId) : undefined,
+    f.sectionId ? eq(students.sectionId, f.sectionId) : undefined,
+    f.status ? eq(students.status, f.status) : undefined,
+    f.gender ? eq(students.gender, f.gender) : undefined,
+    f.hasDues ? exists(q.select({ one: sql`1` }).from(invoices).where(and(eq(invoices.studentId, students.id), inArray(invoices.status, OPEN)))) : undefined,
+  );
 }
 
-/** Common columns for student rows in lists and exports. */
-export function studentSelect(tx: Tx) {
-  return tx`
-    st.id, st.admission_no, st.first_name, st.last_name, st.gender, st.dob, st.roll_no, st.status, st.admitted_on,
-    st.blood_group, st.address, st.category, st.apaar_id, st.pen, st.previous_school, st.class_id, st.section_id, c.name as class_name, se.name as section_name, se.class_teacher_id,
-    pg.name as guardian_name, pg.phone as guardian_phone, pg.relation as guardian_relation,
-    coalesce((select sum(i.subtotal_paise + i.late_fee_paise - i.discount_paise - i.paid_paise)
-              from invoices i where i.student_id = st.id and i.status in ('due','partial','overdue')), 0) as due_paise,
-    coalesce((select sum(i.subtotal_paise + i.late_fee_paise - i.discount_paise - i.paid_paise)
-              from invoices i where i.student_id = st.id and i.status = 'overdue'), 0) as overdue_paise`;
+/** Student rows for lists, the profile and exports: add where, order and limit. */
+export function studentRows(tx: Tx) {
+  const q = orm(tx);
+  const first = q.select({
+    guardianName: sql<string | null>`${users.name}`.as('guardian_name'),
+    guardianPhone: sql<string | null>`${users.phone}`.as('guardian_phone'),
+    guardianRelation: sql<string | null>`${guardians.relation}`.as('guardian_relation'),
+  }).from(guardians).innerJoin(users, eq(users.id, guardians.userId))
+    .where(eq(guardians.studentId, students.id)).orderBy(desc(guardians.isPrimary), asc(guardians.relation)).limit(1).as('pg');
+  const owed = (status: SQL) => sql<number>`coalesce(${q.select({ total: sql`sum(${balance})` }).from(invoices).where(and(eq(invoices.studentId, students.id), status))}, 0)`.mapWith(Number);
+  return q.select({
+    id: students.id, admissionNo: students.admissionNo, firstName: students.firstName, lastName: students.lastName, gender: students.gender,
+    dob: students.dob, rollNo: students.rollNo, status: students.status, admittedOn: students.admittedOn, bloodGroup: students.bloodGroup,
+    address: students.address, category: students.category, apaarId: students.apaarId, pen: students.pen, previousSchool: students.previousSchool,
+    classId: students.classId, sectionId: students.sectionId, className: classes.name, sectionName: sections.name, classTeacherId: sections.classTeacherId,
+    guardianName: first.guardianName, guardianPhone: first.guardianPhone, guardianRelation: first.guardianRelation,
+    duePaise: owed(inArray(invoices.status, OPEN)),
+    overduePaise: owed(eq(invoices.status, 'overdue')),
+  }).from(students)
+    .innerJoin(classes, eq(classes.id, students.classId))
+    .innerJoin(sections, eq(sections.id, students.sectionId))
+    .leftJoinLateral(first, sql`true`)
+    .$dynamic();
 }
 
-export function studentFrom(tx: Tx) {
-  return tx`
-    students st
-    join classes c on c.id = st.class_id
-    join sections se on se.id = st.section_id
-    left join lateral (
-      select gu.name, gu.phone, g.relation from guardians g join users gu on gu.id = g.user_id
-      where g.student_id = st.id order by g.is_primary desc, g.relation limit 1
-    ) pg on true`;
+/** Counts of attendance marks by kind. */
+export const attendanceCounts = {
+  days: sql<number>`count(*)::int`,
+  present: sql<number>`count(*) filter (where ${attendance.status} = 'P')::int`,
+  absent: sql<number>`count(*) filter (where ${attendance.status} = 'A')::int`,
+  late: sql<number>`count(*) filter (where ${attendance.status} = 'L')::int`,
+  halfDay: sql<number>`count(*) filter (where ${attendance.status} = 'H')::int`,
+};
+
+/** Counts for one student in the current academic year. */
+export async function yearAttendance(tx: Tx, studentId: string) {
+  const [row] = await orm(tx).select(attendanceCounts).from(attendance)
+    .innerJoin(academicYears, and(eq(academicYears.isCurrent, true), between(attendance.date, academicYears.startsOn, academicYears.endsOn)))
+    .where(eq(attendance.studentId, studentId));
+  return row!;
 }
 
 async function classOfSection(tx: Tx, sectionId: string) {
-  const [s] = await tx<{ classId: string }[]>`select class_id from sections where id = ${sectionId}`;
+  const [s] = await orm(tx).select({ classId: sections.classId }).from(sections).where(eq(sections.id, sectionId));
   if (!s) throw badRequest('Section not found.');
   return s.classId;
 }
 
 /** Refuses one more active student than the school's plan allows. */
 async function assertRoomForStudent(tx: Tx, schoolId: string) {
-  const [{ limit }] = await tx<{ limit: number | null }[]>`select app_student_limit() as limit`;
+  const [plan] = await report<{ limit: number | null }>(tx, sql`select app_student_limit() as limit`);
+  const limit = plan!.limit;
   if (!limit) return;
   // One at a time per school, so two admissions cannot both take the last place.
-  await tx`select pg_advisory_xact_lock(hashtext('students'), hashtext(${schoolId}))`;
-  const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from students where school_id = ${schoolId} and status = 'active'`;
+  await report(tx, sql`select pg_advisory_xact_lock(hashtext('students'), hashtext(${schoolId}))`);
+  const n = await orm(tx).$count(students, and(eq(students.schoolId, schoolId), eq(students.status, 'active')));
   if (n >= limit) throw new AppError(402, 'PLAN_LIMIT', `Your plan allows ${limit} active students. Change the plan under Plan & billing to add more.`);
 }
 
 export async function createStudent(tx: Tx, schoolId: string, input: StudentInput, guardians: GuardianInput[]) {
   await assertRoomForStudent(tx, schoolId);
   const classId = await classOfSection(tx, input.sectionId);
-  const [st] = await tx<{ id: string }[]>`
-    insert into students (school_id, admission_no, first_name, last_name, gender, dob, class_id, section_id, roll_no, blood_group, address, admitted_on, category, apaar_id, pen, previous_school)
-    values (${schoolId}, ${input.admissionNo.trim()}, ${input.firstName.trim()}, ${input.lastName?.trim() ?? ''}, ${input.gender},
-            ${input.dob ?? null}, ${classId}, ${input.sectionId}, ${input.rollNo ?? null}, ${input.bloodGroup ?? null},
-            ${input.address ?? null}, ${input.admittedOn ?? tx`current_date`}, ${input.category || null}, ${input.apaarId || null}, ${input.pen || null}, ${input.previousSchool || null})
-    returning id`;
+  const [created] = await orm(tx).insert(students).values({
+    schoolId, admissionNo: input.admissionNo.trim(), firstName: input.firstName.trim(), lastName: input.lastName?.trim() ?? '', gender: input.gender,
+    dob: input.dob ?? null, classId, sectionId: input.sectionId, rollNo: input.rollNo ?? null, bloodGroup: input.bloodGroup ?? null,
+    address: input.address ?? null, admittedOn: input.admittedOn ?? sql`current_date`, category: input.category || null,
+    apaarId: input.apaarId || null, pen: input.pen || null, previousSchool: input.previousSchool || null,
+  }).returning({ id: students.id });
+  const st = created!;
   for (const [i, g] of guardians.entries()) await linkGuardian(tx, schoolId, st.id, { ...g, isPrimary: g.isPrimary ?? i === 0 });
   return st.id;
 }
@@ -117,20 +146,19 @@ export async function createStudent(tx: Tx, schoolId: string, input: StudentInpu
 export async function updateStudent(tx: Tx, id: string, input: StudentInput & { status: 'active' | 'inactive' | 'alumni' }) {
   const classId = await classOfSection(tx, input.sectionId);
   // Bringing a student back counts like admitting one.
-  const [before] = await tx<{ status: string; schoolId: string }[]>`select status, school_id from students where id = ${id}`;
+  const q = orm(tx);
+  const [before] = await q.select({ status: students.status, schoolId: students.schoolId }).from(students).where(eq(students.id, id));
   if (before && before.status !== 'active' && input.status === 'active') await assertRoomForStudent(tx, before.schoolId);
-  const [st] = await tx`
-    update students set admission_no = ${input.admissionNo.trim()}, first_name = ${input.firstName.trim()},
-      last_name = ${input.lastName?.trim() ?? ''}, gender = ${input.gender}, dob = ${input.dob ?? null}, class_id = ${classId},
-      section_id = ${input.sectionId}, roll_no = ${input.rollNo ?? null}, blood_group = ${input.bloodGroup ?? null},
-      address = ${input.address ?? null}, status = ${input.status},
-      category = ${input.category === undefined ? tx`category` : input.category || null},
-      apaar_id = ${input.apaarId === undefined ? tx`apaar_id` : input.apaarId || null},
-      pen = ${input.pen === undefined ? tx`pen` : input.pen || null},
-      previous_school = ${input.previousSchool === undefined ? tx`previous_school` : input.previousSchool || null}
-    where id = ${id} returning id`;
+  // A column left out of the request keeps its value (Drizzle skips undefined).
+  const optional = (v: string | null | undefined) => (v === undefined ? undefined : v || null);
+  const [st] = await q.update(students).set({
+    admissionNo: input.admissionNo.trim(), firstName: input.firstName.trim(), lastName: input.lastName?.trim() ?? '', gender: input.gender,
+    dob: input.dob ?? null, classId, sectionId: input.sectionId, rollNo: input.rollNo ?? null, bloodGroup: input.bloodGroup ?? null,
+    address: input.address ?? null, status: input.status, category: optional(input.category), apaarId: optional(input.apaarId),
+    pen: optional(input.pen), previousSchool: optional(input.previousSchool),
+  }).where(eq(students.id, id)).returning({ id: students.id });
   if (!st) throw notFound('Student');
-  return st.id as string;
+  return st.id;
 }
 
 /**
@@ -140,44 +168,41 @@ export async function updateStudent(tx: Tx, id: string, input: StudentInput & { 
 export async function linkGuardian(tx: Tx, schoolId: string, studentId: string, g: GuardianInput) {
   const phone = normalizePhone(g.phone);
   if (!/^\+91\d{10}$/.test(phone)) throw badRequest(`Guardian phone "${g.phone}" is not a valid 10-digit mobile number.`);
-  let [user] = await tx<{ id: string }[]>`select id from users where school_id = ${schoolId} and phone = ${phone}`;
+  const q = orm(tx);
+  let [user] = await q.select({ id: users.id }).from(users).where(and(eq(users.schoolId, schoolId), eq(users.phone, phone)));
   const isNew = !user;
   if (!user) {
-    const [role] = await tx<{ id: string }[]>`select id from roles where key = ${PARENT_ROLE}`;
-    [user] = await tx<{ id: string }[]>`
-      insert into users (school_id, role_id, name, phone, email)
-      values (${schoolId}, ${role.id}, ${g.name.trim()}, ${phone}, ${g.email?.toLowerCase() || null}) returning id`;
+    const [role] = await q.select({ id: roles.id }).from(roles).where(eq(roles.key, PARENT_ROLE));
+    [user] = await q.insert(users).values({ schoolId, roleId: role!.id, name: g.name.trim(), phone, email: g.email?.toLowerCase() || null })
+      .returning({ id: users.id });
   }
-  if (g.isPrimary) await tx`update guardians set is_primary = false where student_id = ${studentId}`;
-  const [link] = await tx<{ id: string }[]>`
-    insert into guardians (school_id, student_id, user_id, relation, is_primary)
-    values (${schoolId}, ${studentId}, ${user.id}, ${g.relation}, ${g.isPrimary ?? false})
-    on conflict (student_id, user_id) do update set relation = excluded.relation, is_primary = excluded.is_primary
-    returning id`;
+  if (g.isPrimary) await q.update(guardians).set({ isPrimary: false }).where(eq(guardians.studentId, studentId));
+  const link_ = { relation: g.relation, isPrimary: g.isPrimary ?? false };
+  const [link] = await q.insert(guardians).values({ schoolId, studentId, userId: user!.id, ...link_ })
+    .onConflictDoUpdate({ target: [guardians.studentId, guardians.userId], set: link_ })
+    .returning({ id: guardians.id });
   if (isNew) {
-    const [child] = await tx<{ firstName: string }[]>`select first_name from students where id = ${studentId}`;
+    const [child] = await q.select({ firstName: students.firstName }).from(students).where(eq(students.id, studentId));
     await queueParentSms(tx, schoolId, 'welcome', [user!.id], { student: child!.firstName });
   }
-  return link.id;
+  return link!.id;
 }
 
 export async function getStudent(tx: Tx, id: string) {
-  const [st] = await tx<any[]>`select ${studentSelect(tx)} from ${studentFrom(tx)} where st.id = ${id}`;
+  const [st] = await studentRows(tx).where(eq(students.id, id));
   if (!st) throw notFound('Student');
-  const guardians = await tx`
-    select g.id, g.relation, g.is_primary, u.id as user_id, u.name, u.phone, u.email, u.last_login_at
-    from guardians g join users u on u.id = g.user_id where g.student_id = ${id} order by g.is_primary desc, u.name`;
-  const [attendance] = await tx<any[]>`
-    select count(*)::int as days,
-           count(*) filter (where status = 'P')::int as present,
-           count(*) filter (where status = 'A')::int as absent,
-           count(*) filter (where status = 'L')::int as late,
-           count(*) filter (where status = 'H')::int as half_day
-    from attendance a join academic_years y on y.is_current and a.date between y.starts_on and y.ends_on
-    where a.student_id = ${id}`;
-  const recentAttendance = await tx`select date, status, remark from attendance where student_id = ${id} order by date desc limit 30`;
-  const invoices = await tx`
-    select id, number, period_label, due_date, status, subtotal_paise + late_fee_paise - discount_paise as total_paise, paid_paise
-    from invoices where student_id = ${id} order by issue_date desc limit 24`;
-  return { ...st, guardians, attendance, recentAttendance, invoices };
+  const q = orm(tx);
+  const family = await q.select({
+    id: guardians.id, relation: guardians.relation, isPrimary: guardians.isPrimary, userId: sql<string>`${users.id}`,
+    name: users.name, phone: users.phone, email: users.email, lastLoginAt: users.lastLoginAt,
+  }).from(guardians).innerJoin(users, eq(users.id, guardians.userId)).where(eq(guardians.studentId, id))
+    .orderBy(desc(guardians.isPrimary), asc(users.name));
+  const recentAttendance = await q.select({ date: attendance.date, status: attendance.status, remark: attendance.remark })
+    .from(attendance).where(eq(attendance.studentId, id)).orderBy(desc(attendance.date)).limit(30);
+  const bills = await q.select({
+    id: invoices.id, number: invoices.number, periodLabel: invoices.periodLabel, dueDate: invoices.dueDate, status: invoices.status,
+    totalPaise: sql<number>`${invoices.subtotalPaise} + ${invoices.lateFeePaise} - ${invoices.discountPaise}`.mapWith(Number),
+    paidPaise: invoices.paidPaise,
+  }).from(invoices).where(eq(invoices.studentId, id)).orderBy(desc(invoices.issueDate)).limit(24);
+  return { ...st, guardians: family, attendance: await yearAttendance(tx, id), recentAttendance, invoices: bills };
 }

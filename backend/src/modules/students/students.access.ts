@@ -1,5 +1,9 @@
 import type { AuthContext } from '../../core/context.js';
 import type { Tx } from '../../core/db.js';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { union, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { orm } from '../../core/orm.js';
+import { sections, settings, substitutions, timetableEntries } from '../../db/schema.js';
 
 /**
  * Which students a person may see, and how much about them.
@@ -15,16 +19,19 @@ const TEACHING = ['attendance.mark', 'marks.enter', 'homework.write'];
 export const teachesOnly = (a: AuthContext) =>
   !SCHOOL_WIDE.some((p) => a.permissions.has(p)) && TEACHING.some((p) => a.permissions.has(p));
 
-/** SQL condition on a section (alias given) for the sections the caller may see. */
-export const visibleSections = (tx: Tx, a: AuthContext, section: 'se.id' | 'a.section_id' = 'se.id') =>
-  teachesOnly(a)
-    ? tx`${tx.unsafe(section)} in (
-        select id from sections where class_teacher_id = ${a.userId}
-        union select section_id from timetable_entries where teacher_id = ${a.userId}
-        union select section_id from substitutions where teacher_id = ${a.userId}
-          -- Today by the school's clock, not the server's.
-          and on_date = (now() at time zone coalesce((select value #>> '{}' from settings where key = 'school.timezone'), 'Asia/Kolkata'))::date)`
-    : tx`true`;
+/** Condition on a column holding a section id: the sections the caller may see (undefined = all). */
+export function visibleSections(tx: Tx, a: AuthContext, section: AnyPgColumn = sections.id) {
+  if (!teachesOnly(a)) return undefined;
+  const q = orm(tx);
+  // Today by the school's clock, not the server's.
+  const zone = q.select({ value: sql`${settings.value} #>> '{}'` }).from(settings).where(eq(settings.key, 'school.timezone'));
+  const today = sql`(now() at time zone coalesce(${zone}, 'Asia/Kolkata'))::date`;
+  return inArray(section, union(
+    q.select({ id: sections.id }).from(sections).where(eq(sections.classTeacherId, a.userId)),
+    q.select({ id: timetableEntries.sectionId }).from(timetableEntries).where(eq(timetableEntries.teacherId, a.userId)),
+    q.select({ id: substitutions.sectionId }).from(substitutions).where(and(eq(substitutions.teacherId, a.userId), eq(substitutions.onDate, today))),
+  ));
+}
 
 const FEE_KEYS = ['duePaise', 'overduePaise', 'invoices'] as const;
 

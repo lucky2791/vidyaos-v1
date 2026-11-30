@@ -4,9 +4,12 @@ import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js
 import { notFound } from '../../core/errors.js';
 import { audit, boolQuery, isoDate, offsetOf, pageQuery, parseCsv, toCsv } from '../../core/util.js';
 import {
-  SORTS, createStudent, getStudent, linkGuardian, studentFrom, studentSelect, studentWhere, updateStudent,
+  SORTS, createStudent, getStudent, linkGuardian, studentRows, studentWhere, updateStudent,
 } from './students.service.js';
 import { forViewer, teachesOnly, visibleSections } from './students.access.js';
+import { and, asc, count, eq } from 'drizzle-orm';
+import { orm } from '../../core/orm.js';
+import { classes, guardians, sections, students } from '../../db/schema.js';
 
 const guardian = z.object({
   name: z.string().min(2).max(100),
@@ -68,11 +71,10 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
     const a = authOf(req);
     // A phone number can only be searched for by someone who may see it, and dues only filtered with the fees permission.
     const asked = studentWhere(tx, { ...q, hasDues: a.permissions.has('fees.read') ? q.hasDues : undefined, phoneSearch: !teachesOnly(a) });
-    const where = tx`${asked} and ${visibleSections(tx, a)}`;
-    const [{ total }] = await tx<{ total: number }[]>`select count(*)::int as total from ${studentFrom(tx)} where ${where}`;
-    const items = await tx`select ${studentSelect(tx)} from ${studentFrom(tx)} where ${where}
-      order by ${tx.unsafe(SORTS[q.sort])}, st.id limit ${q.pageSize} offset ${offsetOf(q)}`;
-    return { items: items.map((i) => forViewer(a, i)), total, page: q.page, pageSize: q.pageSize };
+    const where = and(asked, visibleSections(tx, a));
+    const [found] = await orm(tx).select({ total: count() }).from(students).innerJoin(sections, eq(sections.id, students.sectionId)).where(where);
+    const items = await studentRows(tx).where(where).orderBy(...SORTS[q.sort], asc(students.id)).limit(q.pageSize).offset(offsetOf(q));
+    return { items: items.map((i) => forViewer(a, i)), total: found!.total, page: q.page, pageSize: q.pageSize };
   }));
 
   app.get('/students/export.csv', {
@@ -81,7 +83,8 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req, reply) => {
     const rows = await withTenant(req, async (tx) => {
       const a = authOf(req);
-      const r = (await tx<any[]>`select ${studentSelect(tx)} from ${studentFrom(tx)} where ${studentWhere(tx, req.query)} and ${visibleSections(tx, a)} order by c.grade, se.name, st.roll_no`).map((x) => forViewer(a, x));
+      const r = (await studentRows(tx).where(and(studentWhere(tx, req.query), visibleSections(tx, a)))
+        .orderBy(asc(classes.grade), asc(sections.name), asc(students.rollNo))).map((x) => forViewer(a, x));
       await audit(tx, req, { schoolId: schoolOf(req), userId: authOf(req).userId, action: 'students.exported', entity: 'student', meta: { count: r.length } });
       return r;
     });
@@ -104,11 +107,11 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
     const schoolId = schoolOf(req);
     const rows = parseCsv(req.body.csv);
     return withTenant(req, async (tx) => {
-      const sections = await tx<{ id: string; className: string; name: string }[]>`
-        select se.id, c.name as class_name, se.name from sections se join classes c on c.id = se.class_id`;
+      const q = orm(tx);
+      const known = await q.select({ id: sections.id, className: classes.name, name: sections.name }).from(sections).innerJoin(classes, eq(classes.id, sections.classId));
       const sectionKey = (c: string, s: string) => `${c.trim().toLowerCase()}|${s.trim().toUpperCase()}`;
-      const sectionMap = new Map(sections.map((s) => [sectionKey(s.className, s.name), s.id]));
-      const existing = new Set((await tx<{ admissionNo: string }[]>`select admission_no from students`).map((r) => r.admissionNo));
+      const sectionMap = new Map(known.map((s) => [sectionKey(s.className, s.name), s.id]));
+      const existing = new Set((await q.select({ admissionNo: students.admissionNo }).from(students)).map((r) => r.admissionNo));
       const seen = new Set<string>();
       const errors: { row: number; message: string }[] = [];
       const valid: { input: any; guardian: any }[] = [];
@@ -147,7 +150,8 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/students/:id', { preHandler: requirePerm('students.read'), schema: { tags, summary: 'Student profile with guardians, attendance and fees', params: id } },
     async (req) => withTenant(req, async (tx) => {
       const a = authOf(req);
-      const [seen] = await tx`select 1 from students st join sections se on se.id = st.section_id where st.id = ${req.params.id} and ${visibleSections(tx, a)}`;
+      const [seen] = await orm(tx).select({ id: students.id }).from(students).innerJoin(sections, eq(sections.id, students.sectionId))
+        .where(and(eq(students.id, req.params.id), visibleSections(tx, a)));
       if (!seen) throw notFound('Student');
       return forViewer(a, await getStudent(tx, req.params.id));
     }));
@@ -181,7 +185,7 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req, reply) => {
     const schoolId = schoolOf(req);
     const result = await withTenant(req, async (tx) => {
-      const [st] = await tx`select id from students where id = ${req.params.id}`;
+      const [st] = await orm(tx).select({ id: students.id }).from(students).where(eq(students.id, req.params.id));
       if (!st) throw notFound('Student');
       await linkGuardian(tx, schoolId, req.params.id, req.body);
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'guardian.linked', entity: 'student', entityId: req.params.id });
@@ -194,7 +198,7 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
     preHandler: requirePerm('students.write'),
     schema: { tags, summary: 'Unlink a guardian', params: z.object({ id: z.string().uuid(), guardianId: z.string().uuid() }) },
   }, async (req) => withTenant(req, async (tx) => {
-    await tx`delete from guardians where id = ${req.params.guardianId} and student_id = ${req.params.id}`;
+    await orm(tx).delete(guardians).where(and(eq(guardians.id, req.params.guardianId), eq(guardians.studentId, req.params.id)));
     await audit(tx, req, { schoolId: schoolOf(req), userId: authOf(req).userId, action: 'guardian.unlinked', entity: 'student', entityId: req.params.id });
     return forViewer(authOf(req), await getStudent(tx, req.params.id));
   }));

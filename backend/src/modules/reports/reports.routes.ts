@@ -6,6 +6,10 @@ import { addDays, boolQuery, isoDate, todayIn, toCsv } from '../../core/util.js'
 import { getSettings } from '../settings/settings.service.js';
 import { attendancePercent } from '../attendance/attendance.domain.js';
 import { visibleSections } from '../students/students.access.js';
+import { and, asc, between, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { orm, report } from '../../core/orm.js';
+import { attendance, classes, guardians, invoices, payments, sections, students, users } from '../../db/schema.js';
 
 const format = z.enum(['json', 'csv']).default('json');
 
@@ -28,15 +32,22 @@ export const reportsRoutes: FastifyPluginAsyncZod = async (app) => {
       const s = await getSettings(tx, schoolOf(req), ['school.timezone', 'attendance.low_threshold_percent', 'attendance.count_late_as_present']);
       const to = req.query.to ?? todayIn(s['school.timezone']);
       const from = req.query.from ?? addDays(to, -29);
-      const rows = await tx<any[]>`
-        select st.id, st.admission_no, st.first_name, st.last_name, st.roll_no, c.name as class_name, se.name as section_name,
-          count(a.id)::int as days, count(a.id) filter (where a.status = 'P')::int as present, count(a.id) filter (where a.status = 'A')::int as absent,
-          count(a.id) filter (where a.status = 'L')::int as late, count(a.id) filter (where a.status = 'H')::int as half_day
-        from students st join classes c on c.id = st.class_id join sections se on se.id = st.section_id
-        left join attendance a on a.student_id = st.id and a.date between ${from} and ${to}
-        where st.status = 'active' and ${visibleSections(tx, authOf(req))} ${req.query.classId ? tx`and st.class_id = ${req.query.classId}` : tx``}
-          ${req.query.sectionId ? tx`and st.section_id = ${req.query.sectionId}` : tx``}
-        group by st.id, c.name, c.grade, se.name order by c.grade, se.name, st.roll_no nulls last, st.first_name`;
+      const marks = (status: string) => sql<number>`count(${attendance.id}) filter (where ${attendance.status} = ${status})::int`;
+      const rows = await orm(tx).select({
+        id: students.id, admissionNo: students.admissionNo, firstName: students.firstName, lastName: students.lastName, rollNo: students.rollNo,
+        className: classes.name, sectionName: sections.name, days: sql<number>`count(${attendance.id})::int`,
+        present: marks('P'), absent: marks('A'), late: marks('L'), halfDay: marks('H'),
+      }).from(students)
+        .innerJoin(classes, eq(classes.id, students.classId))
+        .innerJoin(sections, eq(sections.id, students.sectionId))
+        .leftJoin(attendance, and(eq(attendance.studentId, students.id), between(attendance.date, from, to)))
+        .where(and(
+          eq(students.status, 'active'), visibleSections(tx, authOf(req)),
+          req.query.classId ? eq(students.classId, req.query.classId) : undefined,
+          req.query.sectionId ? eq(students.sectionId, req.query.sectionId) : undefined,
+        ))
+        .groupBy(students.id, classes.name, classes.grade, sections.name)
+        .orderBy(asc(classes.grade), asc(sections.name), sql`${students.rollNo} nulls last`, asc(students.firstName));
       const items = rows.map((r) => {
         const percent = attendancePercent(r, s['attendance.count_late_as_present']);
         return { ...r, percent, low: percent !== null && percent < s['attendance.low_threshold_percent'] };
@@ -65,22 +76,31 @@ export const reportsRoutes: FastifyPluginAsyncZod = async (app) => {
       const to = req.query.to ?? todayIn(s['school.timezone']);
       const from = req.query.from ?? to.slice(0, 8) + '01';
       // Bounds on paid_at itself: a date worked out from each row hides it from the index and made this very slow.
-      const range = tx`p.paid_at >= (${from}::date::timestamp at time zone ${s['school.timezone']}) and p.paid_at < ((${to}::date + 1)::timestamp at time zone ${s['school.timezone']})`;
-      const daily = await tx`
+      const zone = s['school.timezone'];
+      const range = and(
+        gte(payments.paidAt, sql`(${from}::date::timestamp at time zone ${zone})`),
+        lt(payments.paidAt, sql`((${to}::date + 1)::timestamp at time zone ${zone})`),
+      );
+      const q = orm(tx);
+      const money = sql<number>`coalesce(sum(${payments.amountPaise}), 0)`.mapWith(Number);
+      // Every day of the period, also those without a payment, so it is written as SQL.
+      const daily = await report<{ date: string; amountPaise: number; count: number }>(tx, sql`
         select d::date as date, coalesce(sum(p.amount_paise), 0) as amount_paise, count(p.id)::int as count
         from generate_series(${from}::date, ${to}::date, interval '1 day') d
-        left join payments p on (p.paid_at at time zone ${s['school.timezone']})::date = d::date
-        group by d order by d`;
-      const byMethod = await tx`select method, count(*)::int as count, sum(amount_paise) as amount_paise from payments p where ${range} group by method order by amount_paise desc`;
-      const byClass = await tx`
-        select c.name as class_name, count(p.id)::int as count, coalesce(sum(p.amount_paise), 0) as amount_paise
-        from classes c left join students st on st.class_id = c.id left join payments p on p.student_id = st.id and ${range}
-        group by c.id order by c.grade`;
-      const [t] = await tx<any[]>`select coalesce(sum(amount_paise), 0) as amount_paise, count(*)::int as count from payments p where ${range}`;
+        left join payments p on (p.paid_at at time zone ${zone})::date = d::date
+        group by d order by d`);
+      const byMethod = await q.select({ method: payments.method, count: sql<number>`count(*)::int`, amountPaise: money })
+        .from(payments).where(range).groupBy(payments.method).orderBy(desc(money));
+      const byClass = await q.select({ className: classes.name, count: sql<number>`count(${payments.id})::int`, amountPaise: money })
+        .from(classes)
+        .leftJoin(students, eq(students.classId, classes.id))
+        .leftJoin(payments, and(eq(payments.studentId, students.id), range))
+        .groupBy(classes.id).orderBy(asc(classes.grade));
+      const [t] = await q.select({ amountPaise: money, count: sql<number>`count(*)::int` }).from(payments).where(range);
       return { from, to, total: t, daily, byMethod, byClass };
     });
     if (req.query.format === 'csv') {
-      return sendCsv(reply, `collection-${data.from}-to-${data.to}`, (data.daily as any[]).map((d) => ({ ...d, amount: d.amountPaise / 100 })), [
+      return sendCsv(reply, `collection-${data.from}-to-${data.to}`, data.daily.map((d) => ({ ...d, amount: d.amountPaise / 100 })), [
         { key: 'date', label: 'date' }, { key: 'count', label: 'payments' }, { key: 'amount', label: 'amount_inr' },
       ]);
     }
@@ -94,16 +114,25 @@ export const reportsRoutes: FastifyPluginAsyncZod = async (app) => {
     const data = await withTenant(req, async (tx) => {
       const s = await getSettings(tx, schoolOf(req), ['school.timezone']);
       const today = todayIn(s['school.timezone']);
-      const items = await tx<any[]>`
-        select st.id, st.admission_no, st.first_name, st.last_name, c.name as class_name, se.name as section_name,
-          count(i.id)::int as invoices, sum(i.subtotal_paise + i.late_fee_paise - i.discount_paise - i.paid_paise) as due_paise,
-          min(i.due_date) as oldest_due, ${today}::date - min(i.due_date) as days_overdue,
-          (select u.name from guardians g join users u on u.id = g.user_id where g.student_id = st.id order by g.is_primary desc limit 1) as guardian_name,
-          (select u.phone from guardians g join users u on u.id = g.user_id where g.student_id = st.id order by g.is_primary desc limit 1) as guardian_phone
-        from invoices i join students st on st.id = i.student_id join classes c on c.id = st.class_id join sections se on se.id = st.section_id
-        where ${req.query.onlyOverdue ? tx`i.status = 'overdue'` : tx`i.status in ('due','partial','overdue')`}
-          ${req.query.classId ? tx`and st.class_id = ${req.query.classId}` : tx``}
-        group by st.id, c.name, c.grade, se.name order by due_paise desc`;
+      const q = orm(tx);
+      const contact = (column: AnyPgColumn) => sql<string | null>`${q.select({ value: column }).from(guardians)
+        .innerJoin(users, eq(users.id, guardians.userId)).where(eq(guardians.studentId, students.id)).orderBy(desc(guardians.isPrimary)).limit(1)}`;
+      const owed = sql<number>`sum(${invoices.subtotalPaise} + ${invoices.lateFeePaise} - ${invoices.discountPaise} - ${invoices.paidPaise})`.mapWith(Number);
+      const items = await q.select({
+        id: students.id, admissionNo: students.admissionNo, firstName: students.firstName, lastName: students.lastName,
+        className: classes.name, sectionName: sections.name, invoices: sql<number>`count(${invoices.id})::int`, duePaise: owed,
+        oldestDue: sql<string>`min(${invoices.dueDate})`, daysOverdue: sql<number>`${today}::date - min(${invoices.dueDate})`,
+        guardianName: contact(users.name), guardianPhone: contact(users.phone),
+      }).from(invoices)
+        .innerJoin(students, eq(students.id, invoices.studentId))
+        .innerJoin(classes, eq(classes.id, students.classId))
+        .innerJoin(sections, eq(sections.id, students.sectionId))
+        .where(and(
+          req.query.onlyOverdue ? eq(invoices.status, 'overdue') : inArray(invoices.status, ['due', 'partial', 'overdue']),
+          req.query.classId ? eq(students.classId, req.query.classId) : undefined,
+        ))
+        .groupBy(students.id, classes.name, classes.grade, sections.name)
+        .orderBy(desc(owed));
       const totalDue = items.reduce((t, i) => t + i.duePaise, 0);
       return { today, summary: { students: items.length, duePaise: totalDue }, items };
     });

@@ -8,19 +8,25 @@ import { addDays, audit, enqueue, isoDate, todayIn } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
 import { attendancePercent, editRule } from './attendance.domain.js';
 import { visibleSections } from '../students/students.access.js';
+import { and, asc, between, count, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { orm } from '../../core/orm.js';
+import { attendance, classes, holidays, leaveRequests, sections, students, substitutions, users } from '../../db/schema.js';
+import { yearAttendance } from '../students/students.service.js';
 
 const status = z.enum(['P', 'A', 'L', 'H']);
 
 /** Sections the caller may mark: own sections, or all with attendance.mark_any. */
 const covers = async (tx: Tx, userId: string, sectionId: string, date: string) =>
-  (await tx`select 1 from substitutions where teacher_id = ${userId} and section_id = ${sectionId} and on_date = ${date}`).length > 0;
+  (await orm(tx).$count(substitutions, and(eq(substitutions.teacherId, userId), eq(substitutions.sectionId, sectionId), eq(substitutions.onDate, date)))) > 0;
 
 async function assertSectionAccess(tx: Tx, req: FastifyRequest, sectionId: string, date: string) {
   const a = authOf(req);
-  const [s] = await tx<{ classTeacherId: string | null }[]>`select class_teacher_id from sections where id = ${sectionId}`;
+  const [s] = await orm(tx).select({ classTeacherId: sections.classTeacherId }).from(sections).where(eq(sections.id, sectionId));
   if (!s) throw notFound('Section');
   if (!can(a, 'attendance.mark_any') && s.classTeacherId !== a.userId && !(await covers(tx, a.userId, sectionId, date))) throw forbidden('You can only mark attendance for your own sections.');
 }
+
+const holidayOn = (tx: Tx, date: string) => orm(tx).select({ name: holidays.name }).from(holidays).where(eq(holidays.date, date));
 
 export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', app.authenticate);
@@ -35,17 +41,23 @@ export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
     const s = await getSettings(tx, schoolId, ['school.timezone']);
     const date = req.query.date ?? todayIn(s['school.timezone']);
     const mineOnly = !can(a, 'attendance.mark_any');
-    const [holiday] = await tx`select name from holidays where date = ${date}`;
-    const sections = await tx`
-      select se.id, se.name, c.id as class_id, c.name as class_name, u.name as class_teacher_name,
-        (select count(*)::int from students st where st.section_id = se.id and st.status = 'active') as total,
-        (select count(*)::int from attendance at where at.section_id = se.id and at.date = ${date}) as marked,
-        (select count(*)::int from attendance at where at.section_id = se.id and at.date = ${date} and at.status in ('P','L','H')) as present,
-        (select count(*)::int from attendance at where at.section_id = se.id and at.date = ${date} and at.status = 'A') as absent
-      from sections se join classes c on c.id = se.class_id left join users u on u.id = se.class_teacher_id
-      where ${mineOnly ? tx`(se.class_teacher_id = ${a.userId} or se.id in (select section_id from substitutions where teacher_id = ${a.userId} and on_date = ${date}))` : tx`true`}
-      order by c.grade, se.name`;
-    return { date, holiday: holiday?.name ?? null, sections };
+    const [holiday] = await holidayOn(tx, date);
+    const q = orm(tx);
+    const inClass = (where?: SQL) => sql<number>`${q.select({ n: count() }).from(attendance).where(and(eq(attendance.sectionId, sections.id), eq(attendance.date, date), where))}`.mapWith(Number);
+    const mine = or(eq(sections.classTeacherId, a.userId), inArray(sections.id,
+      q.select({ id: substitutions.sectionId }).from(substitutions).where(and(eq(substitutions.teacherId, a.userId), eq(substitutions.onDate, date)))));
+    const rows = await q.select({
+      id: sections.id, name: sections.name, classId: sql<string>`${classes.id}`, className: sql<string>`${classes.name}`, classTeacherName: users.name,
+      total: sql<number>`${q.select({ n: count() }).from(students).where(and(eq(students.sectionId, sections.id), eq(students.status, 'active')))}`.mapWith(Number),
+      marked: inClass(),
+      present: inClass(inArray(attendance.status, ['P', 'L', 'H'])),
+      absent: inClass(eq(attendance.status, 'A')),
+    }).from(sections)
+      .innerJoin(classes, eq(classes.id, sections.classId))
+      .leftJoin(users, eq(users.id, sections.classTeacherId))
+      .where(mineOnly ? mine : undefined)
+      .orderBy(asc(classes.grade), asc(sections.name));
+    return { date, holiday: holiday?.name ?? null, sections: rows };
   }));
 
   app.get('/attendance/roster', {
@@ -57,22 +69,29 @@ export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
     const s = await getSettings(tx, schoolId, ['school.timezone', 'attendance.edit_window_days']);
     const today = todayIn(s['school.timezone']);
     const date = req.query.date ?? today;
-    const [section] = await tx`select se.id, se.name, c.name as class_name, se.class_teacher_id from sections se join classes c on c.id = se.class_id where se.id = ${req.query.sectionId} and ${visibleSections(tx, a)}`;
+    const q = orm(tx);
+    const [section] = await q.select({ id: sections.id, name: sections.name, className: sql<string>`${classes.name}`, classTeacherId: sections.classTeacherId })
+      .from(sections).innerJoin(classes, eq(classes.id, sections.classId))
+      .where(and(eq(sections.id, req.query.sectionId), visibleSections(tx, a)));
     if (!section) throw notFound('Section');
     const ownSection = section.classTeacherId === a.userId || (await covers(tx, a.userId, section.id, date));
     const rule = editRule(date, today, s['attendance.edit_window_days'], can(a, 'attendance.mark_any'));
     const canEdit = rule.ok && (can(a, 'attendance.mark_any') || (ownSection && can(a, 'attendance.mark')));
-    const [holiday] = await tx`select name from holidays where date = ${date}`;
-    const students = await tx`
-      select st.id, st.first_name, st.last_name, st.roll_no, st.admission_no, st.gender, at.status, at.remark, at.marked_at,
-        (select reason from leave_requests l where l.student_id = st.id and l.status = 'approved' and ${date} between l.from_date and l.to_date limit 1) as leave_reason
-      from students st left join attendance at on at.student_id = st.id and at.date = ${date}
-      where st.section_id = ${req.query.sectionId} and st.status = 'active'
-      order by st.roll_no nulls last, st.first_name`;
+    const [holiday] = await holidayOn(tx, date);
+    const leave = q.select({ reason: leaveRequests.reason }).from(leaveRequests).where(and(
+      eq(leaveRequests.studentId, students.id), eq(leaveRequests.status, 'approved'), sql`${date} between ${leaveRequests.fromDate} and ${leaveRequests.toDate}`)).limit(1);
+    const pupils = await q.select({
+      id: students.id, firstName: students.firstName, lastName: students.lastName, rollNo: students.rollNo, admissionNo: students.admissionNo,
+      gender: students.gender, status: attendance.status, remark: attendance.remark, markedAt: attendance.markedAt,
+      leaveReason: sql<string | null>`${leave}`,
+    }).from(students)
+      .leftJoin(attendance, and(eq(attendance.studentId, students.id), eq(attendance.date, date)))
+      .where(and(eq(students.sectionId, req.query.sectionId), eq(students.status, 'active')))
+      .orderBy(sql`${students.rollNo} nulls last`, asc(students.firstName));
     return {
       date, today, section: { id: section.id, name: section.name, className: section.className },
       holiday: holiday?.name ?? null, canEdit, editBlockedReason: canEdit ? null : rule.reason ?? 'Only the class teacher can mark this section.',
-      students,
+      students: pupils,
     };
   }));
 
@@ -93,31 +112,35 @@ export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
     const { sectionId, date, entries, opId } = req.body;
     return withTenant(req, async (tx) => {
       if (opId) {
-        const [done] = await tx`select 1 from attendance where client_op_id = ${opId} limit 1`;
+        const [done] = await orm(tx).select({ id: attendance.id }).from(attendance).where(eq(attendance.clientOpId, opId)).limit(1);
         if (done) return { saved: entries.length, newlyAbsent: 0, duplicate: true };
       }
       await assertSectionAccess(tx, req, sectionId, date);
       const s = await getSettings(tx, schoolId, ['school.timezone', 'attendance.edit_window_days', 'attendance.notify_parent_on_absent']);
       const rule = editRule(date, todayIn(s['school.timezone']), s['attendance.edit_window_days'], can(a, 'attendance.mark_any'));
       if (!rule.ok) throw forbidden(rule.reason);
-      const [holiday] = await tx`select name from holidays where date = ${date}`;
+      const [holiday] = await holidayOn(tx, date);
       if (holiday) throw badRequest(`${date} is a holiday (${holiday.name}).`);
 
       const ids = entries.map((e) => e.studentId);
-      const inSection = await tx<{ id: string }[]>`select id from students where id in ${tx(ids)} and section_id = ${sectionId} and status = 'active'`;
+      const q = orm(tx);
+      const inSection = await q.select({ id: students.id }).from(students)
+        .where(and(inArray(students.id, ids), eq(students.sectionId, sectionId), eq(students.status, 'active')));
       if (inSection.length !== new Set(ids).size) throw badRequest('Some students do not belong to this section.');
 
-      const before = await tx<{ studentId: string; status: string }[]>`select student_id, status from attendance where student_id in ${tx(ids)} and date = ${date}`;
+      const before = await q.select({ studentId: attendance.studentId, status: attendance.status }).from(attendance)
+        .where(and(inArray(attendance.studentId, ids), eq(attendance.date, date)));
       const prev = new Map(before.map((r) => [r.studentId, r.status]));
 
-      const rows = entries.map((e) => ({
-        school_id: schoolId, student_id: e.studentId, section_id: sectionId, date, status: e.status,
-        remark: e.remark ?? null, marked_by: a.userId, client_op_id: opId ?? null,
-      }));
-      await tx`
-        insert into attendance ${tx(rows as any, 'school_id', 'student_id', 'section_id', 'date', 'status', 'remark', 'marked_by', 'client_op_id')}
-        on conflict (student_id, date) do update set status = excluded.status, remark = excluded.remark,
-          marked_by = excluded.marked_by, marked_at = now(), client_op_id = excluded.client_op_id, section_id = excluded.section_id`;
+      await q.insert(attendance).values(entries.map((e) => ({
+        schoolId, studentId: e.studentId, sectionId, date, status: e.status, remark: e.remark ?? null, markedBy: a.userId, clientOpId: opId ?? null,
+      }))).onConflictDoUpdate({
+        target: [attendance.studentId, attendance.date],
+        set: {
+          status: sql`excluded.status`, remark: sql`excluded.remark`, markedBy: sql`excluded.marked_by`, markedAt: sql`now()`,
+          clientOpId: sql`excluded.client_op_id`, sectionId: sql`excluded.section_id`,
+        },
+      });
 
       const newlyAbsent = entries.filter((e) => e.status === 'A' && prev.get(e.studentId) !== 'A').map((e) => e.studentId);
       if (newlyAbsent.length && s['attendance.notify_parent_on_absent']) {
@@ -135,22 +158,26 @@ export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
     const s = await getSettings(tx, schoolOf(req), ['school.timezone']);
     const to = todayIn(s['school.timezone']);
     const from = addDays(to, -req.query.days + 1);
-    return tx`
-      select a.date, count(*)::int as marked,
-        count(*) filter (where a.status in ('P','L','H'))::int as present,
-        round(100.0 * count(*) filter (where a.status in ('P','L','H')) / nullif(count(*), 0), 1) as percent
-      from attendance a join students st on st.id = a.student_id
-      where a.date between ${from} and ${to} and ${visibleSections(tx, authOf(req), 'a.section_id')}
-        ${req.query.classId ? tx`and st.class_id = ${req.query.classId}` : tx``}
-        ${req.query.sectionId ? tx`and a.section_id = ${req.query.sectionId}` : tx``}
-      group by a.date order by a.date`;
+    const attended = sql`count(*) filter (where ${attendance.status} in ('P','L','H'))`;
+    return orm(tx).select({
+      date: attendance.date, marked: sql<number>`count(*)::int`, present: sql<number>`${attended}::int`,
+      percent: sql<number>`round(100.0 * ${attended} / nullif(count(*), 0), 1)`,
+    }).from(attendance).innerJoin(students, eq(students.id, attendance.studentId))
+      .where(and(
+        between(attendance.date, from, to),
+        visibleSections(tx, authOf(req), attendance.sectionId),
+        req.query.classId ? eq(students.classId, req.query.classId) : undefined,
+        req.query.sectionId ? eq(attendance.sectionId, req.query.sectionId) : undefined,
+      ))
+      .groupBy(attendance.date).orderBy(asc(attendance.date));
   }));
 
   app.get('/attendance/students/:id', {
     preHandler: requirePerm('attendance.read'),
     schema: { tags, summary: 'Calendar of one student for a month', params: z.object({ id: z.string().uuid() }), querystring: z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }) },
   }, async (req) => withTenant(req, async (tx) => {
-    const [seen] = await tx`select 1 from students st join sections se on se.id = st.section_id where st.id = ${req.params.id} and ${visibleSections(tx, authOf(req))}`;
+    const [seen] = await orm(tx).select({ id: students.id }).from(students).innerJoin(sections, eq(sections.id, students.sectionId))
+      .where(and(eq(students.id, req.params.id), visibleSections(tx, authOf(req))));
     if (!seen) throw notFound('Student');
     return studentMonth(tx, schoolOf(req), req.params.id, req.query.month);
   }));
@@ -161,17 +188,15 @@ export async function studentMonth(tx: Tx, schoolId: string, studentId: string, 
   const from = `${month}-01`;
   const to = addDays(addDays(from, 32).slice(0, 8) + '01', -1);
   const s = await getSettings(tx, schoolId, ['attendance.count_late_as_present', 'attendance.low_threshold_percent']);
-  const days = await tx<{ date: string; status: string; remark: string | null }[]>`
-    select date, status, remark from attendance where student_id = ${studentId} and date between ${from} and ${to} order by date`;
-  const holidays = await tx`select date, name from holidays where date between ${from} and ${to} order by date`;
-  const [y] = await tx<any[]>`
-    select count(*)::int as days, count(*) filter (where status='P')::int as present, count(*) filter (where status='A')::int as absent,
-           count(*) filter (where status='L')::int as late, count(*) filter (where status='H')::int as half_day
-    from attendance a join academic_years y on y.is_current and a.date between y.starts_on and y.ends_on where a.student_id = ${studentId}`;
+  const q = orm(tx);
+  const days = await q.select({ date: attendance.date, status: attendance.status, remark: attendance.remark }).from(attendance)
+    .where(and(eq(attendance.studentId, studentId), between(attendance.date, from, to))).orderBy(asc(attendance.date));
+  const closed = await q.select({ date: holidays.date, name: holidays.name }).from(holidays).where(between(holidays.date, from, to)).orderBy(asc(holidays.date));
+  const y = await yearAttendance(tx, studentId);
   const count = (st: string) => days.filter((d) => d.status === st).length;
   const monthCounts = { days: days.length, present: count('P'), absent: count('A'), late: count('L'), halfDay: count('H') };
   return {
-    month, from, to, days, holidays,
+    month, from, to, days, holidays: closed,
     monthSummary: { ...monthCounts, percent: attendancePercent(monthCounts, s['attendance.count_late_as_present']) },
     yearSummary: { ...y, percent: attendancePercent(y, s['attendance.count_late_as_present']) },
     lowThreshold: s['attendance.low_threshold_percent'],
