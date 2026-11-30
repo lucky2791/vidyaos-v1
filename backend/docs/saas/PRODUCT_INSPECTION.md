@@ -2,6 +2,23 @@
 
 30 November 2026. Based on the app running on this computer with demo data, and the code.
 
+## Update after the fixes (same day)
+
+The findings below describe the product **before** these changes.
+
+| Finding | Now |
+|---|---|
+| B1 website not in the server setup | Added to Docker, Caddy and nginx. **Not tried on a server.** |
+| B2 legal pages have blanks | Open: needs the owner's values and a lawyer |
+| B3 no prices | Open: owner decides |
+| B4 no year-end promotion | Built, with undo and class history |
+| B5 code on one computer only | Open |
+| B6 live database behind, providers untried | Open; the live database is now behind from migration 014 to 029 |
+
+Also added since: accounting reports for school and platform, tighter limits on what teachers see, parent SMS (needs DLT templates), per-student fees and concessions, family collection, transfer and other certificates, identity and admit cards, approvals, cash closing, class teacher tools and substitute teachers.
+
+Not rechecked: the other findings below.
+
 ## Verdict
 
 The product itself is broad and mostly sound. **It is not ready to sell yet**, and the main reasons are around it rather than in it: the website is missing from the server setup, the legal pages are unfinished, no prices are set, there is no year-end student promotion, and the code exists on one computer only.
