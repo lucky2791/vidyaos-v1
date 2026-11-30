@@ -8,7 +8,7 @@ import { api, download } from '@/lib/api';
 import { fullName, inr } from '@/lib/format';
 import { Avatar, Badge, Button, Card, Empty, ErrorState, Input, Modal, Pager, Select, SkeletonList, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
-import { DataTable, allPages } from '@/ui/DataTable';
+import { DataTable, allPages, type Column } from '@/ui/DataTable';
 import { ClassSelect, SectionSelect } from '../shared';
 import { StudentForm } from './StudentForm';
 import { ImportStudents } from './ImportStudents';
@@ -47,7 +47,7 @@ export default function StudentsPage() {
         <option value="active">Active</option><option value="inactive">Inactive</option><option value="alumni">Alumni</option><option value="">All statuses</option>
       </Select>
       <Select value={f.gender} onChange={(e) => setF({ gender: e.target.value, page: '1' })} aria-label="Gender"><option value="">Any gender</option><option value="M">Boys</option><option value="F">Girls</option></Select>
-      <Select value={f.hasDues} onChange={(e) => setF({ hasDues: e.target.value, page: '1' })} aria-label="Fee dues"><option value="">Any fee status</option><option value="true">With pending fees</option></Select>
+      {can('fees.read') && <Select value={f.hasDues} onChange={(e) => setF({ hasDues: e.target.value, page: '1' })} aria-label="Fee dues"><option value="">Any fee status</option><option value="true">With pending fees</option></Select>}
     </>
   );
 
@@ -108,7 +108,7 @@ export default function StudentsPage() {
             id="students" title="Students" rows={items} rowKey={(s) => s.id} onRowClick={(s) => navigate(`/students/${s.id}`)}
             serverSort={{ value: f.sort, onChange: (sort) => setF({ sort, page: '1' }) }}
             exportable={can('students.export') ? { fileName: 'students', all: () => allPages((p, size) => api('/students', { query: { ...params, page: p, pageSize: size } })) } : undefined}
-            columns={[
+            columns={([
               { key: 'name', header: 'Student', required: true, serverSort: 'name', value: (s) => fullName(s), cell: (s) => <div className="row"><Avatar size="sm" name={fullName(s)} /><span className="bold">{fullName(s)}</span></div> },
               { key: 'admission', header: 'Admission no.', serverSort: 'admission', value: (s) => s.admissionNo, cell: (s) => <span className="mono">{s.admissionNo}</span> },
               { key: 'class', header: 'Class', serverSort: 'class', value: (s) => `${s.className}-${s.sectionName}`, cell: (s) => `${s.className}-${s.sectionName}` },
@@ -116,7 +116,7 @@ export default function StudentsPage() {
               { key: 'parent', header: 'Parent', value: (s) => [s.guardianName, s.guardianPhone].filter(Boolean).join(' · '), cell: (s) => s.guardianName ? <><div className="small">{s.guardianName}</div><div className="tiny muted">{s.guardianPhone}</div></> : <span className="muted">—</span> },
               { key: 'status', header: 'Status', value: (s) => s.status, cell: (s) => <Badge tone={STATUS_TONE[s.status]}>{s.status}</Badge> },
               { key: 'due', header: 'Fee due', align: 'right', value: (s) => s.duePaise / 100, cell: (s) => s.duePaise > 0 ? <span className="bold" style={{ color: s.overduePaise > 0 ? 'var(--bad)' : undefined }} title={s.overduePaise > 0 ? `${inr(s.overduePaise)} overdue` : 'Not yet overdue'}>{inr(s.duePaise)}{s.overduePaise > 0 && <span className="tiny" style={{ display: 'block', fontWeight: 600 }}>{inr(s.overduePaise)} overdue</span>}</span> : <span className="muted">—</span> },
-            ]}
+            ] as Column<any>[]).filter((c) => c.key !== 'due' || can('fees.read'))}
           />
         )}
         <Pager page={page} pageSize={pageSize} total={res.data?.total ?? 0} onPage={(p) => setF({ page: String(p) })} />

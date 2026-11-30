@@ -31,6 +31,8 @@ export interface StudentFilters {
   status?: 'active' | 'inactive' | 'alumni';
   gender?: 'M' | 'F' | 'O';
   hasDues?: boolean;
+  /** False: the search text is not matched against parents' phone numbers. */
+  phoneSearch?: boolean;
 }
 
 export const SORTS = {
@@ -47,7 +49,7 @@ export function studentWhere(tx: Tx, f: StudentFilters) {
     true
     ${like ? tx`and (st.first_name || ' ' || st.last_name ilike ${like} or st.admission_no ilike ${like}
                    or exists (select 1 from guardians g join users gu on gu.id = g.user_id
-                              where g.student_id = st.id and (gu.phone ilike ${like} or gu.name ilike ${like})))` : tx``}
+                              where g.student_id = st.id and (${f.phoneSearch === false ? tx`false` : tx`gu.phone ilike ${like}`} or gu.name ilike ${like})))` : tx``}
     ${f.classId ? tx`and st.class_id = ${f.classId}` : tx``}
     ${f.sectionId ? tx`and st.section_id = ${f.sectionId}` : tx``}
     ${f.status ? tx`and st.status = ${f.status}` : tx``}
@@ -59,7 +61,7 @@ export function studentWhere(tx: Tx, f: StudentFilters) {
 export function studentSelect(tx: Tx) {
   return tx`
     st.id, st.admission_no, st.first_name, st.last_name, st.gender, st.dob, st.roll_no, st.status, st.admitted_on,
-    st.blood_group, st.address, st.class_id, st.section_id, c.name as class_name, se.name as section_name,
+    st.blood_group, st.address, st.class_id, st.section_id, c.name as class_name, se.name as section_name, se.class_teacher_id,
     pg.name as guardian_name, pg.phone as guardian_phone, pg.relation as guardian_relation,
     coalesce((select sum(i.subtotal_paise + i.late_fee_paise - i.discount_paise - i.paid_paise)
               from invoices i where i.student_id = st.id and i.status in ('due','partial','overdue')), 0) as due_paise,

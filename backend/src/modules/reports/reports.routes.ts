@@ -1,10 +1,11 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { requirePerm, schoolOf, withTenant } from '../../core/context.js';
+import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js';
 import { addDays, boolQuery, isoDate, todayIn, toCsv } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
 import { attendancePercent } from '../attendance/attendance.domain.js';
+import { visibleSections } from '../students/students.access.js';
 
 const format = z.enum(['json', 'csv']).default('json');
 
@@ -33,7 +34,7 @@ export const reportsRoutes: FastifyPluginAsyncZod = async (app) => {
           count(a.id) filter (where a.status = 'L')::int as late, count(a.id) filter (where a.status = 'H')::int as half_day
         from students st join classes c on c.id = st.class_id join sections se on se.id = st.section_id
         left join attendance a on a.student_id = st.id and a.date between ${from} and ${to}
-        where st.status = 'active' ${req.query.classId ? tx`and st.class_id = ${req.query.classId}` : tx``}
+        where st.status = 'active' and ${visibleSections(tx, authOf(req))} ${req.query.classId ? tx`and st.class_id = ${req.query.classId}` : tx``}
           ${req.query.sectionId ? tx`and st.section_id = ${req.query.sectionId}` : tx``}
         group by st.id, c.name, c.grade, se.name order by c.grade, se.name, st.roll_no nulls last, st.first_name`;
       const items = rows.map((r) => {

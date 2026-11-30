@@ -81,4 +81,8 @@
 - **Fixed:** a lowered concession left a bill marked paid; invoice totals counted cancelled bills; payment dates followed the server time zone, not the school's; a cancelled bill blocked a new one; the billing screen said no tax invoices were raised; a Cashfree alert named Razorpay.
 - **Limits:** see [ACCOUNTING.md](../ACCOUNTING.md).
 
+## 30 Nov 2026 — teacher privacy
+
+- A teacher saw every student of the school with parents' phones, addresses and fee dues. Now: only sections they head or teach; parents' contacts to the class teacher only; fee figures only with the fees permission. Applies to the student list and profile, search, export, attendance roster, calendar, trend and report.
+
 Add an entry for each change: what changed, why, migration steps, and how it was verified.

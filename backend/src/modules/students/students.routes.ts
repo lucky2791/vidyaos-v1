@@ -6,6 +6,7 @@ import { audit, boolQuery, isoDate, offsetOf, pageQuery, parseCsv, toCsv } from 
 import {
   SORTS, createStudent, getStudent, linkGuardian, studentFrom, studentSelect, studentWhere, updateStudent,
 } from './students.service.js';
+import { forViewer, teachesOnly, visibleSections } from './students.access.js';
 
 const guardian = z.object({
   name: z.string().min(2).max(100),
@@ -59,11 +60,14 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   }, async (req) => withTenant(req, async (tx) => {
     const q = req.query;
-    const where = studentWhere(tx, q);
+    const a = authOf(req);
+    // A phone number can only be searched for by someone who may see it, and dues only filtered with the fees permission.
+    const asked = studentWhere(tx, { ...q, hasDues: a.permissions.has('fees.read') ? q.hasDues : undefined, phoneSearch: !teachesOnly(a) });
+    const where = tx`${asked} and ${visibleSections(tx, a)}`;
     const [{ total }] = await tx<{ total: number }[]>`select count(*)::int as total from ${studentFrom(tx)} where ${where}`;
     const items = await tx`select ${studentSelect(tx)} from ${studentFrom(tx)} where ${where}
       order by ${tx.unsafe(SORTS[q.sort])}, st.id limit ${q.pageSize} offset ${offsetOf(q)}`;
-    return { items, total, page: q.page, pageSize: q.pageSize };
+    return { items: items.map((i) => forViewer(a, i)), total, page: q.page, pageSize: q.pageSize };
   }));
 
   app.get('/students/export.csv', {
@@ -71,11 +75,12 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
     schema: { tags, summary: 'Export filtered students as CSV', querystring: filters },
   }, async (req, reply) => {
     const rows = await withTenant(req, async (tx) => {
-      const r = await tx<any[]>`select ${studentSelect(tx)} from ${studentFrom(tx)} where ${studentWhere(tx, req.query)} order by c.grade, se.name, st.roll_no`;
+      const a = authOf(req);
+      const r = (await tx<any[]>`select ${studentSelect(tx)} from ${studentFrom(tx)} where ${studentWhere(tx, req.query)} and ${visibleSections(tx, a)} order by c.grade, se.name, st.roll_no`).map((x) => forViewer(a, x));
       await audit(tx, req, { schoolId: schoolOf(req), userId: authOf(req).userId, action: 'students.exported', entity: 'student', meta: { count: r.length } });
       return r;
     });
-    const csv = toCsv(rows.map((r) => ({ ...r, dueRupees: r.duePaise / 100 })), EXPORT_COLUMNS);
+    const csv = toCsv(rows.map((r) => ({ ...r, dueRupees: r.duePaise === undefined ? '' : r.duePaise / 100 })), EXPORT_COLUMNS);
     return reply.header('Content-Type', 'text/csv; charset=utf-8')
       .header('Content-Disposition', `attachment; filename="students-${new Date().toISOString().slice(0, 10)}.csv"`).send(csv);
   });
@@ -135,7 +140,12 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
   });
 
   app.get('/students/:id', { preHandler: requirePerm('students.read'), schema: { tags, summary: 'Student profile with guardians, attendance and fees', params: id } },
-    async (req) => withTenant(req, (tx) => getStudent(tx, req.params.id)));
+    async (req) => withTenant(req, async (tx) => {
+      const a = authOf(req);
+      const [seen] = await tx`select 1 from students st join sections se on se.id = st.section_id where st.id = ${req.params.id} and ${visibleSections(tx, a)}`;
+      if (!seen) throw notFound('Student');
+      return forViewer(a, await getStudent(tx, req.params.id));
+    }));
 
   app.post('/students', {
     preHandler: requirePerm('students.write'),
@@ -146,7 +156,7 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
       const { guardians, ...input } = req.body;
       const sid = await createStudent(tx, schoolId, input, guardians);
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'student.created', entity: 'student', entityId: sid, meta: { admissionNo: input.admissionNo } });
-      return getStudent(tx, sid);
+      return forViewer(authOf(req), await getStudent(tx, sid));
     });
     return reply.status(201).send(student);
   });
@@ -157,7 +167,7 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req) => withTenant(req, async (tx) => {
     await updateStudent(tx, req.params.id, req.body);
     await audit(tx, req, { schoolId: schoolOf(req), userId: authOf(req).userId, action: 'student.updated', entity: 'student', entityId: req.params.id });
-    return getStudent(tx, req.params.id);
+    return forViewer(authOf(req), await getStudent(tx, req.params.id));
   }));
 
   app.post('/students/:id/guardians', {
@@ -170,7 +180,7 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
       if (!st) throw notFound('Student');
       await linkGuardian(tx, schoolId, req.params.id, req.body);
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'guardian.linked', entity: 'student', entityId: req.params.id });
-      return getStudent(tx, req.params.id);
+      return forViewer(authOf(req), await getStudent(tx, req.params.id));
     });
     return reply.status(201).send(result);
   });
@@ -181,6 +191,6 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req) => withTenant(req, async (tx) => {
     await tx`delete from guardians where id = ${req.params.guardianId} and student_id = ${req.params.id}`;
     await audit(tx, req, { schoolId: schoolOf(req), userId: authOf(req).userId, action: 'guardian.unlinked', entity: 'student', entityId: req.params.id });
-    return getStudent(tx, req.params.id);
+    return forViewer(authOf(req), await getStudent(tx, req.params.id));
   }));
 };

@@ -36,7 +36,7 @@ export default function StudentDetail() {
         <div className="row-wrap mt-8">
           <Badge tone={s.status === 'active' ? 'ok' : ''}>{s.status}</Badge>
           <Badge tone={percent !== null && percent < 75 ? 'bad' : 'info'}>Attendance {pct(percent)}</Badge>
-          {s.duePaise > 0 ? <Badge tone="bad">{inr(s.duePaise)} due</Badge> : <Badge tone="ok">No dues</Badge>}
+          {can('fees.read') && (s.duePaise > 0 ? <Badge tone="bad">{inr(s.duePaise)} due</Badge> : <Badge tone="ok">No dues</Badge>)}
         </div>
       </div>
       {can('students.write') && <Button icon={<Pencil />} onClick={() => setEditing(true)}>Edit</Button>}
@@ -156,7 +156,7 @@ function Guardians({ student }: { student: any }) {
             <Avatar name={x.name} />
             <div className="grow">
               <div className="t">{x.name} {x.isPrimary && <Badge tone="brand">Primary</Badge>}</div>
-              <div className="s">{x.relation} · {x.phone}{x.lastLoginAt ? ` · active ${timeAgo(x.lastLoginAt)}` : ' · never signed in'}</div>
+              <div className="s">{[x.relation, x.phone, x.lastLoginAt ? `active ${timeAgo(x.lastLoginAt)}` : 'never signed in'].filter(Boolean).join(' · ')}</div>
             </div>
             {x.phone && <a className="btn btn-ghost btn-icon btn-sm" href={`tel:${x.phone}`} aria-label={`Call ${x.name}`}><Phone /></a>}
             {can('students.write') && <Button variant="ghost" size="sm" iconOnly aria-label={`Remove ${x.name}`} icon={<Trash2 />} onClick={() => remove(x.id, x.name)} />}

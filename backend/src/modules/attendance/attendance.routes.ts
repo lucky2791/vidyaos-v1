@@ -7,6 +7,7 @@ import { badRequest, forbidden, notFound } from '../../core/errors.js';
 import { addDays, audit, enqueue, isoDate, todayIn } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
 import { attendancePercent, editRule } from './attendance.domain.js';
+import { visibleSections } from '../students/students.access.js';
 
 const status = z.enum(['P', 'A', 'L', 'H']);
 
@@ -53,7 +54,7 @@ export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
     const s = await getSettings(tx, schoolId, ['school.timezone', 'attendance.edit_window_days']);
     const today = todayIn(s['school.timezone']);
     const date = req.query.date ?? today;
-    const [section] = await tx`select se.id, se.name, c.name as class_name, se.class_teacher_id from sections se join classes c on c.id = se.class_id where se.id = ${req.query.sectionId}`;
+    const [section] = await tx`select se.id, se.name, c.name as class_name, se.class_teacher_id from sections se join classes c on c.id = se.class_id where se.id = ${req.query.sectionId} and ${visibleSections(tx, a)}`;
     if (!section) throw notFound('Section');
     const ownSection = section.classTeacherId === a.userId;
     const rule = editRule(date, today, s['attendance.edit_window_days'], can(a, 'attendance.mark_any'));
@@ -136,7 +137,7 @@ export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
         count(*) filter (where a.status in ('P','L','H'))::int as present,
         round(100.0 * count(*) filter (where a.status in ('P','L','H')) / nullif(count(*), 0), 1) as percent
       from attendance a join students st on st.id = a.student_id
-      where a.date between ${from} and ${to}
+      where a.date between ${from} and ${to} and ${visibleSections(tx, authOf(req), 'a.section_id')}
         ${req.query.classId ? tx`and st.class_id = ${req.query.classId}` : tx``}
         ${req.query.sectionId ? tx`and a.section_id = ${req.query.sectionId}` : tx``}
       group by a.date order by a.date`;
@@ -145,7 +146,11 @@ export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/attendance/students/:id', {
     preHandler: requirePerm('attendance.read'),
     schema: { tags, summary: 'Calendar of one student for a month', params: z.object({ id: z.string().uuid() }), querystring: z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }) },
-  }, async (req) => withTenant(req, (tx) => studentMonth(tx, schoolOf(req), req.params.id, req.query.month)));
+  }, async (req) => withTenant(req, async (tx) => {
+    const [seen] = await tx`select 1 from students st join sections se on se.id = st.section_id where st.id = ${req.params.id} and ${visibleSections(tx, authOf(req))}`;
+    if (!seen) throw notFound('Student');
+    return studentMonth(tx, schoolOf(req), req.params.id, req.query.month);
+  }));
 };
 
 /** Month calendar + summary for one student (shared with the parent app). */
