@@ -7,6 +7,9 @@ import type { Tx } from '../../core/db.js';
 import { badRequest, conflict, notFound } from '../../core/errors.js';
 import { audit, enqueue, offsetOf, pageQuery } from '../../core/util.js';
 import { hashPassword, normalizePhone } from '../auth/auth.service.js';
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { orm, report } from '../../core/orm.js';
+import { auditLog, refreshTokens, roles, schools, students, users } from '../../db/schema.js';
 
 /**
  * The platform (Ethersoftex) console. Every route is for platform admins only and
@@ -22,11 +25,13 @@ const newAdmin = z.object({
 });
 
 const temporaryPassword = () => `Vos@${randomBytes(6).toString('base64url')}`;
+const signOut = (tx: Tx, userId: string) =>
+  orm(tx).update(refreshTokens).set({ revokedAt: sql`now()` }).where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
 
 async function setPassword(tx: Tx, userId: string) {
   const password = temporaryPassword();
-  await tx`update users set password_hash = ${await hashPassword(password)}, totp_secret = null, totp_enabled_at = null, totp_last_step = null where id = ${userId}`;
-  await tx`update refresh_tokens set revoked_at = now() where user_id = ${userId} and revoked_at is null`;
+  await orm(tx).update(users).set({ passwordHash: await hashPassword(password), totpSecret: null, totpEnabledAt: null, totpLastStep: null }).where(eq(users.id, userId));
+  await signOut(tx, userId);
   return password;
 }
 
@@ -41,7 +46,7 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
 
   // ── Overview ──────────────────────────────────────────────────────────────
   app.get('/platform/overview', { schema: { tags, summary: 'Totals and trends across all schools' } }, async () => db.system(async (tx) => {
-    const [totals] = await tx<any[]>`
+    const [totals] = await report(tx, sql`
       select
         (select count(*)::int from schools) as schools,
         (select count(*)::int from schools where status = 'active') as active_schools,
@@ -50,27 +55,34 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
         (select count(*)::int from users u join roles r on r.id = u.role_id where r.key = 'parent' and u.status = 'active') as parents,
         (select count(*)::int from users where last_login_at > now() - interval '7 days' and not is_platform_admin) as signed_in_7d,
         (select coalesce(sum(requests), 0)::int from ai_usage where month = to_char(now(), 'YYYY-MM')) as ai_requests,
-        (select count(*)::int from outbox where status = 'failed') as failed_jobs`;
-    const byPlan = await tx`select plan, count(*)::int as schools from schools group by plan order by plan`;
-    const collections = await tx`
+        (select count(*)::int from outbox where status = 'failed') as failed_jobs`);
+    const q = orm(tx);
+    const byPlan = await q.select({ plan: schools.plan, schools: sql<number>`count(*)::int` }).from(schools).groupBy(schools.plan).orderBy(asc(schools.plan));
+    const collections = await report(tx, sql`
       select to_char(m, 'Mon') as label, coalesce((select sum(amount_paise) from payments where paid_at >= m and paid_at < m + interval '1 month'), 0) as amount_paise
-      from generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') m order by m`;
-    const top = await tx`
-      select s.id, s.name, s.city, count(st.id)::int as students from schools s
-      left join students st on st.school_id = s.id and st.status = 'active' group by s.id order by students desc, s.name limit 5`;
-    const quiet = await tx`
-      select s.id, s.name, max(u.last_login_at) as last_login_at from schools s
-      left join users u on u.school_id = s.id where s.status = 'active' group by s.id
-      having coalesce(max(u.last_login_at), s.created_at) < now() - interval '14 days' order by 3 nulls first limit 5`;
+      from generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') m order by m`);
+    const enrolled = sql<number>`count(${students.id})::int`;
+    const top = await q.select({ id: schools.id, name: schools.name, city: schools.city, students: enrolled }).from(schools)
+      .leftJoin(students, and(eq(students.schoolId, schools.id), eq(students.status, 'active')))
+      .groupBy(schools.id).orderBy(desc(enrolled), asc(schools.name)).limit(5);
+    const lastSeen = sql<Date | null>`max(${users.lastLoginAt})`;
+    const quiet = await q.select({ id: schools.id, name: schools.name, lastLoginAt: lastSeen.mapWith(users.lastLoginAt) }).from(schools)
+      .leftJoin(users, eq(users.schoolId, schools.id)).where(eq(schools.status, 'active')).groupBy(schools.id)
+      .having(sql`coalesce(${lastSeen}, ${schools.createdAt}) < now() - interval '14 days'`)
+      .orderBy(sql`${lastSeen} nulls first`).limit(5);
     return { totals, byPlan, collections, top, quiet };
   }));
 
   // ── One school ────────────────────────────────────────────────────────────
   app.get('/platform/schools/:id', { schema: { tags, summary: 'Profile, usage and administrators of a school', params: id } }, async (req) => db.system(async (tx) => {
     const sid = req.params.id;
-    const [school] = await tx<any[]>`select id, code, name, board, city, state, address, phone, email, plan, status, paid_until, created_at from schools where id = ${sid}`;
+    const q = orm(tx);
+    const [school] = await q.select({
+      id: schools.id, code: schools.code, name: schools.name, board: schools.board, city: schools.city, state: schools.state, address: schools.address,
+      phone: schools.phone, email: schools.email, plan: schools.plan, status: schools.status, paidUntil: schools.paidUntil, createdAt: schools.createdAt,
+    }).from(schools).where(eq(schools.id, sid));
     if (!school) throw notFound('School');
-    const [usage] = await tx<any[]>`
+    const [usage] = await report(tx, sql`
       select
         (select count(*)::int from students where school_id = ${sid} and status = 'active') as students,
         (select count(*)::int from users u join roles r on r.id = u.role_id where u.school_id = ${sid} and r.key <> 'parent' and u.status = 'active') as staff,
@@ -79,10 +91,10 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
         (select coalesce(sum(amount_paise), 0) from payments where school_id = ${sid} and paid_at > now() - interval '30 days') as collected_30d_paise,
         (select count(*)::int from circulars where school_id = ${sid} and published_at > now() - interval '30 days') as circulars_30d,
         (select count(distinct date)::int from attendance where school_id = ${sid} and date > current_date - 30) as attendance_days_30d,
-        (select coalesce(sum(requests), 0)::int from ai_usage where school_id = ${sid} and month = to_char(now(), 'YYYY-MM')) as ai_requests`;
-    const admins = await tx`
-      select u.id, u.name, u.email, u.phone, u.status, u.last_login_at from users u join roles r on r.id = u.role_id
-      where u.school_id = ${sid} and r.key = 'school_admin' order by u.status, u.name`;
+        (select coalesce(sum(requests), 0)::int from ai_usage where school_id = ${sid} and month = to_char(now(), 'YYYY-MM')) as ai_requests`);
+    const admins = await q.select({ id: users.id, name: users.name, email: users.email, phone: users.phone, status: users.status, lastLoginAt: users.lastLoginAt })
+      .from(users).innerJoin(roles, eq(roles.id, users.roleId))
+      .where(and(eq(users.schoolId, sid), eq(roles.key, 'school_admin'))).orderBy(asc(users.status), asc(users.name));
     return { ...school, usage, admins };
   }));
 
@@ -97,8 +109,9 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   }, async (req) => db.system(async (tx) => {
     const b = req.body;
-    const [row] = await tx`update schools set name = ${b.name}, board = ${b.board}, city = ${b.city || null}, state = ${b.state || null},
-      address = ${b.address || null}, phone = ${b.phone || null}, email = ${b.email || null} where id = ${req.params.id} returning id`;
+    const [row] = await orm(tx).update(schools).set({
+      name: b.name, board: b.board, city: b.city || null, state: b.state || null, address: b.address || null, phone: b.phone || null, email: b.email || null,
+    }).where(eq(schools.id, req.params.id)).returning({ id: schools.id });
     if (!row) throw notFound('School');
     await log(tx, req, 'platform.school_profile_updated', req.params.id, req.params.id);
     return { ok: true };
@@ -106,23 +119,27 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
 
   /** Only the school's administrators can be managed from here. */
   async function schoolAdmin(tx: Tx, schoolId: string, userId: string) {
-    const [u] = await tx<{ id: string; status: string }[]>`select u.id, u.status from users u join roles r on r.id = u.role_id
-      where u.id = ${userId} and u.school_id = ${schoolId} and r.key = 'school_admin' for update of u`;
+    const [u] = await orm(tx).select({ id: users.id, status: users.status }).from(users).innerJoin(roles, eq(roles.id, users.roleId))
+      .where(and(eq(users.id, userId), eq(users.schoolId, schoolId), eq(roles.key, 'school_admin'))).for('update', { of: users });
     if (!u) throw notFound('School administrator');
     return u;
   }
 
   app.post('/platform/schools/:id/admins', { schema: { tags, summary: 'Add a school administrator (returns a one-time password)', params: id, body: newAdmin } }, async (req, reply) => {
     const result = await db.system(async (tx) => {
-      const [role] = await tx<{ id: string }[]>`select id from roles where school_id = ${req.params.id} and key = 'school_admin'`;
+      const q = orm(tx);
+      const [role] = await q.select({ id: roles.id }).from(roles).where(and(eq(roles.schoolId, req.params.id), eq(roles.key, 'school_admin')));
       if (!role) throw notFound('School');
       const email = req.body.email.toLowerCase();
       const phone = req.body.phone ? normalizePhone(req.body.phone) : null;
-      const [taken] = await tx`select 1 from users where school_id = ${req.params.id} and (lower(email) = ${email} ${phone ? tx`or phone = ${phone}` : tx``})`;
+      const [taken] = await q.select({ id: users.id }).from(users)
+        .where(and(eq(users.schoolId, req.params.id), or(sql`lower(${users.email}) = ${email}`, phone ? eq(users.phone, phone) : undefined)));
       if (taken) throw conflict('Someone in this school already uses that email or phone.');
       const password = temporaryPassword();
-      const [u] = await tx<{ id: string }[]>`insert into users (school_id, role_id, name, email, phone, password_hash, designation)
-        values (${req.params.id}, ${role.id}, ${req.body.name}, ${email}, ${phone}, ${await hashPassword(password)}, 'Administrator') returning id`;
+      const [created] = await q.insert(users)
+        .values({ schoolId: req.params.id, roleId: role.id, name: req.body.name, email, phone, passwordHash: await hashPassword(password), designation: 'Administrator' })
+        .returning({ id: users.id });
+      const u = created!;
       await log(tx, req, 'platform.school_admin_added', req.params.id, u.id);
       return { id: u.id, tempPassword: password };
     });
@@ -142,30 +159,36 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req) => db.system(async (tx) => {
     await schoolAdmin(tx, req.params.id, req.params.userId);
     if (req.body.status === 'disabled') {
-      const [other] = await tx`select 1 from users u join roles r on r.id = u.role_id
-        where u.school_id = ${req.params.id} and r.key = 'school_admin' and u.status = 'active' and u.id <> ${req.params.userId}`;
+      const [other] = await orm(tx).select({ id: users.id }).from(users).innerJoin(roles, eq(roles.id, users.roleId))
+        .where(and(eq(users.schoolId, req.params.id), eq(roles.key, 'school_admin'), eq(users.status, 'active'), ne(users.id, req.params.userId)));
       if (!other) throw badRequest('This is the school\'s only active administrator. Add another one first.');
-      await tx`update refresh_tokens set revoked_at = now() where user_id = ${req.params.userId} and revoked_at is null`;
+      await signOut(tx, req.params.userId);
     }
-    await tx`update users set status = ${req.body.status} where id = ${req.params.userId}`;
+    await orm(tx).update(users).set({ status: req.body.status }).where(eq(users.id, req.params.userId));
     await log(tx, req, 'platform.school_admin_status', req.params.id, req.params.userId, { status: req.body.status });
     return { ok: true };
   }));
 
   // ── Platform administrators ───────────────────────────────────────────────
   app.get('/platform/admins', { schema: { tags, summary: 'Platform administrators' } }, async (req) => db.system(async (tx) => {
-    const rows = await tx<any[]>`select id, name, email, phone, status, last_login_at, created_at from users where is_platform_admin order by status, name`;
+    const rows = await orm(tx).select({
+      id: users.id, name: users.name, email: users.email, phone: users.phone, status: users.status, lastLoginAt: users.lastLoginAt, createdAt: users.createdAt,
+    }).from(users).where(eq(users.isPlatformAdmin, true)).orderBy(asc(users.status), asc(users.name));
     return rows.map((r) => ({ ...r, me: r.id === authOf(req).userId }));
   }));
 
   app.post('/platform/admins', { schema: { tags, summary: 'Add a platform administrator (returns a one-time password)', body: newAdmin } }, async (req, reply) => {
     const result = await db.system(async (tx) => {
       const email = req.body.email.toLowerCase();
-      const [taken] = await tx`select 1 from users where school_id is null and lower(email) = ${email}`;
+      const q = orm(tx);
+      const [taken] = await q.select({ id: users.id }).from(users).where(and(isNull(users.schoolId), sql`lower(${users.email}) = ${email}`));
       if (taken) throw conflict('A platform administrator already uses that email.');
       const password = temporaryPassword();
-      const [u] = await tx<{ id: string }[]>`insert into users (name, email, phone, password_hash, is_platform_admin, designation)
-        values (${req.body.name}, ${email}, ${req.body.phone ? normalizePhone(req.body.phone) : null}, ${await hashPassword(password)}, true, 'Platform Administrator') returning id`;
+      const [created] = await q.insert(users).values({
+        name: req.body.name, email, phone: req.body.phone ? normalizePhone(req.body.phone) : null, passwordHash: await hashPassword(password),
+        isPlatformAdmin: true, designation: 'Platform Administrator',
+      }).returning({ id: users.id });
+      const u = created!;
       await log(tx, req, 'platform.admin_added', null, u.id, { email });
       return { id: u.id, tempPassword: password };
     });
@@ -175,15 +198,15 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
   /** Another platform admin. Changing your own account here is refused, so nobody locks everyone out. */
   async function otherAdmin(tx: Tx, req: FastifyRequest, userId: string) {
     if (userId === authOf(req).userId) throw badRequest('Use "My account" for your own account.');
-    const [u] = await tx`select id from users where id = ${userId} and is_platform_admin for update`;
+    const [u] = await orm(tx).select({ id: users.id }).from(users).where(and(eq(users.id, userId), eq(users.isPlatformAdmin, true))).for('update');
     if (!u) throw notFound('Platform administrator');
   }
 
   app.patch('/platform/admins/:id', { schema: { tags, summary: 'Enable or disable a platform administrator', params: id, body: z.object({ status: z.enum(['active', 'disabled']) }) } },
     async (req) => db.system(async (tx) => {
       await otherAdmin(tx, req, req.params.id);
-      await tx`update users set status = ${req.body.status} where id = ${req.params.id}`;
-      if (req.body.status === 'disabled') await tx`update refresh_tokens set revoked_at = now() where user_id = ${req.params.id} and revoked_at is null`;
+      await orm(tx).update(users).set({ status: req.body.status }).where(eq(users.id, req.params.id));
+      if (req.body.status === 'disabled') await signOut(tx, req.params.id);
       await log(tx, req, 'platform.admin_status', null, req.params.id, { status: req.body.status });
       return { ok: true };
     }));
@@ -199,7 +222,7 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
   // ── Usage and billing ─────────────────────────────────────────────────────
   app.get('/platform/billing', { schema: { tags, summary: 'Students per school and the yearly amount at the plan prices (an estimate, not an invoice)' } },
     async () => db.system(async (tx) => {
-      const schools = await tx<{ id: string; name: string; code: string; plan: string; status: string; paidUntil: string | null; students: number; aiRequests: number; smsSent: number; yearlyPaise: string }[]>`
+      const perSchool = await report<{ id: string; name: string; code: string; plan: string; status: string; paidUntil: string | null; students: number; aiRequests: number; smsSent: number; yearlyPaise: string }>(tx, sql`
         select s.id, s.name, s.code, p.name as plan, s.status, s.paid_until,
           c.students,
           (select coalesce(sum(requests), 0)::int from ai_usage a where a.school_id = s.id and a.month = to_char(now(), 'YYYY-MM')) as ai_requests,
@@ -207,8 +230,8 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
           case when s.status <> 'active' or p.price_paise = 0 then 0 else greatest(c.students::bigint * p.price_paise, p.min_yearly_paise) end as yearly_paise
         from schools s join plans p on p.key = s.plan
         cross join lateral (select count(*)::int as students from students st where st.school_id = s.id and st.status = 'active') c
-        order by s.name`;
-      const rows = schools.map((r) => ({ ...r, yearlyPaise: Number(r.yearlyPaise) }));
+        order by s.name`);
+      const rows = perSchool.map((r) => ({ ...r, yearlyPaise: Number(r.yearlyPaise) }));
       return { schools: rows, totalPaise: rows.reduce((sum, r) => sum + r.yearlyPaise, 0) };
     }));
 
@@ -221,12 +244,14 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   }, async (req) => db.system(async (tx) => {
     const b = req.body;
-    const rows = await tx<{ schoolId: string; userIds: string[] }[]>`
-      select u.school_id, array_agg(u.id) as user_ids from users u join roles r on r.id = u.role_id join schools s on s.id = u.school_id
-      where u.status = 'active' and s.status = 'active'
-        and ${b.audience === 'admins' ? tx`r.key = 'school_admin'` : tx`r.key <> 'parent'`}
-        ${b.schoolIds.length ? tx`and u.school_id in ${tx(b.schoolIds)}` : tx``}
-      group by u.school_id`;
+    const rows = await orm(tx).select({ schoolId: sql<string>`${users.schoolId}`, userIds: sql<string[]>`array_agg(${users.id})` })
+      .from(users).innerJoin(roles, eq(roles.id, users.roleId)).innerJoin(schools, eq(schools.id, users.schoolId))
+      .where(and(
+        eq(users.status, 'active'), eq(schools.status, 'active'),
+        b.audience === 'admins' ? eq(roles.key, 'school_admin') : ne(roles.key, 'parent'),
+        b.schoolIds.length ? inArray(users.schoolId, b.schoolIds) : undefined,
+      ))
+      .groupBy(users.schoolId);
     if (!rows.length) throw badRequest('No active staff in the chosen schools.');
     for (const r of rows) {
       await enqueue(tx, r.schoolId, 'notify', { userIds: r.userIds, kind: 'platform', title: b.title, body: b.body, link: '/notifications' });
@@ -241,15 +266,18 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
     schema: { tags, summary: 'Audit log of all schools and of the platform', querystring: pageQuery.extend({ schoolId: z.string().uuid().optional(), action: z.string().max(60).optional() }) },
   }, async (req) => db.system(async (tx) => {
     const q = req.query;
-    const where = tx`${q.schoolId ? tx`a.school_id = ${q.schoolId}` : tx`true`} and ${q.action ? tx`a.action = ${q.action}` : tx`true`}`;
-    const [{ total }] = await tx<{ total: number }[]>`select count(*)::int as total from audit_log a where ${where}`;
+    const db_ = orm(tx);
+    const where = and(q.schoolId ? eq(auditLog.schoolId, q.schoolId) : undefined, q.action ? eq(auditLog.action, q.action) : undefined);
+    const total = await db_.$count(auditLog, where);
     // The details column is left out: school entries can describe pupils and payments.
-    const items = await tx`
-      select a.id, a.action, a.created_at, a.ip, u.name as user_name, s.name as school_name,
-        case when a.action like 'platform.%' then a.meta else '{}'::jsonb end as meta
-      from audit_log a left join users u on u.id = a.user_id left join schools s on s.id = a.school_id
-      where ${where} order by a.created_at desc, a.id desc limit ${q.pageSize} offset ${offsetOf(q)}`;
-    const actions = (await tx<{ action: string }[]>`select distinct action from audit_log order by action`).map((r) => r.action);
+    const items = await db_.select({
+      id: auditLog.id, action: auditLog.action, createdAt: auditLog.createdAt, ip: auditLog.ip, userName: users.name, schoolName: schools.name,
+      meta: sql<unknown>`case when ${auditLog.action} like 'platform.%' then ${auditLog.meta} else '{}'::jsonb end`,
+    }).from(auditLog)
+      .leftJoin(users, eq(users.id, auditLog.userId))
+      .leftJoin(schools, eq(schools.id, auditLog.schoolId))
+      .where(where).orderBy(desc(auditLog.createdAt), desc(auditLog.id)).limit(q.pageSize).offset(offsetOf(q));
+    const actions = (await db_.selectDistinct({ action: auditLog.action }).from(auditLog).orderBy(asc(auditLog.action))).map((r) => r.action);
     return { items, total, page: q.page, pageSize: q.pageSize, actions };
   }));
 };
