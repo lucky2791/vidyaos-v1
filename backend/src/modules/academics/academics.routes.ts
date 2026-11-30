@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js';
 import { conflict, notFound } from '../../core/errors.js';
 import { assertOwned, assertStaff } from '../../core/ownership.js';
-import { classes as classesTable } from '../../db/schema.js';
+import { academicYears, classes, holidays, sections, students, users } from '../../db/schema.js';
 import { audit, isoDate } from '../../core/util.js';
+import { and, asc, desc, eq, gte, lte, ne, sql } from 'drizzle-orm';
+import { orm } from '../../core/orm.js';
 
 const id = z.object({ id: z.string().uuid() });
 const sectionBody = z.object({
@@ -23,7 +25,7 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   // ── Academic years ─────────────────────────────────────────────────────
   app.get('/academic-years', { preHandler: requirePerm('academics.read'), schema: { tags, summary: 'Academic years' } },
-    async (req) => withTenant(req, (tx) => tx`select * from academic_years order by starts_on desc`));
+    async (req) => withTenant(req, (tx) => orm(tx).select().from(academicYears).orderBy(desc(academicYears.startsOn))));
 
   app.post('/academic-years', {
     preHandler: write,
@@ -31,9 +33,11 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req, reply) => {
     const schoolId = schoolOf(req);
     const row = await withTenant(req, async (tx) => {
-      if (req.body.isCurrent) await tx`update academic_years set is_current = false where is_current`;
-      const [y] = await tx`insert into academic_years (school_id, name, starts_on, ends_on, is_current)
-        values (${schoolId}, ${req.body.name}, ${req.body.startsOn}, ${req.body.endsOn}, ${req.body.isCurrent}) returning *`;
+      const q = orm(tx);
+      if (req.body.isCurrent) await q.update(academicYears).set({ isCurrent: false }).where(eq(academicYears.isCurrent, true));
+      const [created] = await q.insert(academicYears)
+        .values({ schoolId, name: req.body.name, startsOn: req.body.startsOn, endsOn: req.body.endsOn, isCurrent: req.body.isCurrent }).returning();
+      const y = created!;
       await log(req, tx, 'academic_year.created', 'academic_year', y.id);
       return y;
     });
@@ -42,8 +46,9 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/academic-years/:id/make-current', { preHandler: write, schema: { tags, summary: 'Make this the current year', params: id } },
     async (req) => withTenant(req, async (tx) => {
-      await tx`update academic_years set is_current = false where is_current and id <> ${req.params.id}`;
-      const [y] = await tx`update academic_years set is_current = true where id = ${req.params.id} returning *`;
+      const q = orm(tx);
+      await q.update(academicYears).set({ isCurrent: false }).where(and(eq(academicYears.isCurrent, true), ne(academicYears.id, req.params.id)));
+      const [y] = await q.update(academicYears).set({ isCurrent: true }).where(eq(academicYears.id, req.params.id)).returning();
       if (!y) throw notFound('Academic year');
       await log(req, tx, 'academic_year.made_current', 'academic_year', y.id);
       return y;
@@ -53,17 +58,20 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/classes', {
     preHandler: requirePerm('academics.read', 'students.read', 'attendance.read', 'fees.read'),
     schema: { tags, summary: 'Classes with their sections, class teacher and student counts' },
-  }, async (req) => withTenant(req, (tx) => tx`
-    select c.id, c.name, c.grade,
-      coalesce(json_agg(json_build_object(
-        'id', se.id, 'name', se.name, 'room', se.room, 'capacity', se.capacity,
-        'classTeacherId', se.class_teacher_id, 'classTeacherName', u.name,
-        'students', (select count(*)::int from students st where st.section_id = se.id and st.status = 'active')
-      ) order by se.name) filter (where se.id is not null), '[]') as sections
-    from classes c
-    left join sections se on se.class_id = c.id
-    left join users u on u.id = se.class_teacher_id
-    group by c.id order by c.grade, c.name`));
+  }, async (req) => withTenant(req, (tx) => {
+    const q = orm(tx);
+    const enrolled = q.select({ n: sql`count(*)::int` }).from(students).where(and(eq(students.sectionId, sections.id), eq(students.status, 'active')));
+    return q.select({
+      id: classes.id, name: classes.name, grade: classes.grade,
+      sections: sql<unknown[]>`coalesce(json_agg(json_build_object(
+        'id', ${sections.id}, 'name', ${sections.name}, 'room', ${sections.room}, 'capacity', ${sections.capacity},
+        'classTeacherId', ${sections.classTeacherId}, 'classTeacherName', ${users.name}, 'students', ${enrolled}
+      ) order by ${sections.name}) filter (where ${sections.id} is not null), '[]')`,
+    }).from(classes)
+      .leftJoin(sections, eq(sections.classId, classes.id))
+      .leftJoin(users, eq(users.id, sections.classTeacherId))
+      .groupBy(classes.id).orderBy(asc(classes.grade), asc(classes.name));
+  }));
 
   app.post('/classes', {
     preHandler: write,
@@ -71,9 +79,11 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req, reply) => {
     const schoolId = schoolOf(req);
     const row = await withTenant(req, async (tx) => {
-      const [c] = await tx`insert into classes (school_id, name, grade) values (${schoolId}, ${req.body.name}, ${req.body.grade}) returning *`;
+      const q = orm(tx);
+      const [created] = await q.insert(classes).values({ schoolId, name: req.body.name, grade: req.body.grade }).returning();
+      const c = created!;
       for (const s of [...new Set(req.body.sections)]) {
-        await tx`insert into sections (school_id, class_id, name) values (${schoolId}, ${c.id}, ${s.toUpperCase()})`;
+        await q.insert(sections).values({ schoolId, classId: c.id, name: s.toUpperCase() });
       }
       await log(req, tx, 'class.created', 'class', c.id, { name: c.name });
       return c;
@@ -85,7 +95,7 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
     preHandler: write,
     schema: { tags, summary: 'Rename a class', params: id, body: z.object({ name: z.string().min(1).max(30), grade: z.number().int().min(-2).max(12) }) },
   }, async (req) => withTenant(req, async (tx) => {
-    const [c] = await tx`update classes set name = ${req.body.name}, grade = ${req.body.grade} where id = ${req.params.id} returning *`;
+    const [c] = await orm(tx).update(classes).set({ name: req.body.name, grade: req.body.grade }).where(eq(classes.id, req.params.id)).returning();
     if (!c) throw notFound('Class');
     await log(req, tx, 'class.updated', 'class', c.id);
     return c;
@@ -93,9 +103,10 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.delete('/classes/:id', { preHandler: write, schema: { tags, summary: 'Delete an empty class', params: id } },
     async (req) => withTenant(req, async (tx) => {
-      const [{ n }] = await tx`select count(*)::int as n from students where class_id = ${req.params.id}`;
+      const q = orm(tx);
+      const n = await q.$count(students, eq(students.classId, req.params.id));
       if (n > 0) throw conflict('This class still has students. Move them first.');
-      const [c] = await tx`delete from classes where id = ${req.params.id} returning id`;
+      const [c] = await q.delete(classes).where(eq(classes.id, req.params.id)).returning({ id: classes.id });
       if (!c) throw notFound('Class');
       await log(req, tx, 'class.deleted', 'class', req.params.id);
       return { ok: true };
@@ -105,11 +116,12 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req, reply) => {
       const schoolId = schoolOf(req);
       const row = await withTenant(req, async (tx) => {
-        await assertOwned(tx, classesTable, [req.params.id], 'Class');
+        await assertOwned(tx, classes, [req.params.id], 'Class');
         await assertStaff(tx, req.body.classTeacherId, 'Teacher');
-        const [s] = await tx`insert into sections (school_id, class_id, name, room, capacity, class_teacher_id)
-          values (${schoolId}, ${req.params.id}, ${req.body.name.toUpperCase()}, ${req.body.room ?? null}, ${req.body.capacity}, ${req.body.classTeacherId ?? null})
-          returning *`;
+        const [created] = await orm(tx).insert(sections).values({
+          schoolId, classId: req.params.id, name: req.body.name.toUpperCase(), room: req.body.room ?? null, capacity: req.body.capacity, classTeacherId: req.body.classTeacherId ?? null,
+        }).returning();
+        const s = created!;
         await log(req, tx, 'section.created', 'section', s.id);
         return s;
       });
@@ -119,9 +131,9 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
   app.put('/sections/:id', { preHandler: write, schema: { tags, summary: 'Edit a section / assign class teacher', params: id, body: sectionBody } },
     async (req) => withTenant(req, async (tx) => {
       await assertStaff(tx, req.body.classTeacherId, 'Teacher');
-      const [s] = await tx`update sections set name = ${req.body.name.toUpperCase()}, room = ${req.body.room ?? null},
-          capacity = ${req.body.capacity}, class_teacher_id = ${req.body.classTeacherId ?? null}
-        where id = ${req.params.id} returning *`;
+      const [s] = await orm(tx).update(sections)
+        .set({ name: req.body.name.toUpperCase(), room: req.body.room ?? null, capacity: req.body.capacity, classTeacherId: req.body.classTeacherId ?? null })
+        .where(eq(sections.id, req.params.id)).returning();
       if (!s) throw notFound('Section');
       await log(req, tx, 'section.updated', 'section', s.id, { classTeacherId: s.classTeacherId });
       return s;
@@ -129,24 +141,26 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.delete('/sections/:id', { preHandler: write, schema: { tags, summary: 'Delete an empty section', params: id } },
     async (req) => withTenant(req, async (tx) => {
-      const [{ n }] = await tx`select count(*)::int as n from students where section_id = ${req.params.id}`;
+      const q = orm(tx);
+      const n = await q.$count(students, eq(students.sectionId, req.params.id));
       if (n > 0) throw conflict('This section still has students. Move them first.');
-      await tx`delete from sections where id = ${req.params.id}`;
+      await q.delete(sections).where(eq(sections.id, req.params.id));
       await log(req, tx, 'section.deleted', 'section', req.params.id);
       return { ok: true };
     }));
 
   // ── Holidays ──────────────────────────────────────────────────────────
   app.get('/holidays', { schema: { tags, summary: 'Holidays (optionally in a date range)', querystring: z.object({ from: isoDate.optional(), to: isoDate.optional() }) } },
-    async (req) => withTenant(req, (tx) => tx`
-      select * from holidays where ${req.query.from ? tx`date >= ${req.query.from}` : tx`true`}
-        and ${req.query.to ? tx`date <= ${req.query.to}` : tx`true`} order by date`));
+    async (req) => withTenant(req, (tx) => orm(tx).select().from(holidays)
+      .where(and(req.query.from ? gte(holidays.date, req.query.from) : undefined, req.query.to ? lte(holidays.date, req.query.to) : undefined))
+      .orderBy(asc(holidays.date))));
 
   app.post('/holidays', { preHandler: write, schema: { tags, summary: 'Add a holiday', body: z.object({ date: isoDate, name: z.string().min(2).max(80) }) } },
     async (req, reply) => {
       const schoolId = schoolOf(req);
       const row = await withTenant(req, async (tx) => {
-        const [h] = await tx`insert into holidays (school_id, date, name) values (${schoolId}, ${req.body.date}, ${req.body.name}) returning *`;
+        const [created] = await orm(tx).insert(holidays).values({ schoolId, date: req.body.date, name: req.body.name }).returning();
+        const h = created!;
         await log(req, tx, 'holiday.created', 'holiday', h.id);
         return h;
       });
@@ -155,7 +169,7 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.delete('/holidays/:id', { preHandler: write, schema: { tags, summary: 'Remove a holiday', params: id } },
     async (req) => withTenant(req, async (tx) => {
-      await tx`delete from holidays where id = ${req.params.id}`;
+      await orm(tx).delete(holidays).where(eq(holidays.id, req.params.id));
       await log(req, tx, 'holiday.deleted', 'holiday', req.params.id);
       return { ok: true };
     }));

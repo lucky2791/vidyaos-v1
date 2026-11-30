@@ -6,21 +6,25 @@ import { badRequest, conflict, forbidden, notFound } from '../../core/errors.js'
 import { assertStaff } from '../../core/ownership.js';
 import { audit, enqueue, isoDate, todayIn } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
+import { and, arrayContains, asc, desc, eq, ne, notExists, sql } from 'drizzle-orm';
+import { orm } from '../../core/orm.js';
+import { circularReads, circulars, classes, examRemarks, exams, roles, sections, studentNotes, students, substitutions, timetableEntries, timetablePeriods, users } from '../../db/schema.js';
 
 const id = z.object({ id: z.string().uuid() });
 const section = z.object({ sectionId: z.string().uuid() });
+const sectionLabel = sql<string>`${classes.name} || '-' || ${sections.name}`;
 
 /** The class teacher of the section, or someone with the school-wide permission given. */
 async function headOf(tx: Tx, a: AuthContext, sectionId: string, orPerm: string) {
-  const [s] = await tx<{ classTeacherId: string | null; label: string }[]>`
-    select se.class_teacher_id, c.name || '-' || se.name as label from sections se join classes c on c.id = se.class_id where se.id = ${sectionId}`;
+  const [s] = await orm(tx).select({ classTeacherId: sections.classTeacherId, label: sectionLabel })
+    .from(sections).innerJoin(classes, eq(classes.id, sections.classId)).where(eq(sections.id, sectionId));
   if (!s) throw notFound('Section');
   if (s.classTeacherId !== a.userId && !a.permissions.has(orPerm)) throw forbidden('Only the class teacher can do this.');
   return s;
 }
 
 const sectionOfStudent = async (tx: Tx, studentId: string) => {
-  const [s] = await tx<{ sectionId: string }[]>`select section_id from students where id = ${studentId}`;
+  const [s] = await orm(tx).select({ sectionId: students.sectionId }).from(students).where(eq(students.id, studentId));
   if (!s) throw notFound('Student');
   return s.sectionId;
 };
@@ -31,9 +35,9 @@ export const teacherRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Teachers'];
 
   app.get('/teacher/sections', { schema: { tags, summary: 'Sections I am class teacher of' } },
-    async (req) => withTenant(req, (tx) => tx`
-      select se.id, c.name || '-' || se.name as label from sections se join classes c on c.id = se.class_id
-      where se.class_teacher_id = ${authOf(req).userId} order by c.grade, se.name`));
+    async (req) => withTenant(req, (tx) => orm(tx).select({ id: sections.id, label: sectionLabel })
+      .from(sections).innerJoin(classes, eq(classes.id, sections.classId))
+      .where(eq(sections.classTeacherId, authOf(req).userId)).orderBy(asc(classes.grade), asc(sections.name))));
 
   // ── A notice to the parents of my section ───────────────────────────────
   app.post('/teacher/notices', {
@@ -46,9 +50,11 @@ export const teacherRoutes: FastifyPluginAsyncZod = async (app) => {
     const b = req.body;
     const row = await withTenant(req, async (tx) => {
       const s = await headOf(tx, a, b.sectionId, 'circulars.write');
-      const [c] = await tx<{ id: string }[]>`insert into circulars (school_id, title, body, audience, section_ids, priority, created_by)
-        values (${schoolId}, ${b.title}, ${b.body}, 'sections', ${[b.sectionId]}, ${b.priority}, ${a.userId}) returning id`;
-      await tx`insert into circular_reads (circular_id, user_id, school_id) values (${c!.id}, ${a.userId}, ${schoolId})`;
+      const q = orm(tx);
+      const [c] = await q.insert(circulars)
+        .values({ schoolId, title: b.title, body: b.body, audience: 'sections', sectionIds: [b.sectionId], priority: b.priority, createdBy: a.userId })
+        .returning({ id: circulars.id });
+      await q.insert(circularReads).values({ circularId: c!.id, userId: a.userId, schoolId });
       await enqueue(tx, schoolId, 'circular.published', { circularId: c!.id });
       await audit(tx, req, { schoolId, userId: a.userId, action: 'circular.published', entity: 'circular', entityId: c!.id, meta: { audience: 'sections', section: s.label } });
       return c!;
@@ -60,9 +66,13 @@ export const teacherRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/teacher/exams/:id/remarks', { preHandler: requirePerm('marks.enter', 'exams.manage'), schema: { tags, summary: 'Remarks of a section for one exam', params: id, querystring: section } },
     async (req) => withTenant(req, async (tx) => {
       await headOf(tx, authOf(req), req.query.sectionId, 'exams.manage');
-      return tx`select st.id as student_id, st.first_name, st.last_name, st.roll_no, coalesce(r.remark, '') as remark
-        from students st left join exam_remarks r on r.student_id = st.id and r.exam_id = ${req.params.id}
-        where st.section_id = ${req.query.sectionId} and st.status = 'active' order by st.roll_no nulls last, st.first_name`;
+      return orm(tx).select({
+        studentId: students.id, firstName: students.firstName, lastName: students.lastName, rollNo: students.rollNo,
+        remark: sql<string>`coalesce(${examRemarks.remark}, '')`,
+      }).from(students)
+        .leftJoin(examRemarks, and(eq(examRemarks.studentId, students.id), eq(examRemarks.examId, req.params.id)))
+        .where(and(eq(students.sectionId, req.query.sectionId), eq(students.status, 'active')))
+        .orderBy(sql`${students.rollNo} nulls last`, asc(students.firstName));
     }));
 
   app.put('/teacher/exams/:id/remarks', {
@@ -73,14 +83,16 @@ export const teacherRoutes: FastifyPluginAsyncZod = async (app) => {
     const schoolId = schoolOf(req);
     return withTenant(req, async (tx) => {
       await headOf(tx, a, req.body.sectionId, 'exams.manage');
-      const [exam] = await tx`select 1 from exams where id = ${req.params.id}`;
+      const q = orm(tx);
+      const [exam] = await q.select({ id: exams.id }).from(exams).where(eq(exams.id, req.params.id));
       if (!exam) throw notFound('Exam');
-      const inSection = new Set((await tx<{ id: string }[]>`select id from students where section_id = ${req.body.sectionId}`).map((s) => s.id));
+      const inSection = new Set((await q.select({ id: students.id }).from(students).where(eq(students.sectionId, req.body.sectionId))).map((s) => s.id));
       for (const r of req.body.remarks) {
         if (!inSection.has(r.studentId)) throw badRequest('Some students do not belong to this section.');
-        if (!r.remark) await tx`delete from exam_remarks where exam_id = ${req.params.id} and student_id = ${r.studentId}`;
-        else await tx`insert into exam_remarks (exam_id, student_id, school_id, remark, entered_by) values (${req.params.id}, ${r.studentId}, ${schoolId}, ${r.remark}, ${a.userId})
-          on conflict (exam_id, student_id) do update set remark = excluded.remark, entered_by = excluded.entered_by`;
+        const entry = { remark: r.remark, enteredBy: a.userId };
+        if (!r.remark) await q.delete(examRemarks).where(and(eq(examRemarks.examId, req.params.id), eq(examRemarks.studentId, r.studentId)));
+        else await q.insert(examRemarks).values({ examId: req.params.id, studentId: r.studentId, schoolId, ...entry })
+          .onConflictDoUpdate({ target: [examRemarks.examId, examRemarks.studentId], set: entry });
       }
       return { saved: req.body.remarks.length };
     });
@@ -90,8 +102,9 @@ export const teacherRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/teacher/students/:id/notes', { preHandler: requirePerm('students.read'), schema: { tags, summary: 'Notes about a student (class teacher, principal, administrator)', params: id } },
     async (req) => withTenant(req, async (tx) => {
       await headOf(tx, authOf(req), await sectionOfStudent(tx, req.params.id), 'attendance.mark_any');
-      return tx`select n.id, n.body, n.created_at, u.name as author from student_notes n left join users u on u.id = n.created_by
-        where n.student_id = ${req.params.id} order by n.created_at desc limit 100`;
+      return orm(tx).select({ id: studentNotes.id, body: studentNotes.body, createdAt: studentNotes.createdAt, author: users.name })
+        .from(studentNotes).leftJoin(users, eq(users.id, studentNotes.createdBy))
+        .where(eq(studentNotes.studentId, req.params.id)).orderBy(desc(studentNotes.createdAt)).limit(100);
     }));
 
   app.post('/teacher/students/:id/notes', { preHandler: requirePerm('students.read'), schema: { tags, summary: 'Add a note', params: id, body: z.object({ body: z.string().trim().min(3).max(1000) }) } },
@@ -100,7 +113,7 @@ export const teacherRoutes: FastifyPluginAsyncZod = async (app) => {
       const schoolId = schoolOf(req);
       const row = await withTenant(req, async (tx) => {
         await headOf(tx, a, await sectionOfStudent(tx, req.params.id), 'attendance.mark_any');
-        const [n] = await tx<{ id: string }[]>`insert into student_notes (school_id, student_id, body, created_by) values (${schoolId}, ${req.params.id}, ${req.body.body}, ${a.userId}) returning id`;
+        const [n] = await orm(tx).insert(studentNotes).values({ schoolId, studentId: req.params.id, body: req.body.body, createdBy: a.userId }).returning({ id: studentNotes.id });
         return n!;
       });
       return reply.status(201).send(row);
@@ -113,10 +126,16 @@ export const teacherRoutes: FastifyPluginAsyncZod = async (app) => {
       const s = await getSettings(tx, schoolOf(req), ['school.timezone']);
       const date = req.query.date ?? todayIn(s['school.timezone']);
       const manage = a.permissions.has('timetable.manage');
-      const items = await tx`
-        select x.id, x.period_id, p.label as period, x.section_id, c.name || '-' || se.name as section_label, x.teacher_id, u.name as teacher_name
-        from substitutions x join timetable_periods p on p.id = x.period_id join sections se on se.id = x.section_id join classes c on c.id = se.class_id join users u on u.id = x.teacher_id
-        where x.on_date = ${date} ${manage ? tx`` : tx`and x.teacher_id = ${a.userId}`} order by p.number, c.grade`;
+      const items = await orm(tx).select({
+        id: substitutions.id, periodId: substitutions.periodId, period: timetablePeriods.label, sectionId: substitutions.sectionId,
+        sectionLabel, teacherId: substitutions.teacherId, teacherName: users.name,
+      }).from(substitutions)
+        .innerJoin(timetablePeriods, eq(timetablePeriods.id, substitutions.periodId))
+        .innerJoin(sections, eq(sections.id, substitutions.sectionId))
+        .innerJoin(classes, eq(classes.id, sections.classId))
+        .innerJoin(users, eq(users.id, substitutions.teacherId))
+        .where(and(eq(substitutions.onDate, date), manage ? undefined : eq(substitutions.teacherId, a.userId)))
+        .orderBy(asc(timetablePeriods.number), asc(classes.grade));
       return { date, canManage: manage, items };
     }));
 
@@ -124,17 +143,24 @@ export const teacherRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req) => withTenant(req, async (tx) => {
       const { teacherId, date } = req.query;
       const day = new Date(`${date}T00:00:00Z`).getUTCDay();
-      const periods = await tx<{ periodId: string; period: string; sectionId: string; sectionLabel: string; subject: string }[]>`
-        select e.period_id, p.label as period, e.section_id, c.name || '-' || se.name as section_label, e.subject
-        from timetable_entries e join timetable_periods p on p.id = e.period_id join sections se on se.id = e.section_id join classes c on c.id = se.class_id
-        where e.teacher_id = ${teacherId} and e.day = ${day} order by p.number`;
+      const q = orm(tx);
+      const periods = await q.select({
+        periodId: timetableEntries.periodId, period: timetablePeriods.label, sectionId: timetableEntries.sectionId, sectionLabel, subject: timetableEntries.subject,
+      }).from(timetableEntries)
+        .innerJoin(timetablePeriods, eq(timetablePeriods.id, timetableEntries.periodId))
+        .innerJoin(sections, eq(sections.id, timetableEntries.sectionId))
+        .innerJoin(classes, eq(classes.id, sections.classId))
+        .where(and(eq(timetableEntries.teacherId, teacherId), eq(timetableEntries.day, day)))
+        .orderBy(asc(timetablePeriods.number));
       const out = [];
       for (const p of periods) {
-        const free = await tx`select u.id, u.name from users u join roles r on r.id = u.role_id
-          where u.status = 'active' and 'attendance.mark' = any(r.permissions) and u.id <> ${teacherId}
-            and not exists (select 1 from timetable_entries e where e.teacher_id = u.id and e.day = ${day} and e.period_id = ${p.periodId})
-            and not exists (select 1 from substitutions x where x.teacher_id = u.id and x.on_date = ${date} and x.period_id = ${p.periodId})
-          order by u.name limit 40`;
+        const teaching = q.select({ one: sql`1` }).from(timetableEntries)
+          .where(and(eq(timetableEntries.teacherId, users.id), eq(timetableEntries.day, day), eq(timetableEntries.periodId, p.periodId)));
+        const covering = q.select({ one: sql`1` }).from(substitutions)
+          .where(and(eq(substitutions.teacherId, users.id), eq(substitutions.onDate, date), eq(substitutions.periodId, p.periodId)));
+        const free = await q.select({ id: users.id, name: users.name }).from(users).innerJoin(roles, eq(roles.id, users.roleId))
+          .where(and(eq(users.status, 'active'), arrayContains(roles.permissions, ['attendance.mark']), ne(users.id, teacherId), notExists(teaching), notExists(covering)))
+          .orderBy(asc(users.name)).limit(40);
         out.push({ ...p, free });
       }
       return out;
@@ -149,16 +175,22 @@ export const teacherRoutes: FastifyPluginAsyncZod = async (app) => {
     const b = req.body;
     const row = await withTenant(req, async (tx) => {
       await assertStaff(tx, b.teacherId, 'Teacher');
-      const [info] = await tx<{ period: string; label: string }[]>`
-        select p.label as period, c.name || '-' || se.name as label from timetable_periods p, sections se join classes c on c.id = se.class_id where p.id = ${b.periodId} and se.id = ${b.sectionId}`;
+      const q = orm(tx);
+      const [info] = await q.select({ period: timetablePeriods.label, label: sectionLabel }).from(timetablePeriods)
+        .innerJoin(sections, eq(sections.id, b.sectionId))
+        .innerJoin(classes, eq(classes.id, sections.classId))
+        .where(eq(timetablePeriods.id, b.periodId));
       if (!info) throw notFound('Period or section');
       const day = new Date(`${b.date}T00:00:00Z`).getUTCDay();
-      const [busy] = await tx`select 1 from timetable_entries where teacher_id = ${b.teacherId} and day = ${day} and period_id = ${b.periodId}
-        union all select 1 from substitutions where teacher_id = ${b.teacherId} and on_date = ${b.date} and period_id = ${b.periodId} and section_id <> ${b.sectionId}`;
+      const [busy] = await q.select({ one: sql`1` }).from(timetableEntries)
+        .where(and(eq(timetableEntries.teacherId, b.teacherId), eq(timetableEntries.day, day), eq(timetableEntries.periodId, b.periodId)))
+        .unionAll(q.select({ one: sql`1` }).from(substitutions).where(and(
+          eq(substitutions.teacherId, b.teacherId), eq(substitutions.onDate, b.date), eq(substitutions.periodId, b.periodId), ne(substitutions.sectionId, b.sectionId))));
       if (busy) throw conflict('This teacher already has a class in that period.');
-      const [x] = await tx<{ id: string }[]>`insert into substitutions (school_id, on_date, period_id, section_id, teacher_id, created_by)
-        values (${schoolId}, ${b.date}, ${b.periodId}, ${b.sectionId}, ${b.teacherId}, ${a.userId})
-        on conflict (on_date, period_id, section_id) do update set teacher_id = excluded.teacher_id returning id`;
+      const [x] = await q.insert(substitutions)
+        .values({ schoolId, onDate: b.date, periodId: b.periodId, sectionId: b.sectionId, teacherId: b.teacherId, createdBy: a.userId })
+        .onConflictDoUpdate({ target: [substitutions.onDate, substitutions.periodId, substitutions.sectionId], set: { teacherId: b.teacherId } })
+        .returning({ id: substitutions.id });
       await enqueue(tx, schoolId, 'notify', { userIds: [b.teacherId], kind: 'substitution', title: `Substitute class on ${b.date}`, body: `${info.period}: ${info.label}`, link: '/timetable' });
       return x!;
     });
@@ -167,7 +199,7 @@ export const teacherRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.delete('/teacher/substitutions/:id', { preHandler: requirePerm('timetable.manage'), schema: { tags, summary: 'Remove a substitution', params: id } },
     async (req) => withTenant(req, async (tx) => {
-      const [gone] = await tx`delete from substitutions where id = ${req.params.id} returning id`;
+      const [gone] = await orm(tx).delete(substitutions).where(eq(substitutions.id, req.params.id)).returning({ id: substitutions.id });
       if (!gone) throw notFound('Substitution');
       return { ok: true };
     }));
