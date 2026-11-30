@@ -30,6 +30,24 @@ export const DEFAULT_AI_LIMIT = 100;
 /** The company's DLT-approved login OTP wording. Operators refuse any other text. */
 export const DEFAULT_OTP_TEMPLATE = "Dear Customer, Your login OTP is {#var#}. Don't share with anyone. Ethersoftex Private Limited.";
 
+/**
+ * Messages to parents. Each needs its own DLT-approved template before a real
+ * provider accepts it; `draft` is wording to register. Blanks are filled in the order of `vars`.
+ */
+export const PARENT_SMS = {
+  absent: { setting: 'notifications.sms_absent', label: 'Absent', vars: ['student', 'date', 'school'],
+    draft: 'Dear Parent, {#var#} was marked absent on {#var#}. Please contact {#var#} if this is wrong.' },
+  fee_due: { setting: 'notifications.sms_fee_due', label: 'Fee reminder', vars: ['amount', 'student', 'date', 'school'],
+    draft: 'Dear Parent, fee of {#var#} for {#var#} is due on {#var#}. {#var#}' },
+  fee_received: { setting: 'notifications.sms_fee_received', label: 'Fee receipt', vars: ['amount', 'student', 'receipt', 'school'],
+    draft: 'Dear Parent, we received {#var#} for {#var#}. Receipt {#var#}. {#var#}' },
+  welcome: { setting: 'notifications.sms_welcome', label: 'New parent login', vars: ['student', 'school', 'link'],
+    draft: 'Dear Parent, see {#var#} on the {#var#} parent app. Sign in with this mobile number: {#var#}' },
+  notice: { setting: 'notifications.sms_urgent_notice', label: 'Urgent notice', vars: ['title', 'school'],
+    draft: 'Notice: {#var#}. Please open the parent app for details. {#var#}' },
+} as const;
+export type ParentSmsKind = keyof typeof PARENT_SMS;
+
 const when = (key: string, ...values: string[]) => ({ key, in: values });
 const sms = (value: string) => when('sms.provider', value);
 const mail = (value: string) => when('mail.provider', value);
@@ -66,6 +84,12 @@ export const FIELDS: Field[] = [
   { key: 'sms.twilio_from', group: 'sms', label: 'From number or Messaging Service SID', type: 'text', showWhen: sms('twilio') },
   { key: 'sms.webhook_url', group: 'sms', label: 'Webhook URL', type: 'text', env: 'SMS_WEBHOOK_URL', check: 'url', showWhen: sms('webhook'), help: 'Receives {to, message, template, vars}.' },
   { key: 'sms.webhook_token', group: 'sms', label: 'Webhook token', type: 'secret', env: 'SMS_WEBHOOK_TOKEN', showWhen: sms('webhook') },
+  ...Object.entries(PARENT_SMS).flatMap(([kind, d]): Field[] => [
+    { key: `sms.${kind}_text`, group: 'sms', label: `${d.label} message (DLT template)`, type: 'text', showWhen: when('sms.provider', 'smsfortius', 'twilio', 'webhook'),
+      help: `Blanks in order: ${d.vars.join(', ')}. Wording to register: ${d.draft}` },
+    { key: `sms.${kind}_id`, group: 'sms', label: `${d.label} template (message) ID`, type: 'text', showWhen: sms('fast2sms'),
+      help: `Variables in order: ${d.vars.join(', ')}. Wording to register: ${d.draft}` },
+  ]),
 
   // ── Email ──────────────────────────────────────────────────────────────
   { key: 'mail.provider', group: 'mail', label: 'Provider', type: 'select', options: [

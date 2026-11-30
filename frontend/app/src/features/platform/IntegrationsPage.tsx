@@ -8,7 +8,7 @@ import { Page } from '@/layout/Shell';
 interface FieldView { key: string; group: string; label: string; type: 'text' | 'secret' | 'select' | 'number'; options?: { value: string; label: string }[]; help?: string; showWhen?: { key: string; in: string[] }; source: 'saved' | 'server' | 'none'; value: string; hint: string | null }
 
 const GROUPS = [
-  { id: 'sms', title: 'SMS (login OTP)', about: 'Choose a provider. Until then OTP codes are only written to the server log.', test: true },
+  { id: 'sms', title: 'SMS (login OTP and parent alerts)', about: 'Choose a provider. Until then messages are only written to the server log. Each parent message needs its own DLT template; a school switches the ones it wants under Settings.', test: true },
   { id: 'mail', title: 'Email', about: 'Password reset codes and welcome emails. Until a provider is chosen they are only written to the server log.', test: true },
   { id: 'payments', title: 'Plan payments', about: 'Which gateway takes website registrations and renewals.', test: false },
   { id: 'razorpay', title: 'Razorpay (plan payments)', about: 'Your own account. Point its webhook to /api/payments/webhook/razorpay on your domain.', test: true },

@@ -26,6 +26,7 @@ export async function sendSms(rc: Runtime, log: (msg: string) => void, to: strin
   switch (rc.SMS_PROVIDER) {
     case 'smsfortius': {
       need('sms.fortius_user', 'sms.fortius_password', 'sms.fortius_sender');
+      // Other messages arrive already worded from their approved template.
       const text = code ? (k['sms.otp_template'] ?? DEFAULT_OTP_TEMPLATE).replace('{#var#}', code) : message;
       const query = new URLSearchParams({
         user: k['sms.fortius_user']!, password: k['sms.fortius_password']!, senderid: k['sms.fortius_sender']!,
@@ -38,10 +39,11 @@ export async function sendSms(rc: Runtime, log: (msg: string) => void, to: strin
       return;
     }
     case 'fast2sms': {
-      need('sms.fast2sms_key', 'sms.fast2sms_sender', 'sms.fast2sms_template');
+      const templateKey = template === 'otp' ? 'sms.fast2sms_template' : `sms.${template}_id`;
+      need('sms.fast2sms_key', 'sms.fast2sms_sender', templateKey);
       const res = await send('https://www.fast2sms.com/dev/bulkV2', {
         method: 'POST', headers: { Authorization: k['sms.fast2sms_key']!, 'content-type': 'application/json' },
-        body: JSON.stringify({ route: 'dlt', sender_id: k['sms.fast2sms_sender'], message: Number(k['sms.fast2sms_template']), variables_values: code ?? message, numbers: digits.slice(-10) }),
+        body: JSON.stringify({ route: 'dlt', sender_id: k['sms.fast2sms_sender'], message: Number(k[templateKey]), variables_values: code ?? Object.values(vars).join('|'), numbers: digits.slice(-10) }),
       });
       const body = (await res.json().catch(() => null)) as { return?: boolean; message?: unknown } | null;
       if (!res.ok || body?.return !== true) throw fail(String(body?.message ?? `HTTP ${res.status}`));

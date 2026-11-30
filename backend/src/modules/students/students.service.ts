@@ -2,6 +2,7 @@ import type { Tx } from '../../core/db.js';
 import { AppError, badRequest, notFound } from '../../core/errors.js';
 import { PARENT_ROLE } from '../../core/permissions.js';
 import { normalizePhone } from '../auth/auth.service.js';
+import { queueParentSms } from '../../jobs/parentsms.js';
 
 export interface GuardianInput {
   name: string;
@@ -132,6 +133,7 @@ export async function linkGuardian(tx: Tx, schoolId: string, studentId: string, 
   const phone = normalizePhone(g.phone);
   if (!/^\+91\d{10}$/.test(phone)) throw badRequest(`Guardian phone "${g.phone}" is not a valid 10-digit mobile number.`);
   let [user] = await tx<{ id: string }[]>`select id from users where school_id = ${schoolId} and phone = ${phone}`;
+  const isNew = !user;
   if (!user) {
     const [role] = await tx<{ id: string }[]>`select id from roles where key = ${PARENT_ROLE}`;
     [user] = await tx<{ id: string }[]>`
@@ -144,6 +146,10 @@ export async function linkGuardian(tx: Tx, schoolId: string, studentId: string, 
     values (${schoolId}, ${studentId}, ${user.id}, ${g.relation}, ${g.isPrimary ?? false})
     on conflict (student_id, user_id) do update set relation = excluded.relation, is_primary = excluded.is_primary
     returning id`;
+  if (isNew) {
+    const [child] = await tx<{ firstName: string }[]>`select first_name from students where id = ${studentId}`;
+    await queueParentSms(tx, schoolId, 'welcome', [user!.id], { student: child!.firstName });
+  }
   return link.id;
 }
 

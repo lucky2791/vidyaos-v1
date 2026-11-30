@@ -6,7 +6,7 @@ import { Alert, Badge, Card, ErrorState, SkeletonList, Stat } from '@/ui';
 import { DataTable } from '@/ui/DataTable';
 import { Page } from '@/layout/Shell';
 
-interface Row { id: string; name: string; code: string; plan: string; status: string; paidUntil: string | null; students: number; aiRequests: number; yearlyPaise: number }
+interface Row { id: string; name: string; code: string; plan: string; status: string; paidUntil: string | null; students: number; aiRequests: number; smsSent: number; yearlyPaise: number }
 interface Billing { schools: Row[]; totalPaise: number }
 
 export default function BillingPage() {
@@ -39,6 +39,7 @@ export default function BillingPage() {
                   { key: 'paid', header: 'Paid period', sortBy: (r) => r.paidUntil ?? '', value: paid, cell: (r) => <span style={{ color: r.paidUntil && r.paidUntil < today ? 'var(--bad)' : undefined }}>{paid(r)}</span> },
                   { key: 'students', header: 'Students', align: 'right', sortBy: (r) => r.students, value: (r) => r.students, cell: (r) => r.students },
                   { key: 'ai', header: 'AI requests (month)', align: 'right', sortBy: (r) => r.aiRequests, value: (r) => r.aiRequests, cell: (r) => r.aiRequests },
+                  { key: 'sms', header: 'SMS to parents (month)', align: 'right', sortBy: (r) => r.smsSent, value: (r) => r.smsSent, cell: (r) => r.smsSent },
                   { key: 'amount', header: 'Estimate per year', align: 'right', sortBy: (r) => r.yearlyPaise, value: (r) => r.yearlyPaise / 100, cell: (r) => <span className="bold">{inr(r.yearlyPaise)}</span> },
                 ]}
               />

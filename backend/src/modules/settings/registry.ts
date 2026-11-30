@@ -107,6 +107,27 @@ export const SETTINGS = [
     schema: z.number().int().min(0).max(30), default: 3,
   }),
   def({
+    key: 'notifications.sms_absent', group: 'Notifications', label: 'SMS: child marked absent', input: 'boolean',
+    help: 'SMS to parents as well as the app alert. SMS is charged per message.', schema: z.boolean(), default: false,
+  }),
+  def({
+    key: 'notifications.sms_fee_due', group: 'Notifications', label: 'SMS: fee reminder', input: 'boolean',
+    help: 'Sent with the fee reminder before the due date.', schema: z.boolean(), default: false,
+  }),
+  def({
+    key: 'notifications.sms_fee_received', group: 'Notifications', label: 'SMS: fee received', input: 'boolean',
+    help: 'Amount and receipt number, after every payment.', schema: z.boolean(), default: false,
+  }),
+  def({
+    key: 'notifications.sms_welcome', group: 'Notifications', label: 'SMS: new parent login', input: 'boolean',
+    help: 'Tells a newly added parent where to sign in. Switch this on before importing students if they should all be told.',
+    schema: z.boolean(), default: false,
+  }),
+  def({
+    key: 'notifications.sms_urgent_notice', group: 'Notifications', label: 'SMS: urgent circulars', input: 'boolean',
+    help: 'SMS to parents for circulars marked urgent.', schema: z.boolean(), default: false,
+  }),
+  def({
     key: 'auth.otp_length', group: 'Security', label: 'OTP length', input: 'select',
     help: 'Number of digits in login OTPs sent to parents.',
     schema: z.enum(['4', '6']), default: '6',

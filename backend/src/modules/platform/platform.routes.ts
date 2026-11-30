@@ -199,10 +199,11 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
   // ── Usage and billing ─────────────────────────────────────────────────────
   app.get('/platform/billing', { schema: { tags, summary: 'Students per school and the yearly amount at the plan prices (an estimate, not an invoice)' } },
     async () => db.system(async (tx) => {
-      const schools = await tx<{ id: string; name: string; code: string; plan: string; status: string; paidUntil: string | null; students: number; aiRequests: number; yearlyPaise: string }[]>`
+      const schools = await tx<{ id: string; name: string; code: string; plan: string; status: string; paidUntil: string | null; students: number; aiRequests: number; smsSent: number; yearlyPaise: string }[]>`
         select s.id, s.name, s.code, p.name as plan, s.status, s.paid_until,
           c.students,
           (select coalesce(sum(requests), 0)::int from ai_usage a where a.school_id = s.id and a.month = to_char(now(), 'YYYY-MM')) as ai_requests,
+          coalesce((select value from counters n where n.school_id = s.id and n.key = 'sms:' || to_char(now(), 'YYYY-MM')), 0)::int as sms_sent,
           case when s.status <> 'active' or p.price_paise = 0 then 0 else greatest(c.students::bigint * p.price_paise, p.min_yearly_paise) end as yearly_paise
         from schools s join plans p on p.key = s.plan
         cross join lateral (select count(*)::int as students from students st where st.school_id = s.id and st.status = 'active') c

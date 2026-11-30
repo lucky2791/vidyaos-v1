@@ -6,6 +6,7 @@ import { getSettings } from '../modules/settings/settings.service.js';
 import { audienceUserIds } from '../modules/comms/audience.js';
 import { guardiansOf, notifyUsers } from './notify.js';
 import { sendSms } from './sms.js';
+import { queueParentSms, rupees, sendParentSms } from './parentsms.js';
 import { sendMail } from './mail.js';
 import { cleanUp, planReminder } from './housekeeping.js';
 import { runtimeConfig, type Runtime } from '../modules/integrations/integrations.service.js';
@@ -32,6 +33,8 @@ export function createWorker(db: Db, base: Config, log: Logger) {
       await sendSms(config, (m) => log.info({ job: job.id }, m), phone, `${code} is your VidyaOS login OTP. It is valid for 5 minutes. Do not share it.`, 'otp', { code });
     },
 
+    'sms.parent': async (tx, job, config) => sendParentSms(tx, config, (m) => log.info({ job: job.id }, m), job.schoolId!, job.payload),
+
     'attendance.absent': async (tx, job, config) => {
       const { date, studentIds } = job.payload as { date: string; studentIds: string[] };
       const rows = await guardiansOf(tx, studentIds);
@@ -44,6 +47,7 @@ export function createWorker(db: Db, base: Config, log: Logger) {
           body: `${g[0].firstName} was marked absent on ${date}. If this is wrong, please contact the class teacher.`,
           link: `/attendance?child=${studentId}`,
         });
+        await queueParentSms(tx, job.schoolId!, 'absent', g.map((r) => r.userId), { student: g[0].firstName, date });
       }
     },
 
@@ -56,6 +60,10 @@ export function createWorker(db: Db, base: Config, log: Logger) {
         title: (c.priority === 'urgent' ? '🔴 ' : c.priority === 'important' ? '📌 ' : '') + c.title,
         body: c.body.slice(0, 140), link: `/circulars/${c.id}`,
       });
+      if (c.priority === 'urgent') {
+        const parents = await tx<{ id: string }[]>`select u.id from users u join roles r on r.id = u.role_id where r.key = 'parent' and u.id in ${tx(users.length ? users : [c.createdBy])}`;
+        await queueParentSms(tx, job.schoolId!, 'notice', parents.map((p) => p.id), { title: c.title });
+      }
     },
 
     'payment.received': async (tx, job, config) => {
@@ -68,6 +76,7 @@ export function createWorker(db: Db, base: Config, log: Logger) {
         title: `Payment received · ${formatINR(p.amountPaise)}`,
         body: `Fee payment for ${p.firstName} received. Receipt ${p.receiptNo}.`, link: `/fees?receipt=${p.id}`,
       });
+      await queueParentSms(tx, job.schoolId!, 'fee_received', g.map((r) => r.userId), { amount: rupees(p.amountPaise), student: p.firstName, receipt: p.receiptNo });
     },
 
     'homework.published': async (tx, job, config) => {
@@ -121,6 +130,7 @@ export function createWorker(db: Db, base: Config, log: Logger) {
               title: `Fee due on ${inv.dueDate}`, body: `${formatINR(inv.balance)} is due for ${g[0]?.firstName ?? 'your child'} (${inv.number}).`,
               link: `/fees?invoice=${inv.id}`,
             });
+            await queueParentSms(tx, id, 'fee_due', g.map((r) => r.userId), { amount: rupees(inv.balance), student: g[0]?.firstName ?? 'your child', date: inv.dueDate });
             reminded++;
           }
         }
