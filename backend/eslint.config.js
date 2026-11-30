@@ -15,4 +15,14 @@ export default tseslint.config(
       'no-constant-condition': ['error', { checkLoops: false }],
     },
   },
+  {
+    // Application queries go through Drizzle (core/orm.ts), not tx`...`.
+    files: ['src/modules/**/*.ts', 'src/jobs/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "TaggedTemplateExpression[tag.name='tx']",
+        message: 'Write queries with orm(tx), or report(tx, sql`...`) for a complex report.',
+      }],
+    },
+  },
 );

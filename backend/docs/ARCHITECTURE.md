@@ -18,6 +18,14 @@
 4. `withTenant(req, tx => …)` opens a transaction as `vidya_app` and sets `app.school_id` and `app.user_id`. All SQL inside is filtered by RLS.
 5. Errors always have the shape `{ error: { code, message, details? } }`. Validation errors include per-field messages, which the forms show inline. Postgres constraint violations become readable 409/400 responses.
 
+## Database access
+
+- `db.tenant` / `db.system` open the transaction and set the school for row-level security. Queries run inside it with `orm(tx)` (`core/orm.ts`).
+- A few reports that join many tables (day book, ageing, GST receipts, dashboard totals) are still SQL, run with `report(tx, sql\`...\`)`.
+- Table definitions are in `db/schema.ts`. After adding a migration, run `npm run db:schema` against a migrated local database; a test fails if they differ.
+- Inside a single-table select, Drizzle writes columns without the table name. For a correlated subquery, build it with the query builder and place it in `sql\`\${subquery}\``.
+- A `sql\`\`` piece spreads a bare array into several values: pass `sql.param(list)`, or use `inArray`.
+
 ## Module layout (API)
 
 Every module follows the same shape, so knowing one module means knowing all of them.
@@ -25,7 +33,7 @@ Every module follows the same shape, so knowing one module means knowing all of 
 | File | Responsibility |
 | --- | --- |
 | `*.routes.ts` | HTTP: zod schemas (validation + OpenAPI), permissions, audit entries |
-| `*.service.ts` | Use cases and SQL (tagged templates, always parameterised) |
+| `*.service.ts` | Use cases and queries (Drizzle ORM, always parameterised) |
 | `*.domain.ts` | Pure business rules with no I/O, unit-tested. Examples: late fee, invoice status, edit window, attendance %, rupees in words. |
 
 Modules: auth, schools (platform), settings, users and roles, academics, students, attendance, fees (+ payments, gateways, receipt), comms (circulars, notifications, push), dashboard, reports, audit, parent.
@@ -92,7 +100,7 @@ How a payment is recorded:
 | --- | --- | --- |
 | 001 | TypeScript everywhere | One language for API, PWA and tests; simple tooling |
 | 002 | **Fastify** + zod (`fastify-type-provider-zod`) instead of NestJS | Same modular-monolith shape with far less framework code. Schemas give validation, types and OpenAPI from one source. |
-| 003 | **postgres.js** tagged-template SQL instead of an ORM / query builder | Readable SQL, parameterised by construction, camelCase results; the schema stays in plain migration files |
+| 003 | **Drizzle ORM** on the **postgres.js** driver (replaced hand-written SQL on 30 Nov 2026) | Typed queries and column names checked at build time. Migrations stay plain SQL, which carries row-level security and the same-school foreign keys |
 | 004 | **Postgres outbox** instead of Redis/BullMQ | One less moving part for school-scale load. Jobs commit atomically with the change that caused them. Redis can be added later without changing call sites (`enqueue`). |
 | 005 | RLS for tenancy | Isolation is enforced by the database, not by remembering `where school_id = …` |
 | 006 | One role-based PWA, separate desktop and mobile shells | One codebase. Desktop gets tables and a sidebar; phones get bottom tabs, cards and sheets. It can be wrapped later with Capacitor for the Play Store and App Store. |
