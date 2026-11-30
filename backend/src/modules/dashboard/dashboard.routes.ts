@@ -118,8 +118,8 @@ export const dashboardRoutes: FastifyPluginAsyncZod = async (app) => {
       out.fees = await cached('fees', async () => {
         const [f] = await tx<any[]>`
           select
-            (select coalesce(sum(amount_paise), 0) from payments where paid_at >= ${monthStart}::date) as collected_month_paise,
-            (select coalesce(sum(amount_paise), 0) from payments where paid_at >= ${today}::date) as collected_today_paise,
+            (select coalesce(sum(amount_paise), 0) from payments where paid_at >= (${monthStart}::date::timestamp at time zone ${s['school.timezone']})) as collected_month_paise,
+            (select coalesce(sum(amount_paise), 0) from payments where paid_at >= (${today}::date::timestamp at time zone ${s['school.timezone']})) as collected_today_paise,
             (select coalesce(sum(subtotal_paise + late_fee_paise - discount_paise - paid_paise), 0) from invoices where status in ('due','partial','overdue')) as outstanding_paise,
             (select coalesce(sum(subtotal_paise + late_fee_paise - discount_paise - paid_paise), 0) from invoices where status = 'overdue') as overdue_paise,
             (select count(distinct student_id)::int from invoices where status = 'overdue') as overdue_students,
@@ -127,14 +127,14 @@ export const dashboardRoutes: FastifyPluginAsyncZod = async (app) => {
         const monthly = await tx`
           select to_char(m, 'YYYY-MM') as month, to_char(m, 'Mon') as label,
             coalesce(p.total, 0) as collected_paise
-          from generate_series(date_trunc('month', ${today}::date) - interval '5 months', date_trunc('month', ${today}::date), interval '1 month') m
+          from generate_series(date_trunc('month', ${today}::date::timestamp) - interval '5 months', date_trunc('month', ${today}::date::timestamp), interval '1 month') m
           left join (
             -- Payments are read once, not once per month.
-            select date_trunc('month', paid_at) as month_start, sum(amount_paise) as total from payments
-            where paid_at >= date_trunc('month', ${today}::date) - interval '5 months' group by 1
+            select date_trunc('month', paid_at at time zone ${s['school.timezone']}) as month_start, sum(amount_paise) as total from payments
+            where paid_at >= ((date_trunc('month', ${today}::date::timestamp) - interval '5 months') at time zone ${s['school.timezone']}) group by 1
           ) p on p.month_start = m
           order by m`;
-        const methods = await tx`select method, count(*)::int as count, sum(amount_paise) as amount_paise from payments where paid_at >= ${monthStart}::date group by method order by amount_paise desc`;
+        const methods = await tx`select method, count(*)::int as count, sum(amount_paise) as amount_paise from payments where paid_at >= (${monthStart}::date::timestamp at time zone ${s['school.timezone']}) group by method order by amount_paise desc`;
         const recent = await tx`
           select p.id, p.receipt_no, p.amount_paise, p.method, p.paid_at, st.first_name, st.last_name, c.name as class_name
           from payments p join students st on st.id = p.student_id join classes c on c.id = st.class_id order by p.paid_at desc limit 6`;

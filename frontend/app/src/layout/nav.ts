@@ -1,6 +1,6 @@
 import {
   Bell, BookOpenCheck, Building2, CalendarCheck, CalendarClock, NotebookPen, CalendarOff, Award, MessageSquare, Briefcase, QrCode, KeyRound, Bus, Sparkles, Activity, Tags, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
-  LayoutDashboard, Megaphone, Settings, ShieldCheck, User, Users, type LucideIcon, Globe, CreditCard } from 'lucide-react';
+  LayoutDashboard, Megaphone, Settings, ShieldCheck, User, Users, type LucideIcon, Globe, CreditCard, ReceiptText } from 'lucide-react';
 import type { useAuth } from '@/lib/auth';
 
 export interface NavItem {
@@ -32,6 +32,7 @@ function allNav(auth: Auth): NavItem[] {
       { to: '/overview', label: 'Overview', icon: LayoutDashboard, group: 'Platform' },
       { to: '/plans', label: 'Plans & sales', icon: Tags, group: 'Platform' },
       { to: '/billing', label: 'Usage & billing', icon: IndianRupee, group: 'Platform' },
+      { to: '/revenue', label: 'Revenue & GST', icon: ReceiptText, group: 'Platform' },
       { to: '/announcements', label: 'Announcements', icon: Megaphone, group: 'Platform' },
       { to: '/website', label: 'Website', icon: Globe, group: 'Platform' },
       { to: '/admins', label: 'Platform admins', icon: Users, group: 'Control' },
@@ -75,6 +76,7 @@ function allNav(auth: Auth): NavItem[] {
     c('transport.manage') && { to: '/transport', label: 'School buses', icon: Bus, group: 'School' },
     c('fees.read') && { to: '/fees', label: 'Fees & invoices', icon: IndianRupee, group: 'School' },
     c('fees.read') && { to: '/fees/payments', label: 'Payments', icon: ClipboardList, group: 'School' },
+    (c('reports.read') || c('fees.write')) && { to: '/accounts', label: 'Accounts', icon: ReceiptText, group: 'School' },
     c('circulars.read') && { to: '/circulars', label: 'Circulars', icon: Megaphone, group: 'School', badge: 'circulars' },
     (c('reports.read') || c('attendance.read')) && { to: '/reports', label: 'Reports', icon: FileBarChart, group: 'School' },
     { to: '/hr', label: 'Staff leave', icon: Briefcase, group: 'Administration' },

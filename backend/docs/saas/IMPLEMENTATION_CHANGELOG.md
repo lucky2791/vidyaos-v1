@@ -74,4 +74,11 @@
 - **Not verified against the real services:** every provider above was tested with stand-ins only. Try each with real keys before relying on it. For Gemini and OpenRouter the answer-length parameter name was not confirmed in their documentation.
 - MSG91 and Mailgun have no dedicated entry (their API documents could not be read): use the SMS webhook and SMTP.
 
+## 30 Nov 2026 — accounting
+
+- **Migration:** 025 (payment reversals, income and expense entries, offline plan payments, cancelled bills can be raised again).
+- **Added:** payment reversal and refund record; expense and income entries; day book, fee statement, fee heads, dues by age, registers; platform revenue, GST register, renewals, offline plan payment, missing tax invoices.
+- **Fixed:** a lowered concession left a bill marked paid; invoice totals counted cancelled bills; payment dates followed the server time zone, not the school's; a cancelled bill blocked a new one; the billing screen said no tax invoices were raised; a Cashfree alert named Razorpay.
+- **Limits:** see [ACCOUNTING.md](../ACCOUNTING.md).
+
 Add an entry for each change: what changed, why, migration steps, and how it was verified.

@@ -71,6 +71,7 @@ export default function StudentDetail() {
               <Card title="Fees" actions={<Button size="sm" variant="ghost" onClick={() => setTab('fees')}>All invoices</Button>}>
                 <div className="row between"><span className="muted">Outstanding</span><span className="bold num" style={{ fontSize: 20, color: s.duePaise ? 'var(--bad)' : 'var(--ok)' }}>{inr(s.duePaise)}</span></div>
                 <div className="small muted mt-8">{s.invoices.filter((i: any) => i.status === 'paid').length} of {s.invoices.length} invoices paid</div>
+                {can('reports.read') && <div className="mt-8"><Link to={`/accounts?tab=statement&studentId=${s.id}`}>Fee statement</Link></div>}
               </Card>
             )}
           </div>

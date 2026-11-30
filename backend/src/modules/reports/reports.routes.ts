@@ -63,7 +63,7 @@ export const reportsRoutes: FastifyPluginAsyncZod = async (app) => {
       const s = await getSettings(tx, schoolOf(req), ['school.timezone']);
       const to = req.query.to ?? todayIn(s['school.timezone']);
       const from = req.query.from ?? to.slice(0, 8) + '01';
-      const range = tx`p.paid_at >= ${from}::date and p.paid_at < ${to}::date + 1`;
+      const range = tx`(p.paid_at at time zone ${s['school.timezone']})::date between ${from} and ${to}`;
       const daily = await tx`
         select d::date as date, coalesce(sum(p.amount_paise), 0) as amount_paise, count(p.id)::int as count
         from generate_series(${from}::date, ${to}::date, interval '1 day') d

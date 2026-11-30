@@ -21,7 +21,7 @@ export default function BillingPage() {
       actions={<Link to="/plans" className="btn">Edit plan prices</Link>}>
       {q.error && !d ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !d ? <SkeletonList /> : (
         <div className="stack">
-          <Alert tone="info">Estimates from active students and plan prices, before GST. VidyaOS does not raise tax invoices, and a school is not stopped automatically when its paid period ends.</Alert>
+          <Alert tone="info">Estimates from active students and plan prices, before GST. Money actually received and the tax invoices are under <Link to="/revenue">Revenue &amp; GST</Link>. A school becomes read-only some days after its paid period ends.</Alert>
           <div className="grid grid-2">
             <Stat label="Estimated per year, all active schools" value={inr(d.totalPaise)} sub={`${d.schools.reduce((s, r) => s + r.students, 0).toLocaleString('en-IN')} students`} />
             <Stat label="Paid period over" value={d.schools.filter((r) => r.paidUntil && r.paidUntil < today).length} sub="Follow up with these schools" />

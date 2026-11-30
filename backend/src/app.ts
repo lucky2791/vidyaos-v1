@@ -60,6 +60,8 @@ import { plansRoutes } from './modules/platform/plans.routes.js';
 import { signupRoutes } from './modules/public/signup.routes.js';
 import { leadsRoutes } from './modules/public/leads.routes.js';
 import { websiteRoutes } from './modules/platform/website.routes.js';
+import { accountsRoutes } from './modules/accounts/accounts.routes.js';
+import { platformAccountsRoutes } from './modules/platform/accounts.routes.js';
 
 export const API_VERSION = '1.0.0';
 
@@ -199,7 +201,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   const modules = [
     authRoutes, schoolsRoutes, settingsRoutes, usersRoutes, academicsRoutes, studentsRoutes,
     attendanceRoutes, feesRoutes, paymentsRoutes, circularsRoutes, notificationsRoutes,
-    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes, dataExportRoutes,
+    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes, dataExportRoutes, accountsRoutes, platformAccountsRoutes,
   ];
   for (const m of modules) await app.register(m, { prefix: '/api' });
 

@@ -101,7 +101,7 @@ export const schoolMoneyRoutes: FastifyPluginAsyncZod = async (app) => {
       };
     });
     const payments = await withTenant(req, (tx) => tx`
-      select id, plan_key, cycle, students, amount_paise, gst_paise, gateway, gateway_payment_id, period_from, period_to, paid_at
+      select id, plan_key, cycle, students, amount_paise, gst_paise, gateway, coalesce(reference, gateway_payment_id) as gateway_payment_id, period_from, period_to, paid_at
       from subscription_payments where status = 'paid' order by paid_at desc limit 50`);
     const invoices = await withTenant(req, (tx) => tx`select id, number, issued_on, (data->>'totalPaise')::int as total_paise from platform_invoices order by created_at desc limit 100`);
     const gateway = signupGateway(rc);

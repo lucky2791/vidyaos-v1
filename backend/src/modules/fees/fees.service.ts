@@ -39,7 +39,7 @@ export async function generateInvoices(
   const students = await tx<{ id: string; classId: string }[]>`
     select st.id, st.class_id from students st
     where st.status = 'active' and st.class_id in ${tx([...byClass.keys()])}
-      and not exists (select 1 from invoices i where i.student_id = st.id and i.period_label = ${input.periodLabel})
+      and not exists (select 1 from invoices i where i.student_id = st.id and i.period_label = ${input.periodLabel} and i.status <> 'cancelled')
     order by st.class_id, st.roll_no`;
 
   for (const st of students) {
@@ -95,7 +95,9 @@ export interface PaymentInput {
 /** Records a payment against an invoice (locks the invoice row), issues a receipt number, notifies guardians. */
 export async function recordPayment(tx: Tx, schoolId: string, p: PaymentInput) {
   if (p.gatewayPaymentId) {
-    const [dup] = await tx`select id, receipt_no from payments where gateway_payment_id = ${p.gatewayPaymentId}`;
+    // A payment taken back is still a payment already seen: a repeated webhook must not add it again.
+    const [dup] = await tx`select id, receipt_no from payments where gateway_payment_id = ${p.gatewayPaymentId}
+      union all select payment_id, receipt_no from payment_reversals where gateway_payment_id = ${p.gatewayPaymentId}`;
     if (dup) return { paymentId: dup.id as string, receiptNo: dup.receiptNo as string, duplicate: true };
   }
   const [inv] = await tx<any[]>`select * from invoices where id = ${p.invoiceId} for update`;

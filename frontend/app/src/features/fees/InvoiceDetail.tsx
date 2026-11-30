@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Ban, BadgePercent, FileText, HandCoins, Printer } from 'lucide-react';
+import { Ban, BadgePercent, FileText, HandCoins, Printer, Undo2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/query';
@@ -14,6 +14,7 @@ export default function InvoiceDetail() {
   const { can } = useAuth();
   const q = useApi<any>(['invoice', id], `/fees/invoices/${id}`);
   const [modal, setModal] = useState<'collect' | 'discount' | 'cancel' | null>(null);
+  const [reversing, setReversing] = useState<any>(null);
   const inv = q.data;
   if (q.error && !inv) return <Page title="Invoice" back="/fees"><ErrorState error={q.error} onRetry={() => q.refetch()} /></Page>;
   if (!inv) return <Page title="Invoice" back="/fees"><Spinner /></Page>;
@@ -51,6 +52,7 @@ export default function InvoiceDetail() {
             <div key={p.id} className="m-item" style={{ cursor: 'default' }}>
               <div className="grow"><div className="bold num">{inr(p.amountPaise)}</div><div className="tiny muted">{METHOD_LABEL[p.method]} · {fmtDateTime(p.paidAt)}{p.receivedByName ? ` · ${p.receivedByName}` : ''}</div><div className="tiny mono">{p.receiptNo}</div></div>
               <Button size="sm" icon={<FileText />} onClick={() => openPdf(`/fees/payments/${p.id}/receipt.pdf`)}>Receipt</Button>
+              {can('fees.write') && <Button size="sm" variant="ghost" icon={<Undo2 />} onClick={() => setReversing(p)}>Reverse</Button>}
             </div>
           ))}
         </Card>
@@ -58,6 +60,7 @@ export default function InvoiceDetail() {
       {modal === 'collect' && <CollectPayment inv={inv} onClose={() => setModal(null)} />}
       {modal === 'discount' && <Discount inv={inv} onClose={() => setModal(null)} />}
       {modal === 'cancel' && <CancelInvoice inv={inv} onClose={() => setModal(null)} />}
+      {reversing && <Reverse inv={inv} payment={reversing} onClose={() => setReversing(null)} />}
     </Page>
   );
 }
@@ -81,6 +84,37 @@ function useInvoiceSaver(inv: any, onClose: () => void) {
     } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   return { busy, err, run };
+}
+
+function Reverse({ inv, payment, onClose }: { inv: any; payment: any; onClose: () => void }) {
+  const { busy, err, run } = useInvoiceSaver(inv, onClose);
+  // Money taken online did arrive: it can only be given back.
+  const kinds = payment.gateway ? ['refunded'] : payment.method === 'cheque' ? ['bounced', 'refunded', 'mistake'] : ['mistake', 'refunded'];
+  const label: Record<string, string> = { mistake: 'Wrong entry', bounced: 'Cheque bounced', refunded: 'Money returned' };
+  const [kind, setKind] = useState(kinds[0]!);
+  const [reason, setReason] = useState('');
+  const [refundMethod, setRefundMethod] = useState(payment.gateway ? payment.method : 'cash');
+  const [refundReference, setRefundReference] = useState('');
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void run(() => api(`/fees/payments/${payment.id}/reverse`, { body: { kind, reason, ...(kind === 'refunded' ? { refundMethod, refundReference: refundReference || undefined } : {}) } }), 'Payment reversed');
+  };
+  return (
+    <Modal open onClose={onClose} title={`Reverse ${payment.receiptNo}`} footer={<><Button onClick={onClose}>Keep payment</Button><Button variant="danger" type="submit" form="reverse-form" loading={busy}>Reverse {inr(payment.amountPaise)}</Button></>}>
+      <form id="reverse-form" className="col gap-12" onSubmit={submit}>
+        {err && <Alert tone="bad">{err}</Alert>}
+        <Alert tone="warn">The bill becomes unpaid by this amount and the parent is told. This cannot be undone.{payment.gateway ? ' No money is sent from here: return it from your payment gateway first.' : ''}</Alert>
+        <Field label="What happened" htmlFor="rv-kind"><Select id="rv-kind" value={kind} onChange={(e) => setKind(e.target.value)}>{kinds.map((k) => <option key={k} value={k}>{label[k]}</option>)}</Select></Field>
+        {kind === 'refunded' && (
+          <div className="form-grid">
+            <Field label="Returned by" htmlFor="rv-method"><Select id="rv-method" value={refundMethod} onChange={(e) => setRefundMethod(e.target.value)}>{Object.entries(METHOD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+            <Field label="Refund reference" htmlFor="rv-ref"><Input id="rv-ref" value={refundReference} onChange={(e) => setRefundReference(e.target.value)} /></Field>
+          </div>
+        )}
+        <Field label="Reason" htmlFor="rv-reason"><Input id="rv-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} /></Field>
+      </form>
+    </Modal>
+  );
 }
 
 function CollectPayment({ inv, onClose }: { inv: any; onClose: () => void }) {

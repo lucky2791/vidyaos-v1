@@ -8,6 +8,9 @@ import { applyOverdue, assertInvoiceAccess, generateInvoices, getInvoice, record
 import { loadReceipt, renderReceiptPdf } from './receipt.js';
 import { withLogo } from '../schools/branding.js';
 import { loadInvoicePdf, renderInvoicePdf } from './invoicepdf.js';
+import { getSettings } from '../settings/settings.service.js';
+import { addDays, todayIn } from '../../core/util.js';
+import { statusOf } from './fees.domain.js';
 
 const id = z.object({ id: z.string().uuid() });
 const frequency = z.enum(['monthly', 'quarterly', 'annual', 'one_time']);
@@ -106,7 +109,7 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
       ${like ? tx`and (i.number ilike ${like} or st.first_name || ' ' || st.last_name ilike ${like} or st.admission_no ilike ${like})` : tx``}`;
     const [agg] = await tx<any[]>`
       select count(*)::int as total,
-        coalesce(sum(i.subtotal_paise + i.late_fee_paise - i.discount_paise), 0) as billed_paise,
+        coalesce(sum(i.subtotal_paise + i.late_fee_paise - i.discount_paise) ${q.status === 'cancelled' ? tx`` : tx`filter (where i.status <> 'cancelled')`}, 0) as billed_paise,
         coalesce(sum(i.paid_paise), 0) as paid_paise
       from invoices i join students st on st.id = i.student_id where ${where}`;
     const items = await tx`
@@ -151,8 +154,10 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
     if (!inv) throw notFound('Invoice');
     if (inv.status === 'cancelled') throw conflict('This invoice is cancelled.');
     if (req.body.amountPaise > inv.subtotalPaise + inv.lateFeePaise - inv.paidPaise) throw badRequest('Discount is more than the unpaid amount.');
-    const paid = inv.subtotalPaise + inv.lateFeePaise - req.body.amountPaise - inv.paidPaise <= 0;
-    await tx`update invoices set discount_paise = ${req.body.amountPaise}, status = ${paid ? 'paid' : inv.status} where id = ${inv.id}`;
+    // A smaller concession can leave money owed again on a bill that was paid.
+    const s = await getSettings(tx, schoolOf(req), ['school.timezone', 'fees.grace_days']);
+    const status = statusOf({ ...inv, discountPaise: req.body.amountPaise }, todayIn(s['school.timezone']), addDays(inv.dueDate, s['fees.grace_days']));
+    await tx`update invoices set discount_paise = ${req.body.amountPaise}, status = ${status} where id = ${inv.id}`;
     await log(req, tx, 'invoice.discounted', 'invoice', inv.id, { amountPaise: req.body.amountPaise, reason: req.body.reason });
     return getInvoice(tx, inv.id);
   }));
@@ -179,6 +184,7 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req, reply) => {
     const schoolId = schoolOf(req);
     if (['cheque', 'bank_transfer'].includes(req.body.method) && !req.body.reference) throw badRequest('Enter the cheque / transaction reference.');
+    if (req.body.paidAt && Date.parse(req.body.paidAt) > Date.now() + 5 * 60_000) throw badRequest('The payment time cannot be in the future.');
     const result = await withTenant(req, async (tx) => {
       const r = await recordPayment(tx, schoolId, { invoiceId: req.params.id, ...req.body, receivedBy: authOf(req).userId });
       await log(req, tx, 'payment.recorded', 'payment', r.paymentId, { amountPaise: req.body.amountPaise, method: req.body.method });
@@ -196,9 +202,10 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
 
   // ── Payments ──────────────────────────────────────────────────────────
   const paymentFilters = z.object({ from: isoDate.optional(), to: isoDate.optional(), method: z.string().optional(), q: z.string().max(80).optional() });
-  const paymentWhere = (tx: any, q: z.infer<typeof paymentFilters>) => tx`true
-    ${q.from ? tx`and p.paid_at >= ${q.from}::date` : tx``}
-    ${q.to ? tx`and p.paid_at < ${q.to}::date + 1` : tx``}
+  const schoolZone = async (tx: any, req: any) => (await getSettings(tx, schoolOf(req), ['school.timezone']))['school.timezone'] as string;
+  const paymentWhere = (tx: any, q: z.infer<typeof paymentFilters>, tz: string) => tx`true
+    ${q.from ? tx`and (p.paid_at at time zone ${tz})::date >= ${q.from}` : tx``}
+    ${q.to ? tx`and (p.paid_at at time zone ${tz})::date <= ${q.to}` : tx``}
     ${q.method ? tx`and p.method = ${q.method}` : tx``}
     ${q.q ? tx`and (p.receipt_no ilike ${'%' + q.q + '%'} or st.first_name || ' ' || st.last_name ilike ${'%' + q.q + '%'} or st.admission_no ilike ${'%' + q.q + '%'})` : tx``}`;
   const paymentCols = (tx: any) => tx`
@@ -211,14 +218,18 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/fees/payments', { preHandler: read, schema: { tags, summary: 'Payments (paged)', querystring: pageQuery.merge(paymentFilters) } },
     async (req) => withTenant(req, async (tx) => {
       const q = req.query;
-      const [agg] = await tx<any[]>`select count(*)::int as total, coalesce(sum(p.amount_paise), 0) as amount_paise from ${paymentFrom(tx)} where ${paymentWhere(tx, q)}`;
-      const items = await tx`select ${paymentCols(tx)} from ${paymentFrom(tx)} where ${paymentWhere(tx, q)} order by p.paid_at desc limit ${q.pageSize} offset ${offsetOf(q)}`;
+      const tz = await schoolZone(tx, req);
+      const [agg] = await tx<any[]>`select count(*)::int as total, coalesce(sum(p.amount_paise), 0) as amount_paise from ${paymentFrom(tx)} where ${paymentWhere(tx, q, tz)}`;
+      const items = await tx`select ${paymentCols(tx)} from ${paymentFrom(tx)} where ${paymentWhere(tx, q, tz)} order by p.paid_at desc limit ${q.pageSize} offset ${offsetOf(q)}`;
       return { items, total: agg.total, page: q.page, pageSize: q.pageSize, totals: { amountPaise: agg.amountPaise } };
     }));
 
   app.get('/fees/payments/export.csv', { preHandler: requirePerm('reports.read'), schema: { tags, summary: 'Export payments as CSV', querystring: paymentFilters } },
     async (req, reply) => {
-      const rows = await withTenant(req, (tx) => tx<any[]>`select ${paymentCols(tx)} from ${paymentFrom(tx)} where ${paymentWhere(tx, req.query)} order by p.paid_at`);
+      const rows = await withTenant(req, async (tx) => {
+        const tz = await schoolZone(tx, req);
+        return tx<any[]>`select ${paymentCols(tx)} from ${paymentFrom(tx)} where ${paymentWhere(tx, req.query, tz)} order by p.paid_at`;
+      });
       const csv = toCsv(rows.map((r) => ({ ...r, amount: r.amountPaise / 100, student: `${r.firstName} ${r.lastName}`.trim(), paidAt: new Date(r.paidAt).toISOString() })), [
         { key: 'receiptNo', label: 'receipt_no' }, { key: 'paidAt', label: 'paid_at' }, { key: 'student', label: 'student' },
         { key: 'admissionNo', label: 'admission_no' }, { key: 'className', label: 'class' }, { key: 'sectionName', label: 'section' },

@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Pencil, UserPlus } from 'lucide-react';
+import { IndianRupee, KeyRound, Pencil, UserPlus } from 'lucide-react';
 import { useApi } from '@/lib/query';
 import { api } from '@/lib/api';
-import { fmtDate, inr, timeAgo } from '@/lib/format';
-import { Alert, Avatar, Badge, Button, Card, ErrorState, Field, Input, Modal, SkeletonList, Stat, errorMessage, useConfirm, useToast } from '@/ui';
+import { fmtDate, inr, rupeesToPaise, timeAgo, todayLocal } from '@/lib/format';
+import { Alert, Avatar, Badge, Button, Card, ErrorState, Field, Input, Modal, Select, SkeletonList, Stat, errorMessage, useConfirm, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
 import { PasswordOnce } from './PasswordOnce';
 
@@ -21,7 +21,7 @@ export default function SchoolDetail() {
   const qc = useQueryClient();
   const toast = useToast();
   const { ask, dialog } = useConfirm();
-  const [modal, setModal] = useState<'edit' | 'admin' | null>(null);
+  const [modal, setModal] = useState<'edit' | 'admin' | 'payment' | null>(null);
   const [password, setPassword] = useState<{ who: string; password: string } | null>(null);
   const q = useApi<School>(['platform-school', id], `/platform/schools/${id}`, undefined, { staleTime: 0 });
   const s = q.data;
@@ -50,11 +50,11 @@ export default function SchoolDetail() {
       actions={<Button icon={<Pencil />} onClick={() => setModal('edit')}>Edit profile</Button>}>
       <div className="stack">
         <div className="row-wrap"><Badge tone="brand">{s.plan}</Badge><Badge tone={s.status === 'active' ? 'ok' : 'bad'}>{s.status}</Badge></div>
-        <Card title="Plan period">
+        <Card title="Plan period" actions={<Button size="sm" icon={<IndianRupee />} onClick={() => setModal('payment')}>Record payment</Button>}>
           <div className="row-wrap gap-12">
             <label className="small" htmlFor="paid-until">Paid until</label>
             <input id="paid-until" type="date" className="input" style={{ maxWidth: 190 }} key={s.paidUntil ?? 'none'} defaultValue={s.paidUntil ?? ''} onBlur={(e) => { if (e.target.value !== (s.paidUntil ?? '')) void setPaidUntil(e.target.value); }} />
-            <span className="tiny muted">Empty means no end date. Use this to record a payment made outside the app.</span>
+            <span className="tiny muted">Empty means no end date. For money received outside the app use "Record payment": it moves this date and goes into your books.</span>
           </div>
         </Card>
         <div className="grid grid-4">
@@ -83,11 +83,43 @@ export default function SchoolDetail() {
           ))}
         </Card>
       </div>
+      {modal === 'payment' && <OfflinePayment school={s} onClose={() => setModal(null)} onSaved={(until) => { setModal(null); refresh(); toast.ok(`Payment recorded. Paid until ${fmtDate(until)}`); }} />}
       {modal === 'edit' && <EditSchool school={s} onClose={() => setModal(null)} onSaved={() => { setModal(null); refresh(); toast.ok('School profile saved'); }} />}
       {modal === 'admin' && <PersonForm title="Add school administrator" path={`/platform/schools/${id}/admins`} onClose={() => setModal(null)} onSaved={(who, pw) => { setModal(null); refresh(); setPassword({ who, password: pw }); }} />}
       <PasswordOnce value={password} onClose={() => setPassword(null)} />
       {dialog}
     </Page>
+  );
+}
+
+function OfflinePayment({ school, onClose, onSaved }: { school: School; onClose: () => void; onSaved: (until: string) => void }) {
+  const plans = useApi<{ plans: { key: string; name: string }[]; gstPercent: number }>(['platform-plans'], '/platform/plans');
+  const [f, setF] = useState({ plan: school.plan, cycle: 'yearly', students: String(school.usage.students || 1), amount: '', method: 'bank_transfer', reference: '', paidOn: todayLocal() });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const set = (key: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [key]: e.target.value });
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try {
+      const r = await api<{ paidUntil: string }>(`/platform/schools/${school.id}/payments`, {
+        body: { plan: f.plan, cycle: f.cycle, students: Number(f.students), amountPaise: rupeesToPaise(f.amount), method: f.method, reference: f.reference, paidOn: f.paidOn },
+      });
+      onSaved(r.paidUntil);
+    } catch (e2) { setErr(errorMessage(e2)); setBusy(false); }
+  };
+  return (
+    <Modal open wide onClose={onClose} title="Record plan payment" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="op-form" loading={busy}>Record</Button></>}>
+      <form id="op-form" className="form-grid" onSubmit={submit}>
+        {err && <div className="full"><Alert tone="bad">{err}</Alert></div>}
+        <Field label="Plan" htmlFor="op-plan"><Select id="op-plan" value={f.plan} onChange={set('plan')}>{(plans.data?.plans ?? []).map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}</Select></Field>
+        <Field label="Paid for" htmlFor="op-cycle"><Select id="op-cycle" value={f.cycle} onChange={set('cycle')}><option value="yearly">One year</option><option value="monthly">One month</option></Select></Field>
+        <Field label="Students" htmlFor="op-students"><Input id="op-students" type="number" min={1} required value={f.students} onChange={set('students')} /></Field>
+        <Field label="Amount received (₹)" htmlFor="op-amount" hint={`GST ${plans.data?.gstPercent ?? ''}% is taken to be included.`}><Input id="op-amount" inputMode="decimal" required value={f.amount} onChange={set('amount')} /></Field>
+        <Field label="Method" htmlFor="op-method"><Select id="op-method" value={f.method} onChange={set('method')}><option value="bank_transfer">Bank transfer</option><option value="cheque">Cheque</option><option value="upi">UPI</option><option value="cash">Cash</option></Select></Field>
+        <Field label="Reference" htmlFor="op-ref"><Input id="op-ref" required={f.method !== 'cash'} value={f.reference} onChange={set('reference')} /></Field>
+        <Field label="Received on" htmlFor="op-date"><Input id="op-date" type="date" max={todayLocal()} required value={f.paidOn} onChange={set('paidOn')} /></Field>
+      </form>
+    </Modal>
   );
 }
 

@@ -49,6 +49,8 @@ const HealthPage = lazy(() => import('./features/platform/HealthPage'));
 const OverviewPage = lazy(() => import('./features/platform/OverviewPage'));
 const SchoolDetail = lazy(() => import('./features/platform/SchoolDetail'));
 const BillingPage = lazy(() => import('./features/platform/BillingPage'));
+const RevenuePage = lazy(() => import('./features/platform/RevenuePage'));
+const AccountsPage = lazy(() => import('./features/accounts/AccountsPage'));
 const AnnouncePage = lazy(() => import('./features/platform/AnnouncePage'));
 const AdminsPage = lazy(() => import('./features/platform/AdminsPage'));
 const PlatformAudit = lazy(() => import('./features/platform/PlatformAudit'));
@@ -105,6 +107,7 @@ export function App() {
       <Route path="/overview" element={<OverviewPage />} />
       <Route path="/schools/:id" element={<SchoolDetail />} />
       <Route path="/billing" element={<BillingPage />} />
+      <Route path="/revenue" element={<RevenuePage />} />
       <Route path="/plans" element={<PlansPage />} />
       <Route path="/announcements" element={<AnnouncePage />} />
       <Route path="/admins" element={<AdminsPage />} />
@@ -145,6 +148,7 @@ export function App() {
       <Route path="/fees" element={<Guard perm={['fees.read']}><InvoicesPage /></Guard>} />
       <Route path="/fees/invoices/:id" element={<Guard perm={['fees.read']}><InvoiceDetail /></Guard>} />
       <Route path="/fees/payments" element={<Guard perm={['fees.read']}><PaymentsPage /></Guard>} />
+      <Route path="/accounts" element={<Guard perm={['reports.read', 'fees.write']}><AccountsPage /></Guard>} />
       <Route path="/fees/structure" element={<Guard perm={['fees.read']}><FeeStructurePage /></Guard>} />
       <Route path="/circulars" element={<Guard perm={['circulars.read']}><CircularsPage /></Guard>} />
       <Route path="/circulars/:id" element={<Guard perm={['circulars.read']}><CircularDetail /></Guard>} />
