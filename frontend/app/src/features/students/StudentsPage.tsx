@@ -10,6 +10,7 @@ import { Avatar, Badge, Button, Card, Empty, ErrorState, Input, Modal, Pager, Se
 import { Page } from '@/layout/Shell';
 import { DataTable, allPages, type Column } from '@/ui/DataTable';
 import { ClassSelect, SectionSelect } from '../shared';
+import Promotion from './Promotion';
 import { StudentForm } from './StudentForm';
 import { ImportStudents } from './ImportStudents';
 
@@ -26,6 +27,7 @@ export default function StudentsPage() {
   useEffect(() => { if (dq !== f.q) setF({ q: dq, page: '1' }); }, [dq]); // eslint-disable-line react-hooks/exhaustive-deps
   const [adding, setAdding] = useState(f.new === '1');
   const [importing, setImporting] = useState(false);
+  const [promoting, setPromoting] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const pageSize = mobile ? 30 : 25;
   const page = Number(f.page) || 1;
@@ -55,6 +57,7 @@ export default function StudentsPage() {
     <>
       {adding && <StudentForm open onClose={() => { setAdding(false); setF({ new: '' }); }} onSaved={(s) => navigate(`/students/${s.id}`)} />}
       {importing && <ImportStudents open onClose={() => setImporting(false)} />}
+      {promoting && <Promotion onClose={() => setPromoting(false)} />}
     </>
   );
 
@@ -95,6 +98,7 @@ export default function StudentsPage() {
       actions={<>
         {can('students.export') && <Button icon={<Download />} onClick={exportCsv}>Export CSV</Button>}
         {can('students.write') && <Button icon={<FileUp />} onClick={() => setImporting(true)}>Import</Button>}
+        {can('students.write') && <Button onClick={() => setPromoting(true)}>Promote & ID cards</Button>}
         {can('students.write') && <Button variant="primary" icon={<Plus />} onClick={() => setAdding(true)}>Admit student</Button>}
       </>}>
       <Card pad={false}>

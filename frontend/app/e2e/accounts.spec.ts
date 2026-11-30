@@ -88,3 +88,25 @@ test('a student gets their own fee, a concession, an extra bill and a family col
   await expect(page.getByText(/not found/)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('an admin promotes a section, undoes it, and issues a certificate', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'changes the shared school');
+  const errors = trackErrors(page);
+  await loginWithPassword(page, 'admin@kvp.school');
+  await page.goto('/students');
+  await page.getByRole('button', { name: 'Promote & ID cards' }).click();
+  await page.getByLabel('From section').selectOption({ index: 3 });
+  await page.getByLabel('To section').selectOption({ index: 4 });
+  await page.getByRole('button', { name: 'Promote', exact: true }).click();
+  await page.getByRole('button', { name: 'Yes, do it' }).click();
+  await expect(page.getByText(/moved, 0 held back/)).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).first().click();
+  await page.getByRole('button', { name: 'Undo' }).last().click();
+  await expect(page.getByText('Promotion undone')).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).last().click();
+  await page.locator('table tbody tr').first().getByRole('cell').nth(2).click();
+  await page.getByRole('button', { name: 'Issue certificate' }).click();
+  await page.getByRole('button', { name: 'Issue & print' }).click();
+  await expect(page.getByText('Certificate issued')).toBeVisible();
+  expect(errors).toEqual([]);
+});

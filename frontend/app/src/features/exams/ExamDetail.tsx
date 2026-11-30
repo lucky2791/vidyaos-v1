@@ -73,6 +73,7 @@ export default function ExamDetail() {
                   {sections.map(([sid, label]) => <option key={sid} value={sid}>{label}</option>)}
                 </Select>
               </div>
+              {manage && <Button onClick={() => openPdf(`/exams/${id}/admit-cards.pdf?sectionId=${current}`).catch(toast.error)}>Admit cards (PDF)</Button>}
               {!draft && <Button icon={<FileText />} onClick={() => openPdf(`/exams/${id}/report-cards.pdf?sectionId=${current}`).catch(toast.error)}>Report cards (PDF)</Button>}
             </div>
             <Card pad={false}>

@@ -10,6 +10,7 @@ import { fmtDate, fullName, inr, INVOICE_TONE, pct, timeAgo, todayLocal } from '
 import { Avatar, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Select, Spinner, Tabs, useConfirm, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
 import { StudentForm } from './StudentForm';
+import Certificates from './Certificates';
 import StudentFees from '../fees/StudentFees';
 import { MonthCalendar } from '../attendance/MonthCalendar';
 
@@ -55,11 +56,12 @@ export default function StudentDetail() {
               <dl className="col gap-12" style={{ margin: 0 }}>
                 {[
                   ['Gender', s.gender === 'M' ? 'Male' : s.gender === 'F' ? 'Female' : 'Other'], ['Date of birth', fmtDate(s.dob)],
-                  ['Blood group', s.bloodGroup ?? '—'], ['Admitted on', fmtDate(s.admittedOn)], ['Address', s.address ?? '—'],
+                  ['Blood group', s.bloodGroup ?? '—'], ['Category', s.category ?? '—'], ['APAAR ID', s.apaarId ?? '—'], ['PEN', s.pen ?? '—'], ['Admitted on', fmtDate(s.admittedOn)], ['Address', s.address ?? '—'],
                 ].map(([k, v]) => <div key={k} className="row between gap-16"><dt className="muted small">{k}</dt><dd className="right" style={{ margin: 0 }}>{v}</dd></div>)}
               </dl>
             </Card>
             <Guardians student={s} />
+            {can('students.write') && <Certificates student={s} />}
             <Card title="This academic year">
               <div className="grid grid-4" style={{ gap: 10 }}>
                 {[['Present', a.present, 'ok'], ['Absent', a.absent, 'bad'], ['Late', a.late, 'warn'], ['Half day', a.halfDay, 'info']].map(([k, v, t]) => (

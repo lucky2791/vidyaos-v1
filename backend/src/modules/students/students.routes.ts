@@ -27,6 +27,10 @@ const studentBody = z.object({
   bloodGroup: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).nullable().optional(),
   address: z.string().max(300).nullable().optional(),
   admittedOn: isoDate.optional(),
+  category: z.enum(['General', 'OBC', 'SC', 'ST', 'EWS']).nullable().optional(),
+  apaarId: z.string().trim().max(20).nullable().optional(),
+  pen: z.string().trim().max(20).nullable().optional(),
+  previousSchool: z.string().trim().max(120).nullable().optional(),
 });
 
 const filters = z.object({
@@ -44,6 +48,7 @@ const EXPORT_COLUMNS = [
   { key: 'sectionName', label: 'section' }, { key: 'rollNo', label: 'roll_no' }, { key: 'status', label: 'status' },
   { key: 'guardianName', label: 'guardian_name' }, { key: 'guardianPhone', label: 'guardian_phone' },
   { key: 'guardianRelation', label: 'guardian_relation' }, { key: 'address', label: 'address' }, { key: 'dueRupees', label: 'fee_due_inr' },
+  { key: 'category', label: 'category' }, { key: 'apaarId', label: 'apaar_id' }, { key: 'pen', label: 'pen' },
 ];
 const IMPORT_HEADER = 'admission_no,first_name,last_name,gender,dob,class,section,roll_no,guardian_name,guardian_phone,guardian_relation,address';
 

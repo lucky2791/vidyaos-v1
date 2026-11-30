@@ -17,6 +17,7 @@ export function StudentForm({ open, onClose, student, onSaved }: { open: boolean
     admissionNo: student?.admissionNo ?? '', firstName: student?.firstName ?? '', lastName: student?.lastName ?? '',
     gender: student?.gender ?? 'M', dob: student?.dob ?? '', sectionId: student?.sectionId ?? '', rollNo: student?.rollNo ? String(student.rollNo) : '',
     bloodGroup: student?.bloodGroup ?? '', address: student?.address ?? '', status: student?.status ?? 'active',
+    category: student?.category ?? '', apaarId: student?.apaarId ?? '', pen: student?.pen ?? '', previousSchool: student?.previousSchool ?? '',
   }));
   const [guardians, setGuardians] = useState<Guardian[]>([{ name: '', phone: '', email: '', relation: 'Father' }]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -30,6 +31,7 @@ export function StudentForm({ open, onClose, student, onSaved }: { open: boolean
     const body: any = {
       admissionNo: f.admissionNo, firstName: f.firstName, lastName: f.lastName, gender: f.gender, dob: f.dob || null,
       sectionId: f.sectionId, rollNo: f.rollNo ? Number(f.rollNo) : null, bloodGroup: f.bloodGroup || null, address: f.address || null,
+      category: f.category || null, apaarId: f.apaarId || null, pen: f.pen || null, previousSchool: f.previousSchool || null,
     };
     if (editing) body.status = f.status;
     else body.guardians = guardians.filter((g) => g.name || g.phone).map((g) => ({ ...g, email: g.email || undefined }));
@@ -64,6 +66,10 @@ export function StudentForm({ open, onClose, student, onSaved }: { open: boolean
           {editing && (
             <Field label="Status" htmlFor="sf-status"><Select id="sf-status" value={f.status} onChange={set('status')}><option value="active">Active</option><option value="inactive">Inactive (left)</option><option value="alumni">Alumni (passed out)</option></Select></Field>
           )}
+          <Field label="Category" htmlFor="sf-cat"><Select id="sf-cat" value={f.category} onChange={set('category')}><option value="">—</option><option>General</option><option>OBC</option><option>SC</option><option>ST</option><option>EWS</option></Select></Field>
+          <Field label="APAAR ID" htmlFor="sf-apaar"><Input id="sf-apaar" value={f.apaarId} onChange={set('apaarId')} maxLength={20} /></Field>
+          <Field label="PEN" htmlFor="sf-pen"><Input id="sf-pen" value={f.pen} onChange={set('pen')} maxLength={20} /></Field>
+          <Field label="Previous school" htmlFor="sf-prev"><Input id="sf-prev" value={f.previousSchool} onChange={set('previousSchool')} maxLength={120} /></Field>
           <Field label="Address" className="full" htmlFor="sf-addr"><Textarea id="sf-addr" rows={2} style={{ minHeight: 64 }} value={f.address} onChange={set('address')} /></Field>
         </div>
         {!editing && (

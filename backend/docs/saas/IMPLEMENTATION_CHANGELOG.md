@@ -91,4 +91,10 @@
 - A fee for one student only; a concession applied to every new bill; a single extra bill; old dues from a CSV; one collection and receipt for a family; bills made automatically on a chosen day.
 - Not included: advance or wallet balance.
 
+## 30 Nov 2026 — promotion and certificates
+
+- **Migration:** 027 (category, APAAR ID, PEN, previous school; class history; certificates).
+- Section-wise promotion with students held back, passing out and undo; transfer, bonafide and character certificates; identity cards; admit cards.
+- Aadhaar numbers are not stored. Compare the transfer certificate with the board's required format. No student photographs yet: cards have a box for one.
+
 Add an entry for each change: what changed, why, migration steps, and how it was verified.

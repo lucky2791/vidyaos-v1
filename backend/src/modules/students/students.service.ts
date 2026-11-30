@@ -23,6 +23,10 @@ export interface StudentInput {
   bloodGroup?: string | null;
   address?: string | null;
   admittedOn?: string;
+  category?: string | null;
+  apaarId?: string | null;
+  pen?: string | null;
+  previousSchool?: string | null;
 }
 
 export interface StudentFilters {
@@ -62,7 +66,7 @@ export function studentWhere(tx: Tx, f: StudentFilters) {
 export function studentSelect(tx: Tx) {
   return tx`
     st.id, st.admission_no, st.first_name, st.last_name, st.gender, st.dob, st.roll_no, st.status, st.admitted_on,
-    st.blood_group, st.address, st.class_id, st.section_id, c.name as class_name, se.name as section_name, se.class_teacher_id,
+    st.blood_group, st.address, st.category, st.apaar_id, st.pen, st.previous_school, st.class_id, st.section_id, c.name as class_name, se.name as section_name, se.class_teacher_id,
     pg.name as guardian_name, pg.phone as guardian_phone, pg.relation as guardian_relation,
     coalesce((select sum(i.subtotal_paise + i.late_fee_paise - i.discount_paise - i.paid_paise)
               from invoices i where i.student_id = st.id and i.status in ('due','partial','overdue')), 0) as due_paise,
@@ -101,10 +105,10 @@ export async function createStudent(tx: Tx, schoolId: string, input: StudentInpu
   await assertRoomForStudent(tx, schoolId);
   const classId = await classOfSection(tx, input.sectionId);
   const [st] = await tx<{ id: string }[]>`
-    insert into students (school_id, admission_no, first_name, last_name, gender, dob, class_id, section_id, roll_no, blood_group, address, admitted_on)
+    insert into students (school_id, admission_no, first_name, last_name, gender, dob, class_id, section_id, roll_no, blood_group, address, admitted_on, category, apaar_id, pen, previous_school)
     values (${schoolId}, ${input.admissionNo.trim()}, ${input.firstName.trim()}, ${input.lastName?.trim() ?? ''}, ${input.gender},
             ${input.dob ?? null}, ${classId}, ${input.sectionId}, ${input.rollNo ?? null}, ${input.bloodGroup ?? null},
-            ${input.address ?? null}, ${input.admittedOn ?? tx`current_date`})
+            ${input.address ?? null}, ${input.admittedOn ?? tx`current_date`}, ${input.category || null}, ${input.apaarId || null}, ${input.pen || null}, ${input.previousSchool || null})
     returning id`;
   for (const [i, g] of guardians.entries()) await linkGuardian(tx, schoolId, st.id, { ...g, isPrimary: g.isPrimary ?? i === 0 });
   return st.id;
@@ -119,7 +123,11 @@ export async function updateStudent(tx: Tx, id: string, input: StudentInput & { 
     update students set admission_no = ${input.admissionNo.trim()}, first_name = ${input.firstName.trim()},
       last_name = ${input.lastName?.trim() ?? ''}, gender = ${input.gender}, dob = ${input.dob ?? null}, class_id = ${classId},
       section_id = ${input.sectionId}, roll_no = ${input.rollNo ?? null}, blood_group = ${input.bloodGroup ?? null},
-      address = ${input.address ?? null}, status = ${input.status}
+      address = ${input.address ?? null}, status = ${input.status},
+      category = ${input.category === undefined ? tx`category` : input.category || null},
+      apaar_id = ${input.apaarId === undefined ? tx`apaar_id` : input.apaarId || null},
+      pen = ${input.pen === undefined ? tx`pen` : input.pen || null},
+      previous_school = ${input.previousSchool === undefined ? tx`previous_school` : input.previousSchool || null}
     where id = ${id} returning id`;
   if (!st) throw notFound('Student');
   return st.id as string;
