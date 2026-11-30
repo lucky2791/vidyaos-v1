@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm';
 import type { Tx } from '../../core/db.js';
+import { report } from '../../core/orm.js';
 
 export interface BookRow {
   date: string;
@@ -20,7 +22,7 @@ export interface BookRow {
  * on the day it was reversed, so a closed day never changes.
  */
 export function dayBook(tx: Tx, from: string, to: string, tz: string) {
-  return tx<BookRow[]>`
+  return report<BookRow>(tx, sql`
     with receipts as (
       select receipt_no, amount_paise, method, reference, received_by, paid_at, student_id, invoice_id from payments
       union all
@@ -44,7 +46,7 @@ export function dayBook(tx: Tx, from: string, to: string, tz: string) {
         case e.kind when 'expense' then e.amount_paise else 0 end, coalesce(u.name, ''), e.created_at
       from account_entries e left join users u on u.id = e.created_by
       where e.cancelled_at is null and e.entry_date between ${from} and ${to}
-    ) b order by date, at, voucher_no`;
+    ) b order by date, at, voucher_no`);
 }
 
 /** Totals of the same movements, for the summaries above a day book or a statement. */

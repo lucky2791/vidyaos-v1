@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { FastifyRequest } from 'fastify';
+import { auditLog, outbox } from '../db/schema.js';
 import type { Tx } from './db.js';
+import { orm } from './orm.js';
 
 // ── Pagination ────────────────────────────────────────────────────────────────
 export const pageQuery = z.object({
@@ -91,14 +93,12 @@ export async function audit(
   req: FastifyRequest | null,
   e: { schoolId: string | null; userId: string | null; action: string; entity: string; entityId?: string | null; meta?: Record<string, unknown> },
 ) {
-  await tx`
-    insert into audit_log (school_id, user_id, action, entity, entity_id, meta, ip)
-    values (${e.schoolId}, ${e.userId}, ${e.action}, ${e.entity}, ${e.entityId ?? null},
-            ${tx.json((e.meta ?? {}) as any)}, ${req?.ip ?? null})`;
+  await orm(tx).insert(auditLog).values({
+    schoolId: e.schoolId, userId: e.userId, action: e.action, entity: e.entity, entityId: e.entityId ?? null, meta: e.meta ?? {}, ip: req?.ip ?? null,
+  });
 }
 
 /** Queues a background job. It runs after the surrounding transaction commits. */
 export async function enqueue(tx: Tx, schoolId: string | null, kind: string, payload: Record<string, unknown>, runAfter?: Date) {
-  await tx`insert into outbox (school_id, kind, payload, run_after)
-           values (${schoolId}, ${kind}, ${tx.json(payload as any)}, ${runAfter ?? new Date()})`;
+  await orm(tx).insert(outbox).values({ schoolId, kind, payload, runAfter: runAfter ?? new Date() });
 }

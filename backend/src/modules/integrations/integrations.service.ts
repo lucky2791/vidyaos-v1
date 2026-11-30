@@ -1,6 +1,8 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import type { Config } from '../../config.js';
 import type { Db, Tx } from '../../core/db.js';
+import { orm } from '../../core/orm.js';
+import { platformSettings } from '../../db/schema.js';
 
 /**
  * Keys of outside services, editable by the platform admin. A saved value takes priority
@@ -34,7 +36,7 @@ export function decrypt(config: Config, stored: string): string | null {
 
 /** Saved values by key, decrypted. Needs platform scope. */
 export async function savedValues(tx: Tx, config: Config) {
-  const rows = await tx<{ key: string; value: string }[]>`select key, value from platform_settings`;
+  const rows = await orm(tx).select({ key: platformSettings.key, value: platformSettings.value }).from(platformSettings);
   const out = new Map<string, string>();
   for (const r of rows) {
     const field = FIELDS.find((f) => f.key === r.key);

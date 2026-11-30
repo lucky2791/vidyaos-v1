@@ -1,9 +1,12 @@
+import { eq } from 'drizzle-orm';
 import PDFDocument from 'pdfkit';
 import type { Config } from '../../config.js';
 import type { Db, Tx } from '../../core/db.js';
 import { getObject, type Storage } from '../../core/storage.js';
 import { runtimeConfig } from '../integrations/integrations.service.js';
 import { badRequest } from '../../core/errors.js';
+import { orm } from '../../core/orm.js';
+import { schoolLogos, schools } from '../../db/schema.js';
 import type { SchoolHead } from '../../core/pdfdesign.js';
 import { getSetting } from '../settings/settings.service.js';
 
@@ -37,7 +40,8 @@ export function readLogo(dataUrl: string): { mime: 'image/png' | 'image/jpeg'; d
 export interface LogoRow { mime: string; storage: Storage; objectKey: string | null; data: Buffer | null }
 
 export const logoRow = async (tx: Tx, schoolId: string) =>
-  (await tx<LogoRow[]>`select mime, storage, object_key, data from school_logos where school_id = ${schoolId}`)[0] ?? null;
+  ((await orm(tx).select({ mime: schoolLogos.mime, storage: schoolLogos.storage, objectKey: schoolLogos.objectKey, data: schoolLogos.data })
+    .from(schoolLogos).where(eq(schoolLogos.schoolId, schoolId)))[0] as LogoRow | undefined) ?? null;
 
 // Outside pictures never change under one key, so they are fetched once.
 const fetched = new Map<string, Buffer>();
@@ -64,8 +68,9 @@ export async function logoBytes(db: Db, config: Config, row: LogoRow | null): Pr
 
 /** Everything a school's letterhead shows. Fill the logo with withLogo() after the transaction. */
 export async function schoolHead(tx: Tx, schoolId: string): Promise<SchoolHead & { logoRow: LogoRow | null }> {
-  const [s] = await tx<{ name: string; address: string | null; city: string | null; state: string | null; phone: string | null; email: string | null; board: string | null }[]>`
-    select name, address, city, state, phone, email, board from schools where id = ${schoolId}`;
+  const [s] = await orm(tx).select({
+    name: schools.name, address: schools.address, city: schools.city, state: schools.state, phone: schools.phone, email: schools.email, board: schools.board,
+  }).from(schools).where(eq(schools.id, schoolId));
   const city = [s!.city, s!.state].filter(Boolean).join(', ') || null;
   return { ...s!, city, brand: await getSetting(tx, schoolId, 'branding.primary_color'), logoRow: await logoRow(tx, schoolId) };
 }

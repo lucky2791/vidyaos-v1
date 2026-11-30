@@ -1,3 +1,4 @@
+import { eq, sql } from 'drizzle-orm';
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -18,6 +19,8 @@ import {
 } from 'fastify-type-provider-zod';
 import type { Config } from './config.js';
 import { Db, createSql } from './core/db.js';
+import { orm } from './core/orm.js';
+import { plans, roles, schools, users } from './db/schema.js';
 import { SchoolCache } from './core/cache.js';
 import { ErrorLog } from './core/errorlog.js';
 import { AppError, fromPgError, unauthorized } from './core/errors.js';
@@ -134,14 +137,15 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
     // A ticket for the second sign-in step is not an access token.
     if (!payload.sub || payload.purpose) throw unauthorized();
     const userId = payload.sub;
-    const [row] = await db.system((tx) => tx<any[]>`
-      select u.id, u.school_id, u.name, u.status, u.is_platform_admin, u.totp_enabled_at, s.paid_until, p.excluded_modules, r.key as role_key,
-             coalesce(r.permissions, '{}') as permissions, s.status as school_status
-      from users u
-      left join roles r on r.id = u.role_id
-      left join schools s on s.id = u.school_id
-      left join plans p on p.key = s.plan
-      where u.id = ${userId}`);
+    const [row] = await db.system((tx) => orm(tx).select({
+      id: users.id, schoolId: users.schoolId, name: users.name, status: users.status, isPlatformAdmin: users.isPlatformAdmin, totpEnabledAt: users.totpEnabledAt,
+      paidUntil: schools.paidUntil, excludedModules: plans.excludedModules, roleKey: roles.key,
+      permissions: sql<string[]>`coalesce(${roles.permissions}, '{}')`, schoolStatus: schools.status,
+    }).from(users)
+      .leftJoin(roles, eq(roles.id, users.roleId))
+      .leftJoin(schools, eq(schools.id, users.schoolId))
+      .leftJoin(plans, eq(plans.key, schools.plan))
+      .where(eq(users.id, userId)));
     if (!row || row.status !== 'active') throw unauthorized('Your account is disabled.');
     if (row.schoolId && row.schoolStatus !== 'active') throw new AppError(403, 'SCHOOL_SUSPENDED', 'This school account is suspended.');
     if (config.REQUIRE_PLATFORM_2FA && row.isPlatformAdmin && !row.totpEnabledAt && !req.url.startsWith('/api/auth/')) {

@@ -1,21 +1,32 @@
+import { desc, eq, getTableColumns } from 'drizzle-orm';
 import type { Tx } from '../../core/db.js';
+import { orm } from '../../core/orm.js';
+import { classes, invoiceLines, invoices, payments, schools, sections, students, users } from '../../db/schema.js';
 import { notFound } from '../../core/errors.js';
 import { buildPdf, colourOf, dateTimeText, factBox, line, money, MUTED, signatures, stamp, table, tint, letterhead } from '../../core/pdfdesign.js';
 import { rupeesInWords } from './fees.domain.js';
 import { schoolHead } from '../schools/branding.js';
 
 export async function loadReceipt(tx: Tx, paymentId: string) {
-  const [p] = await tx<any[]>`
-    select p.*, i.number as invoice_number, i.period_label, i.subtotal_paise, i.late_fee_paise, i.discount_paise, i.paid_paise,
-           st.first_name, st.last_name, st.admission_no, c.name as class_name, se.name as section_name,
-           s.name as school_name, s.address as school_address, s.city as school_city, s.phone as school_phone, s.email as school_email,
-           u.name as received_by_name
-    from payments p join invoices i on i.id = p.invoice_id join students st on st.id = p.student_id
-    join classes c on c.id = st.class_id join sections se on se.id = st.section_id join schools s on s.id = p.school_id
-    left join users u on u.id = p.received_by
-    where p.id = ${paymentId}`;
+  const q = orm(tx);
+  const [p] = await q.select({
+    ...getTableColumns(payments),
+    invoiceNumber: invoices.number, periodLabel: invoices.periodLabel, subtotalPaise: invoices.subtotalPaise, lateFeePaise: invoices.lateFeePaise,
+    discountPaise: invoices.discountPaise, paidPaise: invoices.paidPaise,
+    firstName: students.firstName, lastName: students.lastName, admissionNo: students.admissionNo, className: classes.name, sectionName: sections.name,
+    schoolName: schools.name, schoolAddress: schools.address, schoolCity: schools.city, schoolPhone: schools.phone, schoolEmail: schools.email,
+    receivedByName: users.name,
+  }).from(payments)
+    .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
+    .innerJoin(students, eq(students.id, payments.studentId))
+    .innerJoin(classes, eq(classes.id, students.classId))
+    .innerJoin(sections, eq(sections.id, students.sectionId))
+    .innerJoin(schools, eq(schools.id, payments.schoolId))
+    .leftJoin(users, eq(users.id, payments.receivedBy))
+    .where(eq(payments.id, paymentId));
   if (!p) throw notFound('Receipt');
-  const lines = await tx<{ description: string; amountPaise: number }[]>`select description, amount_paise from invoice_lines where invoice_id = ${p.invoiceId} order by amount_paise desc`;
+  const lines = await q.select({ description: invoiceLines.description, amountPaise: invoiceLines.amountPaise }).from(invoiceLines)
+    .where(eq(invoiceLines.invoiceId, p.invoiceId)).orderBy(desc(invoiceLines.amountPaise));
   return { ...p, lines, school: await schoolHead(tx, p.schoolId) };
 }
 

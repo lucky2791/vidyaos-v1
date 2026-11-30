@@ -1,5 +1,8 @@
+import { eq } from 'drizzle-orm';
 import type { Config } from '../../config.js';
 import type { Tx } from '../../core/db.js';
+import { orm } from '../../core/orm.js';
+import { schoolGateways } from '../../db/schema.js';
 import { decrypt } from '../integrations/integrations.service.js';
 import { cashfreeGateway, mockGateway, notSetUp, razorpayGateway, testPaymentsAllowed, type Gateway } from './gateways.js';
 
@@ -9,11 +12,13 @@ import { cashfreeGateway, mockGateway, notSetUp, razorpayGateway, testPaymentsAl
  * used for school fees.
  */
 export async function schoolKeys(tx: Tx, config: Config, schoolId: string) {
-  const [row] = await tx<{ provider: 'razorpay' | 'cashfree'; mode: 'sandbox' | 'production'; keyId: string; keySecret: string; webhookSecret: string | null }[]>`
-    select provider, mode, key_id, key_secret, webhook_secret from school_gateways where school_id = ${schoolId}`;
+  const [row] = await orm(tx).select({
+    provider: schoolGateways.provider, mode: schoolGateways.mode, keyId: schoolGateways.keyId, keySecret: schoolGateways.keySecret, webhookSecret: schoolGateways.webhookSecret,
+  }).from(schoolGateways).where(eq(schoolGateways.schoolId, schoolId));
   if (!row) return null;
   const keySecret = decrypt(config, row.keySecret);
-  return keySecret ? { ...row, keySecret, webhookSecret: row.webhookSecret ? decrypt(config, row.webhookSecret) : null } : null;
+  const known = { provider: row.provider as 'razorpay' | 'cashfree', mode: row.mode as 'sandbox' | 'production' };
+  return keySecret ? { ...row, ...known, keySecret, webhookSecret: row.webhookSecret ? decrypt(config, row.webhookSecret) : null } : null;
 }
 
 export async function onlinePaymentReady(tx: Tx, config: Config, schoolId: string, name: string) {

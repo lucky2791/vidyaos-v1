@@ -1,5 +1,8 @@
 import type { Config } from '../../config.js';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../../core/db.js';
+import { orm } from '../../core/orm.js';
+import { schools, settings } from '../../db/schema.js';
 import { logoBytes, logoRow } from './branding.js';
 
 /**
@@ -32,9 +35,11 @@ export async function schoolByHost(db: Db, config: Config, host: string | undefi
   const label = labelOf(host, config.BASE_DOMAIN);
   if (!label) return null;
   const found = await db.system(async (tx) => {
-    const [row] = await tx<{ id: string; name: string; brandColor: string | null }[]>`
-      select s.id, s.name, (select value #>> '{}' from settings where school_id = s.id and key = 'branding.primary_color') as brand_color
-      from schools s where s.subdomain = ${label} and s.status = 'active'`;
+    const q = orm(tx);
+    const colour = q.select({ value: sql`${settings.value} #>> '{}'` }).from(settings)
+      .where(and(eq(settings.schoolId, schools.id), eq(settings.key, 'branding.primary_color')));
+    const [row] = await q.select({ id: schools.id, name: schools.name, brandColor: sql<string | null>`${colour}` }).from(schools)
+      .where(and(eq(schools.subdomain, label), eq(schools.status, 'active')));
     return row ? { row, logo: await logoRow(tx, row.id) } : null;
   });
   if (!found) return null;

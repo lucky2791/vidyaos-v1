@@ -6,6 +6,7 @@ import type { Tx } from '../../core/db.js';
 import { badRequest, forbidden, notFound } from '../../core/errors.js';
 import { needsApproval } from '../accounts/controls.js';
 import { assertOwned } from '../../core/ownership.js';
+import { feeHeads as feeHeadsTable } from '../../db/schema.js';
 import { audit, isoDate, parseCsv, todayIn } from '../../core/util.js';
 import { buildPdf, colourOf, dateTimeText, factBox, letterhead, line, money, MUTED, signatures, table } from '../../core/pdfdesign.js';
 import { getSettings } from '../settings/settings.service.js';
@@ -60,7 +61,7 @@ export const studentFeesRoutes: FastifyPluginAsyncZod = async (app) => {
     const { feeHeadId, amountPaise } = req.body;
     return withTenant(req, async (tx) => {
       await studentOf(tx, req.params.id);
-      await assertOwned(tx, 'fee_heads', [feeHeadId], 'Fee head');
+      await assertOwned(tx, feeHeadsTable, [feeHeadId], 'Fee head');
       if (!amountPaise) await tx`delete from student_fees where student_id = ${req.params.id} and fee_head_id = ${feeHeadId}`;
       else await tx`insert into student_fees (school_id, student_id, fee_head_id, amount_paise) values (${schoolId}, ${req.params.id}, ${feeHeadId}, ${amountPaise})
         on conflict (student_id, fee_head_id) do update set amount_paise = excluded.amount_paise`;
@@ -82,7 +83,7 @@ export const studentFeesRoutes: FastifyPluginAsyncZod = async (app) => {
     const row = await withTenant(req, async (tx) => {
       if (await needsApproval(tx, req, 'discount')) throw forbidden('In your school only an administrator can give a standing concession.');
       await studentOf(tx, req.params.id);
-      if (b.feeHeadId) await assertOwned(tx, 'fee_heads', [b.feeHeadId], 'Fee head');
+      if (b.feeHeadId) await assertOwned(tx, feeHeadsTable, [b.feeHeadId], 'Fee head');
       await tx`delete from student_concessions where student_id = ${req.params.id} and fee_head_id is not distinct from ${b.feeHeadId}`;
       const [c] = await tx<{ id: string }[]>`insert into student_concessions (school_id, student_id, fee_head_id, kind, value, reason, created_by)
         values (${schoolId}, ${req.params.id}, ${b.feeHeadId}, ${b.kind}, ${b.value}, ${b.reason}, ${authOf(req).userId}) returning id`;

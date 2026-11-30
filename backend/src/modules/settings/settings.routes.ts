@@ -1,7 +1,10 @@
+import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js';
+import { orm } from '../../core/orm.js';
 import { audit } from '../../core/util.js';
+import { settings } from '../../db/schema.js';
 import { listSettings, saveSettings } from './settings.service.js';
 
 export const settingsRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -34,7 +37,7 @@ export const settingsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req) => {
     const schoolId = schoolOf(req);
     return withTenant(req, async (tx) => {
-      await tx`delete from settings where school_id = ${schoolId} and key = ${req.params.key}`;
+      await orm(tx).delete(settings).where(and(eq(settings.schoolId, schoolId), eq(settings.key, req.params.key)));
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'settings.reset', entity: 'settings', entityId: req.params.key });
       return { ok: true };
     });

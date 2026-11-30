@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js';
 import { conflict, notFound } from '../../core/errors.js';
 import { assertOwned, assertStaff } from '../../core/ownership.js';
+import { classes as classesTable } from '../../db/schema.js';
 import { audit, isoDate } from '../../core/util.js';
 
 const id = z.object({ id: z.string().uuid() });
@@ -104,7 +105,7 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req, reply) => {
       const schoolId = schoolOf(req);
       const row = await withTenant(req, async (tx) => {
-        await assertOwned(tx, 'classes', [req.params.id], 'Class');
+        await assertOwned(tx, classesTable, [req.params.id], 'Class');
         await assertStaff(tx, req.body.classTeacherId, 'Teacher');
         const [s] = await tx`insert into sections (school_id, class_id, name, room, capacity, class_teacher_id)
           values (${schoolId}, ${req.params.id}, ${req.body.name.toUpperCase()}, ${req.body.room ?? null}, ${req.body.capacity}, ${req.body.classTeacherId ?? null})

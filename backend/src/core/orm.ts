@@ -1,3 +1,4 @@
+import type { SQL } from 'drizzle-orm';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type { Tx } from './db.js';
 
@@ -16,6 +17,12 @@ import type { Tx } from './db.js';
 export type Orm = PostgresJsDatabase;
 
 const bound = new WeakMap<object, Orm>();
+
+/**
+ * Runs a query written in SQL, for reports the query builder cannot express well.
+ * Column names come back in camelCase, as everywhere.
+ */
+export const report = <T>(tx: Tx, query: SQL) => orm(tx).execute(query) as unknown as Promise<T[]>;
 
 export function orm(tx: Tx): Orm {
   let q = bound.get(tx);

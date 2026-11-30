@@ -1,5 +1,8 @@
+import { and, eq, gt, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { orm } from '../../core/orm.js';
+import { demoLeads } from '../../db/schema.js';
 
 /** A demo request from the website. No sign-in; limited per address; nothing is read back. */
 const line = (max: number) => z.string().trim().max(max);
@@ -23,11 +26,14 @@ export const leadsRoutes: FastifyPluginAsyncZod = async (app) => {
     const b = req.body;
     await db.system(async (tx) => {
       // A double click or a retry is one request, not two.
-      const [again] = await tx`select 1 from demo_leads where phone = ${b.phone} and school = ${b.school} and created_at > now() - interval '10 minutes'`;
+      const q = orm(tx);
+      const [again] = await q.select({ id: demoLeads.id }).from(demoLeads)
+        .where(and(eq(demoLeads.phone, b.phone), eq(demoLeads.school, b.school), gt(demoLeads.createdAt, sql`now() - interval '10 minutes'`)));
       if (again) return;
-      await tx`insert into demo_leads (name, role, school, city, students, phone, email, call_time, message, utm_source, utm_medium, utm_campaign, landing_page, referrer)
-        values (${b.name}, ${b.role}, ${b.school}, ${b.city}, ${b.students}, ${b.phone}, ${b.email}, ${b.time}, ${b.message},
-          ${b.utmSource}, ${b.utmMedium}, ${b.utmCampaign}, ${b.landingPage}, ${b.referrer})`;
+      await q.insert(demoLeads).values({
+        name: b.name, role: b.role, school: b.school, city: b.city, students: b.students, phone: b.phone, email: b.email, callTime: b.time, message: b.message,
+        utmSource: b.utmSource, utmMedium: b.utmMedium, utmCampaign: b.utmCampaign, landingPage: b.landingPage, referrer: b.referrer,
+      });
     });
     return reply.status(201).send({ ok: true });
   });

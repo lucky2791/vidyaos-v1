@@ -1,8 +1,11 @@
+import { eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import * as webpush from 'web-push';
 import { z } from 'zod';
 import { authOf, requirePlatform } from '../../core/context.js';
 import type { Tx } from '../../core/db.js';
+import { orm } from '../../core/orm.js';
+import { platformSettings } from '../../db/schema.js';
 import { AppError, badRequest } from '../../core/errors.js';
 import { audit } from '../../core/util.js';
 import { sendSms } from '../../jobs/sms.js';
@@ -49,12 +52,12 @@ export const integrationsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   async function save(tx: Tx, userId: string, f: Field, value: string | null) {
     if (value === null) {
-      await tx`delete from platform_settings where key = ${f.key}`;
+      await orm(tx).delete(platformSettings).where(eq(platformSettings.key, f.key));
       return;
     }
     const stored = f.type === 'secret' ? encrypt(config, value) : value;
-    await tx`insert into platform_settings (key, value, updated_by) values (${f.key}, ${stored}, ${userId})
-      on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`;
+    await orm(tx).insert(platformSettings).values({ key: f.key, value: stored, updatedBy: userId })
+      .onConflictDoUpdate({ target: platformSettings.key, set: { value: stored, updatedBy: userId, updatedAt: sql`now()` } });
   }
 
   app.get('/platform/integrations', { schema: { tags, summary: 'Keys of outside services (secrets are masked)' } },

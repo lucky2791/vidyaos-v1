@@ -1,4 +1,7 @@
+import { eq } from 'drizzle-orm';
 import type { Tx } from '../../core/db.js';
+import { orm } from '../../core/orm.js';
+import { invoices } from '../../db/schema.js';
 import { buildPdf, colourOf, dateText, factBox, letterhead, line, money, MUTED, signatures, stamp, table, tint } from '../../core/pdfdesign.js';
 import { rupeesInWords } from './fees.domain.js';
 import { getInvoice } from './fees.service.js';
@@ -8,7 +11,7 @@ import { METHOD_NAME } from './receipt.js';
 /** The caller must already have checked access to the invoice. */
 export async function loadInvoicePdf(tx: Tx, invoiceId: string) {
   const inv = await getInvoice(tx, invoiceId);
-  const [row] = await tx<{ schoolId: string }[]>`select school_id from invoices where id = ${invoiceId}`;
+  const [row] = await orm(tx).select({ schoolId: invoices.schoolId }).from(invoices).where(eq(invoices.id, invoiceId));
   const school = await schoolHead(tx, row!.schoolId);
   return { inv, school };
 }

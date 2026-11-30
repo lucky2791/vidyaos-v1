@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js';
 import { notFound } from '../../core/errors.js';
 import { assertOwned } from '../../core/ownership.js';
+import { classes as classesTable } from '../../db/schema.js';
 import { audit, boolQuery, enqueue, offsetOf, pageQuery } from '../../core/util.js';
 import { audienceUserIds, visibleTo } from './audience.js';
 
@@ -74,7 +75,7 @@ export const circularsRoutes: FastifyPluginAsyncZod = async (app) => {
     const schoolId = schoolOf(req);
     const b = req.body;
     const row = await withTenant(req, async (tx) => {
-      if (b.audience === 'classes') await assertOwned(tx, 'classes', b.classIds, 'Class');
+      if (b.audience === 'classes') await assertOwned(tx, classesTable, b.classIds, 'Class');
       const [c] = await tx`
         insert into circulars (school_id, title, body, audience, class_ids, priority, created_by)
         values (${schoolId}, ${b.title}, ${b.body}, ${b.audience}, ${b.audience === 'classes' ? b.classIds : []}, ${b.priority}, ${a.userId})
