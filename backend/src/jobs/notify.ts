@@ -1,6 +1,9 @@
 import * as webpush from 'web-push';
+import { eq, inArray } from 'drizzle-orm';
 import type { Config } from '../config.js';
 import type { Tx } from '../core/db.js';
+import { orm } from '../core/orm.js';
+import { guardians, notifications, pushSubscriptions, students } from '../db/schema.js';
 import { getSetting } from '../modules/settings/settings.service.js';
 
 export interface NotifyInput {
@@ -29,14 +32,15 @@ function ensureVapid(config: Config) {
 export async function notifyUsers(tx: Tx, config: Config, schoolId: string, n: NotifyInput) {
   const userIds = [...new Set(n.userIds)];
   if (!userIds.length) return { notified: 0, pushed: 0 };
-  await tx`insert into notifications ${tx(userIds.map((u) => ({
-    school_id: schoolId, user_id: u, kind: n.kind, title: n.title, body: n.body, link: n.link ?? null,
-  })) as any)}`;
+  const q = orm(tx);
+  await q.insert(notifications).values(userIds.map((u) => ({
+    schoolId, userId: u, kind: n.kind, title: n.title, body: n.body, link: n.link ?? null,
+  })));
 
   if (!(await getSetting(tx, schoolId, 'notifications.push_enabled')) || !ensureVapid(config)) return { notified: userIds.length, pushed: 0 };
 
-  const subs = await tx<{ id: string; endpoint: string; p256dh: string; auth: string }[]>`
-    select id, endpoint, p256dh, auth from push_subscriptions where user_id in ${tx(userIds)}`;
+  const subs = await q.select({ id: pushSubscriptions.id, endpoint: pushSubscriptions.endpoint, p256dh: pushSubscriptions.p256dh, auth: pushSubscriptions.auth })
+    .from(pushSubscriptions).where(inArray(pushSubscriptions.userId, userIds));
   const payload = JSON.stringify({ title: n.title, body: n.body, url: n.link ?? '/', tag: n.kind });
   let pushed = 0;
   await Promise.all(subs.map(async (s) => {
@@ -44,7 +48,7 @@ export async function notifyUsers(tx: Tx, config: Config, schoolId: string, n: N
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400 });
       pushed++;
     } catch (err: any) {
-      if (err?.statusCode === 404 || err?.statusCode === 410) await tx`delete from push_subscriptions where id = ${s.id}`;
+      if (err?.statusCode === 404 || err?.statusCode === 410) await q.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
     }
   }));
   return { notified: userIds.length, pushed };
@@ -53,6 +57,7 @@ export async function notifyUsers(tx: Tx, config: Config, schoolId: string, n: N
 /** Guardian user ids of the given students. */
 export async function guardiansOf(tx: Tx, studentIds: string[]) {
   if (!studentIds.length) return [];
-  return tx<{ userId: string; studentId: string; firstName: string }[]>`
-    select g.user_id, g.student_id, st.first_name from guardians g join students st on st.id = g.student_id where g.student_id in ${tx(studentIds)}`;
+  return orm(tx).select({ userId: guardians.userId, studentId: guardians.studentId, firstName: students.firstName }).from(guardians)
+    .innerJoin(students, eq(students.id, guardians.studentId))
+    .where(inArray(guardians.studentId, studentIds));
 }

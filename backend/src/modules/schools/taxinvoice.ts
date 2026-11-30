@@ -2,6 +2,9 @@ import type { Tx } from '../../core/db.js';
 import { buildPdf, dateText, factBox, letterhead, line, money, MUTED, signatures, table } from '../../core/pdfdesign.js';
 import { todayIn } from '../../core/util.js';
 import { rupeesInWords } from '../fees/fees.domain.js';
+import { and, eq, like, sql } from 'drizzle-orm';
+import { orm } from '../../core/orm.js';
+import { platformInvoices, platformSettings, schools } from '../../db/schema.js';
 
 /**
  * Tax invoices for what schools pay Ethersoftex for their plan. One is issued at
@@ -12,7 +15,7 @@ export const SELLER_KEYS = ['name', 'gstin', 'address', 'state', 'sac'] as const
 export type Seller = Record<(typeof SELLER_KEYS)[number], string>;
 
 export async function sellerProfile(tx: Tx): Promise<Seller> {
-  const rows = await tx<{ key: string; value: string }[]>`select key, value from platform_settings where key like 'billing.seller_%'`;
+  const rows = await orm(tx).select({ key: platformSettings.key, value: platformSettings.value }).from(platformSettings).where(like(platformSettings.key, 'billing.seller_%'));
   const saved = new Map(rows.map((r) => [r.key.slice('billing.seller_'.length), r.value]));
   return Object.fromEntries(SELLER_KEYS.map((k) => [k, saved.get(k) ?? ''])) as Seller;
 }
@@ -36,8 +39,9 @@ export function splitTax(gstPaise: number, sellerState: string, buyerState: stri
 async function nextNumber(tx: Tx, today: string) {
   const start = Number(today.slice(5, 7)) >= 4 ? Number(today.slice(0, 4)) : Number(today.slice(0, 4)) - 1;
   const year = `${String(start % 100).padStart(2, '0')}-${String((start + 1) % 100).padStart(2, '0')}`;
-  const [row] = await tx<{ value: string }[]>`insert into platform_settings (key, value) values (${`billing.invoice_seq_${year}`}, '1')
-    on conflict (key) do update set value = (platform_settings.value::int + 1)::text, updated_at = now() returning value`;
+  const [row] = await orm(tx).insert(platformSettings).values({ key: `billing.invoice_seq_${year}`, value: '1' })
+    .onConflictDoUpdate({ target: platformSettings.key, set: { value: sql`(${platformSettings.value}::int + 1)::text`, updatedAt: sql`now()` } })
+    .returning({ value: platformSettings.value });
   return `VOS/${year}/${row!.value.padStart(5, '0')}`;
 }
 
@@ -46,9 +50,10 @@ export async function issueInvoice(tx: Tx, p: {
 }) {
   const seller = await sellerProfile(tx);
   if (!seller.gstin || !seller.name || p.basePaise <= 0) return null;
-  const [done] = await tx`select 1 from platform_invoices where source = ${p.source} and source_id = ${p.sourceId}`;
+  const q = orm(tx);
+  const [done] = await q.select({ id: platformInvoices.id }).from(platformInvoices).where(and(eq(platformInvoices.source, p.source), eq(platformInvoices.sourceId, p.sourceId)));
   if (done) return null;
-  const [school] = await tx<{ name: string; address: string | null; city: string | null; state: string | null }[]>`select name, address, city, state from schools where id = ${p.schoolId}`;
+  const [school] = await q.select({ name: schools.name, address: schools.address, city: schools.city, state: schools.state }).from(schools).where(eq(schools.id, p.schoolId));
   const buyer = { name: school!.name, address: school!.address ?? '', city: school!.city ?? '', state: school!.state ?? '' };
   const data: InvoiceData = {
     seller, buyer, description: p.description,
@@ -57,8 +62,7 @@ export async function issueInvoice(tx: Tx, p: {
   };
   const today = todayIn('Asia/Kolkata');
   const number = await nextNumber(tx, today);
-  await tx`insert into platform_invoices (school_id, number, source, source_id, issued_on, data)
-    values (${p.schoolId}, ${number}, ${p.source}, ${p.sourceId}, ${today}, ${tx.json(data as any)})`;
+  await q.insert(platformInvoices).values({ schoolId: p.schoolId, number, source: p.source, sourceId: p.sourceId, issuedOn: today, data });
   return number;
 }
 

@@ -1,4 +1,7 @@
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Tx } from '../core/db.js';
+import { orm, report } from '../core/orm.js';
+import { schools, users } from '../db/schema.js';
 import { enqueue } from '../core/util.js';
 import type { Runtime } from '../modules/integrations/integrations.service.js';
 import { PARENT_SMS, type ParentSmsKind } from '../modules/integrations/fields.js';
@@ -16,9 +19,10 @@ export const rupees = (paise: number) => `Rs.${(paise / 100).toLocaleString('en-
  */
 export async function queueParentSms(tx: Tx, schoolId: string, kind: ParentSmsKind, userIds: string[], vars: Record<string, string>) {
   if (!userIds.length || !(await getSetting(tx, schoolId, PARENT_SMS[kind].setting))) return 0;
-  const [school] = await tx<{ name: string }[]>`select name from schools where id = ${schoolId}`;
-  const people = await tx<{ phone: string }[]>`
-    select distinct phone from users where id in ${tx([...new Set(userIds)])} and phone is not null and status = 'active'`;
+  const q = orm(tx);
+  const [school] = await q.select({ name: schools.name }).from(schools).where(eq(schools.id, schoolId));
+  const people = await q.selectDistinct({ phone: users.phone }).from(users)
+    .where(and(inArray(users.id, [...new Set(userIds)]), isNotNull(users.phone), eq(users.status, 'active')));
   for (const { phone } of people) await enqueue(tx, schoolId, 'sms.parent', { phone, kind, vars: { ...vars, school: school!.name } });
   return people.length;
 }
@@ -43,5 +47,5 @@ export async function sendParentSms(tx: Tx, rc: Runtime, log: (msg: string) => v
     return;
   }
   await sendSms(rc, log, job.phone, message.text, job.kind, message.vars);
-  await tx`select next_number(${schoolId}, ${`sms:${new Date().toISOString().slice(0, 7)}`})`;
+  await report(tx, sql`select next_number(${schoolId}, ${`sms:${new Date().toISOString().slice(0, 7)}`})`);
 }

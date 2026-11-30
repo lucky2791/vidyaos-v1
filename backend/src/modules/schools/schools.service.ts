@@ -1,6 +1,8 @@
 import type { Tx } from '../../core/db.js';
 import { SYSTEM_ROLES } from '../../core/permissions.js';
 import { hashPassword, normalizePhone } from '../auth/auth.service.js';
+import { orm } from '../../core/orm.js';
+import { academicYears, roles, schools, settings, users } from '../../db/schema.js';
 
 export interface ProvisionInput {
   code: string;
@@ -28,35 +30,34 @@ export type FeeCollection = (typeof FEE_COLLECTION)[number];
  * and the school admin account. Runs in a platform (system) transaction.
  */
 export async function provisionSchool(tx: Tx, input: ProvisionInput) {
-  const [school] = await tx<{ id: string }[]>`
-    insert into schools (code, name, board, city, state, address, phone, email, plan)
-    values (${input.code.toUpperCase()}, ${input.name}, ${input.board ?? 'CBSE'}, ${input.city ?? null}, ${input.state ?? null},
-            ${input.address ?? null}, ${input.phone ?? null}, ${input.email ?? null}, ${input.plan ?? 'standard'})
-    returning id`;
+  const q = orm(tx);
+  const [created] = await q.insert(schools).values({
+    code: input.code.toUpperCase(), name: input.name, board: input.board ?? 'CBSE', city: input.city ?? null, state: input.state ?? null,
+    address: input.address ?? null, phone: input.phone ?? null, email: input.email ?? null, plan: input.plan ?? 'standard',
+  }).returning({ id: schools.id });
+  const school = created!;
 
   const roleIds: Record<string, string> = {};
   for (const r of SYSTEM_ROLES) {
-    const [row] = await tx<{ id: string }[]>`
-      insert into roles (school_id, key, name, description, permissions, is_system)
-      values (${school.id}, ${r.key}, ${r.name}, ${r.description}, ${r.permissions}, true) returning id`;
-    roleIds[r.key] = row.id;
+    const [row] = await q.insert(roles).values({ schoolId: school.id, key: r.key, name: r.name, description: r.description, permissions: [...r.permissions], isSystem: true })
+      .returning({ id: roles.id });
+    roleIds[r.key] = row!.id;
   }
 
-  await tx`insert into academic_years (school_id, name, starts_on, ends_on, is_current)
-           values (${school.id}, ${input.academicYear.name}, ${input.academicYear.startsOn}, ${input.academicYear.endsOn}, true)`;
+  await q.insert(academicYears).values({ schoolId: school.id, name: input.academicYear.name, startsOn: input.academicYear.startsOn, endsOn: input.academicYear.endsOn, isCurrent: true });
 
   // Only the two settings that follow from the answer; the school can change both later.
   if (input.feeCollection === 'razorpay') {
-    await tx`insert into settings (school_id, key, value) values (${school.id}, 'payments.gateway', ${tx.json('razorpay')})`;
+    await q.insert(settings).values({ schoolId: school.id, key: 'payments.gateway', value: 'razorpay' });
   } else if (input.feeCollection === 'counter') {
-    await tx`insert into settings (school_id, key, value) values (${school.id}, 'payments.online_enabled', ${tx.json(false)})`;
+    await q.insert(settings).values({ schoolId: school.id, key: 'payments.online_enabled', value: false });
   }
 
-  const [admin] = await tx<{ id: string }[]>`
-    insert into users (school_id, role_id, name, email, phone, password_hash, designation)
-    values (${school.id}, ${roleIds.school_admin}, ${input.admin.name}, ${input.admin.email.toLowerCase()},
-            ${input.admin.phone ? normalizePhone(input.admin.phone) : null}, ${input.admin.passwordHash ?? await hashPassword(input.admin.password!)}, 'Administrator')
-    returning id`;
+  const [admin] = await q.insert(users).values({
+    schoolId: school.id, roleId: roleIds.school_admin, name: input.admin.name, email: input.admin.email.toLowerCase(),
+    phone: input.admin.phone ? normalizePhone(input.admin.phone) : null,
+    passwordHash: input.admin.passwordHash ?? await hashPassword(input.admin.password!), designation: 'Administrator',
+  }).returning({ id: users.id });
 
-  return { schoolId: school.id, adminUserId: admin.id, roleIds };
+  return { schoolId: school.id, adminUserId: admin!.id, roleIds };
 }

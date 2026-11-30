@@ -1,10 +1,13 @@
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '../../core/db.js';
 import { badRequest } from '../../core/errors.js';
+import { orm } from '../../core/orm.js';
+import { settings } from '../../db/schema.js';
 import { SETTINGS, SETTINGS_BY_KEY, type SettingKey, type SettingValue } from './registry.js';
 
 /** Reads one setting for the current school (falls back to the registry default). */
 export async function getSetting<K extends SettingKey>(tx: Tx, schoolId: string, key: K): Promise<SettingValue<K>> {
-  const [row] = await tx<{ value: unknown }[]>`select value from settings where school_id = ${schoolId} and key = ${key}`;
+  const [row] = await orm(tx).select({ value: settings.value }).from(settings).where(and(eq(settings.schoolId, schoolId), eq(settings.key, key)));
   const d = SETTINGS_BY_KEY.get(key)!;
   if (!row) return d.default as SettingValue<K>;
   const parsed = d.schema.safeParse(row.value);
@@ -13,8 +16,8 @@ export async function getSetting<K extends SettingKey>(tx: Tx, schoolId: string,
 
 /** Reads many settings in one query. */
 export async function getSettings<K extends SettingKey>(tx: Tx, schoolId: string, keys: K[]) {
-  const rows = await tx<{ key: string; value: unknown }[]>`
-    select key, value from settings where school_id = ${schoolId} and key in ${tx(keys as string[])}`;
+  const rows = await orm(tx).select({ key: settings.key, value: settings.value }).from(settings)
+    .where(and(eq(settings.schoolId, schoolId), inArray(settings.key, keys as string[])));
   const stored = new Map(rows.map((r) => [r.key, r.value]));
   const out = {} as { [P in K]: SettingValue<P> };
   for (const key of keys) {
@@ -27,8 +30,7 @@ export async function getSettings<K extends SettingKey>(tx: Tx, schoolId: string
 
 /** All settings with definitions — powers the generated Settings screen. */
 export async function listSettings(tx: Tx, schoolId: string) {
-  const rows = await tx<{ key: string; value: unknown; updatedAt: string }[]>`
-    select key, value, updated_at from settings where school_id = ${schoolId}`;
+  const rows = await orm(tx).select({ key: settings.key, value: settings.value, updatedAt: settings.updatedAt }).from(settings).where(eq(settings.schoolId, schoolId));
   const stored = new Map(rows.map((r) => [r.key, r]));
   return SETTINGS.map((d) => {
     const row = stored.get(d.key);
@@ -60,9 +62,8 @@ export async function saveSettings(tx: Tx, schoolId: string, userId: string, val
   }
   if (Object.keys(errors).length) throw badRequest('Some settings are invalid.', { fields: errors });
   for (const [key, value] of valid) {
-    await tx`
-      insert into settings (school_id, key, value, updated_by) values (${schoolId}, ${key}, ${tx.json(value as any)}, ${userId})
-      on conflict (school_id, key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`;
+    await orm(tx).insert(settings).values({ schoolId, key, value, updatedBy: userId })
+      .onConflictDoUpdate({ target: [settings.schoolId, settings.key], set: { value, updatedBy: userId, updatedAt: sql`now()` } });
   }
   return valid.map(([k]) => k);
 }

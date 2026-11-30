@@ -6,11 +6,17 @@ import type { FailedLogins } from '../../core/attempts.js';
 import { matchStep, newSecret, otpauthUri } from '../../core/totp.js';
 import { audit } from '../../core/util.js';
 import { decrypt, encrypt } from '../integrations/integrations.service.js';
+import { and, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { orm } from '../../core/orm.js';
+import { refreshTokens, users } from '../../db/schema.js';
 
 interface Row { schoolId: string | null; passwordHash: string | null; email: string | null; phone: string | null; totpSecret: string | null; totpEnabledAt: Date | null; totpLastStep: number | null }
 
 const read = (db: Db, userId: string) => db.system(async (tx) => {
-  const [u] = await tx<Row[]>`select school_id, password_hash, email, phone, totp_secret, totp_enabled_at, totp_last_step from users where id = ${userId} and status = 'active'`;
+  const [u] = await orm(tx).select({
+    schoolId: users.schoolId, passwordHash: users.passwordHash, email: users.email, phone: users.phone,
+    totpSecret: users.totpSecret, totpEnabledAt: users.totpEnabledAt, totpLastStep: users.totpLastStep,
+  }).from(users).where(and(eq(users.id, userId), eq(users.status, 'active')));
   if (!u) throw unauthorized();
   return u;
 });
@@ -25,8 +31,8 @@ async function useCode(db: Db, config: Config, failures: FailedLogins, userId: s
   if (!secret) throw badRequest('Two-step sign-in is not set up. Ask an administrator to reset your password.');
   const step = matchStep(secret, code, u.totpLastStep);
   // The condition on totp_last_step stops the same code being used twice at the same moment.
-  const used = step === null ? [] : await db.system((tx) => tx`
-    update users set totp_last_step = ${step} where id = ${userId} and (totp_last_step is null or totp_last_step < ${step}) returning id`);
+  const used = step === null ? [] : await db.system((tx) => orm(tx).update(users).set({ totpLastStep: step })
+    .where(and(eq(users.id, userId), or(isNull(users.totpLastStep), lt(users.totpLastStep, step)))).returning({ id: users.id }));
   if (!used.length) {
     failures.fail(key);
     throw unauthorized('That code is not correct. Use the newest code in your authenticator app.');
@@ -46,7 +52,7 @@ export async function startSetup(db: Db, config: Config, userId: string, passwor
   if (u.totpEnabledAt) throw conflict('Two-step sign-in is already on.');
   if (!u.passwordHash || !(await bcrypt.compare(password, u.passwordHash))) throw badRequest('Password is incorrect.');
   const secret = newSecret();
-  await db.system((tx) => tx`update users set totp_secret = ${encrypt(config, secret)}, totp_last_step = null where id = ${userId}`);
+  await db.system((tx) => orm(tx).update(users).set({ totpSecret: encrypt(config, secret), totpLastStep: null }).where(eq(users.id, userId)));
   return { secret, uri: otpauthUri(secret, u.email ?? u.phone ?? 'account') };
 }
 
@@ -56,11 +62,12 @@ export async function setTwoFactor(db: Db, config: Config, failures: FailedLogin
   await useCode(db, config, failures, userId, u, code);
   await db.system(async (tx) => {
     if (on) {
-      await tx`update users set totp_enabled_at = now() where id = ${userId}`;
+      await orm(tx).update(users).set({ totpEnabledAt: sql`now()` }).where(eq(users.id, userId));
       // Other devices signed in with the password alone are signed out.
-      await tx`update refresh_tokens set revoked_at = now() where user_id = ${userId} and revoked_at is null and token_hash <> ${keepTokenHash ?? ''}`;
+      await orm(tx).update(refreshTokens).set({ revokedAt: sql`now()` })
+        .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt), ne(refreshTokens.tokenHash, keepTokenHash ?? '')));
     } else {
-      await tx`update users set totp_enabled_at = null, totp_secret = null, totp_last_step = null where id = ${userId}`;
+      await orm(tx).update(users).set({ totpEnabledAt: null, totpSecret: null, totpLastStep: null }).where(eq(users.id, userId));
     }
     await audit(tx, null, { schoolId: u.schoolId, userId, action: on ? 'auth.two_step_on' : 'auth.two_step_off', entity: 'user', entityId: userId });
   });

@@ -12,6 +12,9 @@ import { queueParentSms, rupees, sendParentSms } from './parentsms.js';
 import { sendMail } from './mail.js';
 import { cleanUp, planReminder } from './housekeeping.js';
 import { runtimeConfig, type Runtime } from '../modules/integrations/integrations.service.js';
+import { and, eq, inArray, lte, ne, notExists, sql } from 'drizzle-orm';
+import { orm, report } from '../core/orm.js';
+import { circulars, homework, invoices, notifications, outbox, payments, roles, schools, students, users } from '../db/schema.js';
 
 type Logger = { info: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
 type Job = { id: number; schoolId: string | null; kind: string; payload: any; attempts: number };
@@ -54,23 +57,28 @@ export function createWorker(db: Db, base: Config, log: Logger) {
     },
 
     'circular.published': async (tx, job, config) => {
-      const [c] = await tx<any[]>`select id, title, body, audience, class_ids, section_ids, created_by, priority from circulars where id = ${job.payload.circularId}`;
+      const [c] = await orm(tx).select({
+        id: circulars.id, title: circulars.title, body: circulars.body, audience: circulars.audience, classIds: circulars.classIds,
+        sectionIds: circulars.sectionIds, createdBy: circulars.createdBy, priority: circulars.priority,
+      }).from(circulars).where(eq(circulars.id, job.payload.circularId as string));
       if (!c) return; // withdrawn before delivery
-      const users = (await audienceUserIds(tx, c)).filter((u) => u !== c.createdBy);
+      const recipients = (await audienceUserIds(tx, c)).filter((u) => u !== c.createdBy);
       await notifyUsers(tx, config, job.schoolId!, {
-        userIds: users, kind: 'circular',
+        userIds: recipients, kind: 'circular',
         title: (c.priority === 'urgent' ? '🔴 ' : c.priority === 'important' ? '📌 ' : '') + c.title,
         body: c.body.slice(0, 140), link: `/circulars/${c.id}`,
       });
       if (c.priority === 'urgent') {
-        const parents = await tx<{ id: string }[]>`select u.id from users u join roles r on r.id = u.role_id where r.key = 'parent' and u.id in ${tx(users.length ? users : [c.createdBy])}`;
+        const parents = await orm(tx).select({ id: users.id }).from(users).innerJoin(roles, eq(roles.id, users.roleId))
+          .where(and(eq(roles.key, 'parent'), inArray(users.id, recipients.length ? recipients : [c.createdBy!])));
         await queueParentSms(tx, job.schoolId!, 'notice', parents.map((p) => p.id), { title: c.title });
       }
     },
 
     'payment.received': async (tx, job, config) => {
-      const [p] = await tx<any[]>`
-        select p.id, p.amount_paise, p.receipt_no, p.student_id, st.first_name from payments p join students st on st.id = p.student_id where p.id = ${job.payload.paymentId}`;
+      const [p] = await orm(tx).select({
+        id: payments.id, amountPaise: payments.amountPaise, receiptNo: payments.receiptNo, studentId: payments.studentId, firstName: students.firstName,
+      }).from(payments).innerJoin(students, eq(students.id, payments.studentId)).where(eq(payments.id, job.payload.paymentId as string));
       if (!p) return;
       const g = await guardiansOf(tx, [p.studentId]);
       await notifyUsers(tx, config, job.schoolId!, {
@@ -82,11 +90,13 @@ export function createWorker(db: Db, base: Config, log: Logger) {
     },
 
     'homework.published': async (tx, job, config) => {
-      const [h] = await tx<any[]>`select section_id, subject, title, due_date from homework where id = ${job.payload.homeworkId}`;
+      const q = orm(tx);
+      const [h] = await q.select({ sectionId: homework.sectionId, subject: homework.subject, title: homework.title, dueDate: homework.dueDate })
+        .from(homework).where(eq(homework.id, job.payload.homeworkId as string));
       if (!h) return; // removed before delivery
-      const students = await tx<{ id: string }[]>`select id from students where section_id = ${h.sectionId} and status = 'active'`;
-      const rows = await guardiansOf(tx, students.map((s) => s.id));
-      for (const { id } of students) {
+      const pupils = await q.select({ id: students.id }).from(students).where(and(eq(students.sectionId, h.sectionId), eq(students.status, 'active')));
+      const rows = await guardiansOf(tx, pupils.map((s) => s.id));
+      for (const { id } of pupils) {
         const g = rows.filter((r) => r.studentId === id);
         if (!g.length) continue;
         await notifyUsers(tx, config, job.schoolId!, {
@@ -105,16 +115,17 @@ export function createWorker(db: Db, base: Config, log: Logger) {
 
   /** Daily fee job per school: overdue + late fee, then due-soon reminders (once per invoice). */
   async function runDailyFees() {
-    const schools = await db.system((tx) => tx<{ id: string }[]>`select id from schools where status = 'active'`);
+    const active = await db.system((tx) => orm(tx).select({ id: schools.id }).from(schools).where(eq(schools.status, 'active')));
     const config = await runtimeConfig(db, base);
-    for (const { id } of schools) {
+    for (const { id } of active) {
       await db.tenant({ schoolId: id, userId: null }, async (tx) => {
         const s = await getSettings(tx, id, ['school.timezone', 'notifications.fee_reminder_days_before']);
         const today = todayIn(s['school.timezone']);
         // Two workers must not both send today's reminders.
-        const [lock] = await tx<{ ok: boolean }[]>`select pg_try_advisory_xact_lock(hashtext('fees.daily'), hashtext(${id})) as ok`;
+        const [lock] = await report<{ ok: boolean }>(tx, sql`select pg_try_advisory_xact_lock(hashtext('fees.daily'), hashtext(${id})) as ok`);
         if (!lock!.ok) return;
-        const [ran] = await tx`select 1 from outbox where school_id = ${id} and kind = 'fees.daily' and payload->>'date' = ${today}`;
+        const [ran] = await orm(tx).select({ id: outbox.id }).from(outbox)
+          .where(and(eq(outbox.schoolId, id), eq(outbox.kind, 'fees.daily'), sql`${outbox.payload}->>'date' = ${today}`));
         if (ran) return;
         await autoBill(tx, id, today);
         await dailySummary(tx, id, today);
@@ -123,10 +134,13 @@ export function createWorker(db: Db, base: Config, log: Logger) {
         let reminded = 0;
         const days = s['notifications.fee_reminder_days_before'];
         if (days > 0) {
-          const dueSoon = await tx<any[]>`
-            select i.id, i.number, i.due_date, i.student_id, i.subtotal_paise + i.late_fee_paise - i.discount_paise - i.paid_paise as balance
-            from invoices i where i.status in ('due', 'partial') and i.due_date = ${addDays(today, days)}
-              and not exists (select 1 from notifications n where n.kind = 'fee.reminder' and n.link = '/fees?invoice=' || i.id)`;
+          const q = orm(tx);
+          const reminded_ = q.select({ one: sql`1` }).from(notifications)
+            .where(and(eq(notifications.kind, 'fee.reminder'), eq(notifications.link, sql`'/fees?invoice=' || ${invoices.id}`)));
+          const dueSoon = await q.select({
+            id: invoices.id, number: invoices.number, dueDate: invoices.dueDate, studentId: invoices.studentId,
+            balance: sql<number>`${invoices.subtotalPaise} + ${invoices.lateFeePaise} - ${invoices.discountPaise} - ${invoices.paidPaise}`,
+          }).from(invoices).where(and(inArray(invoices.status, ['due', 'partial']), eq(invoices.dueDate, addDays(today, days)), notExists(reminded_)));
           for (const inv of dueSoon) {
             const g = await guardiansOf(tx, [inv.studentId]);
             await notifyUsers(tx, config, id, {
@@ -138,8 +152,7 @@ export function createWorker(db: Db, base: Config, log: Logger) {
             reminded++;
           }
         }
-        await tx`insert into outbox (school_id, kind, payload, status, done_at)
-                 values (${id}, 'fees.daily', ${tx.json({ date: today, ...overdue, reminded })}, 'done', now())`;
+        await orm(tx).insert(outbox).values({ schoolId: id, kind: 'fees.daily', payload: { date: today, ...overdue, reminded }, status: 'done', doneAt: sql`now()` });
         log.info({ schoolId: id, ...overdue, reminded }, 'daily fee job done');
       });
     }
@@ -156,13 +169,17 @@ export function createWorker(db: Db, base: Config, log: Logger) {
 
   async function tick() {
     // Claim a batch, run each job in its own transaction (tenant-scoped when it has a school).
-    const jobs = await db.system((tx) => tx<Job[]>`
-      -- Moving run_after hides the job from other workers while this one has it.
-      -- If this worker dies, the job comes back after the lease.
-      update outbox set attempts = attempts + 1, run_after = now() + interval '10 minutes' where id in (
-        select id from outbox where status = 'pending' and run_after <= now() and kind <> 'fees.daily'
-        order by id limit 20 for update skip locked)
-      returning id, school_id, kind, payload, attempts`);
+    // Moving run_after hides the job from other workers while this one has it.
+    // If this worker dies, the job comes back after the lease.
+    const jobs = await db.system((tx) => {
+      const q = orm(tx);
+      const due = q.select({ id: outbox.id }).from(outbox)
+        .where(and(eq(outbox.status, 'pending'), lte(outbox.runAfter, sql`now()`), ne(outbox.kind, 'fees.daily')))
+        .orderBy(outbox.id).limit(20).for('update', { skipLocked: true });
+      return q.update(outbox).set({ attempts: sql`${outbox.attempts} + 1`, runAfter: sql`now() + interval '10 minutes'` })
+        .where(inArray(outbox.id, due))
+        .returning({ id: outbox.id, schoolId: outbox.schoolId, kind: outbox.kind, payload: outbox.payload, attempts: outbox.attempts });
+    }) as Job[];
     for (const job of jobs) {
       const handler = handlers[job.kind];
       try {
@@ -170,13 +187,13 @@ export function createWorker(db: Db, base: Config, log: Logger) {
         const config = await runtimeConfig(db, base);
         const run = (tx: Tx) => handler(tx, job, config);
         await (job.schoolId ? db.tenant({ schoolId: job.schoolId, userId: null }, run) : db.system(run));
-        await db.system((tx) => tx`update outbox set status = 'done', done_at = now(), last_error = null where id = ${job.id}`);
+        await db.system((tx) => orm(tx).update(outbox).set({ status: 'done', doneAt: sql`now()`, lastError: null }).where(eq(outbox.id, job.id)));
       } catch (err: any) {
         const failed = job.attempts >= MAX_ATTEMPTS;
         const backoffSec = Math.min(3600, 2 ** job.attempts * 15);
-        await db.system((tx) => tx`
-          update outbox set status = ${failed ? 'failed' : 'pending'}, last_error = ${String(err?.message ?? err).slice(0, 500)},
-            run_after = now() + make_interval(secs => ${backoffSec}) where id = ${job.id}`);
+        await db.system((tx) => orm(tx).update(outbox).set({
+          status: failed ? 'failed' : 'pending', lastError: String(err?.message ?? err).slice(0, 500), runAfter: sql`now() + make_interval(secs => ${backoffSec})`,
+        }).where(eq(outbox.id, job.id)));
         log.error({ job: job.id, kind: job.kind, err: err?.message }, failed ? 'job failed permanently' : 'job failed, will retry');
       }
     }
