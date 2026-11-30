@@ -17,6 +17,9 @@ import { messageBody, postMessage, readThread } from '../messages/messages.route
 import { createPass, passBody, studentPasses } from '../pickup/pickup.routes.js';
 import { loadReportCards, printReportCards } from '../exams/reportcard.js';
 import { studentBus } from '../transport/transport.routes.js';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { orm } from '../../core/orm.js';
+import { circularReads, circulars as circularTable } from '../../db/schema.js';
 
 /** Parent app endpoints. Every child id is checked against the caller's guardian links. */
 async function assertChild(tx: Tx, req: FastifyRequest, studentId: string) {
@@ -48,13 +51,15 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
         from guardians g join students st on st.id = g.student_id join classes c on c.id = st.class_id join sections se on se.id = st.section_id
         left join users u on u.id = se.class_teacher_id
         where g.user_id = ${a.userId} and st.status = 'active' order by st.first_name`;
-      const circulars = await tx`
-        select c.id, c.title, left(c.body, 140) as preview, c.priority, c.published_at, r.read_at
-        from circulars c left join circular_reads r on r.circular_id = c.id and r.user_id = ${a.userId}
-        where ${visibleTo(tx, a)} order by c.published_at desc limit 3`;
+      const latest = await orm(tx).select({
+        id: circularTable.id, title: circularTable.title, preview: sql<string>`left(${circularTable.body}, 140)`, priority: circularTable.priority,
+        publishedAt: circularTable.publishedAt, readAt: circularReads.readAt,
+      }).from(circularTable)
+        .leftJoin(circularReads, and(eq(circularReads.circularId, circularTable.id), eq(circularReads.userId, a.userId)))
+        .where(visibleTo(tx, a)).orderBy(desc(circularTable.publishedAt)).limit(3);
       const [{ unread }] = await tx<{ unread: number }[]>`select count(*)::int as unread from notifications where user_id = ${a.userId} and read_at is null`;
       const [holiday] = await tx`select name from holidays where date = ${today}`;
-      return { today, holiday: holiday?.name ?? null, onlinePayments: s['payments.online_enabled'] && await onlinePaymentReady(tx, req.server.deps.config, schoolOf(req), s['payments.gateway']), lowThreshold: s['attendance.low_threshold_percent'], children, circulars, unreadNotifications: unread };
+      return { today, holiday: holiday?.name ?? null, onlinePayments: s['payments.online_enabled'] && await onlinePaymentReady(tx, req.server.deps.config, schoolOf(req), s['payments.gateway']), lowThreshold: s['attendance.low_threshold_percent'], children, circulars: latest, unreadNotifications: unread };
     }));
 
   app.get('/parent/children/:id/attendance', {

@@ -46,7 +46,8 @@ describe('circulars & notifications', () => {
     const c = await call(a, 'POST', '/api/circulars', { title: 'Class 5 picnic', body: 'Picnic on Friday.', audience: 'classes', classIds: [class5.id], priority: 'important' });
     expect(c.status).toBe(201);
     const app = await getApp();
-    await worker(app).tick();
+    // One tick takes 20 jobs; earlier test files may have left more waiting.
+    while (await worker(app).tick()) { /* drain */ }
 
     const p = await parentLogin(); // Aarav is in Class 5
     const list = (await call(p, 'GET', '/api/circulars')).body.items;

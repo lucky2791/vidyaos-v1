@@ -5,46 +5,55 @@ import type { Tx } from '../../core/db.js';
 import { forbidden, notFound } from '../../core/errors.js';
 import { enqueue } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { orm } from '../../core/orm.js';
+import { classes, guardians, messageReads, messages, sections, students, timetableEntries, users } from '../../db/schema.js';
 
 const id = z.object({ id: z.string().uuid() });
 export const messageBody = z.object({ body: z.string().trim().min(1).max(2000) });
+const fullName = sql<string>`trim(${students.firstName} || ' ' || ${students.lastName})`;
+const sectionLabel = sql<string>`${classes.name} || '-' || ${sections.name}`;
 
-/** Principals and admins see every thread; a class teacher only their own students. */
+/**
+ * Condition over sections: principals and admins see every thread; a class teacher
+ * only their own students (and subject teachers too, if the school chose that).
+ */
 async function scopeOf(tx: Tx, a: AuthContext) {
-  if (a.permissions.has('attendance.mark_any')) return { where: tx`true` };
+  if (a.permissions.has('attendance.mark_any')) return { where: undefined };
   const s = await getSettings(tx, a.schoolId!, ['messages.subject_teachers']);
+  const classTeacher = eq(sections.classTeacherId, a.userId);
   return { where: s['messages.subject_teachers']
-    ? tx`(se.class_teacher_id = ${a.userId} or se.id in (select section_id from timetable_entries where teacher_id = ${a.userId}))`
-    : tx`se.class_teacher_id = ${a.userId}` };
+    ? or(classTeacher, inArray(sections.id, orm(tx).select({ id: timetableEntries.sectionId }).from(timetableEntries).where(eq(timetableEntries.teacherId, a.userId))))
+    : classTeacher };
 }
 
 /** The latest 200 messages, oldest first, and marks the thread read. The caller must already have checked access. */
 export async function readThread(tx: Tx, a: AuthContext, schoolId: string, studentId: string) {
-  const items = await tx`
-    select * from (
-      select m.id, m.body, m.from_parent, m.sender_id, m.created_at, u.name as sender_name
-      from messages m left join users u on u.id = m.sender_id
-      where m.student_id = ${studentId} order by m.created_at desc limit 200
-    ) latest order by created_at`;
-  await tx`insert into message_reads (student_id, user_id, school_id) values (${studentId}, ${a.userId}, ${schoolId})
-    on conflict (student_id, user_id) do update set last_read_at = clock_timestamp()`;
+  const q = orm(tx);
+  const latest = q.select({
+    id: messages.id, body: messages.body, fromParent: messages.fromParent, senderId: messages.senderId, createdAt: messages.createdAt,
+    senderName: sql<string | null>`${users.name}`.as('sender_name'),
+  }).from(messages).leftJoin(users, eq(users.id, messages.senderId))
+    .where(eq(messages.studentId, studentId)).orderBy(desc(messages.createdAt)).limit(200).as('latest');
+  const items = await q.select().from(latest).orderBy(asc(latest.createdAt));
+  await q.insert(messageReads).values({ studentId, userId: a.userId, schoolId })
+    .onConflictDoUpdate({ target: [messageReads.studentId, messageReads.userId], set: { lastReadAt: sql`clock_timestamp()` } });
   return items;
 }
 
 /** Saves a message and notifies the other side. The caller must already have checked access. */
 export async function postMessage(tx: Tx, a: AuthContext, schoolId: string, studentId: string, body: string) {
-  const [msg] = await tx`
-    insert into messages (school_id, student_id, sender_id, from_parent, body)
-    values (${schoolId}, ${studentId}, ${a.userId}, ${a.isParent}, ${body})
-    returning id, body, from_parent, sender_id, created_at`;
-  const [st] = await tx<{ firstName: string; teacherId: string | null }[]>`
-    select st.first_name, se.class_teacher_id as teacher_id from students st join sections se on se.id = st.section_id where st.id = ${studentId}`;
+  const q = orm(tx);
+  const [msg] = await q.insert(messages).values({ schoolId, studentId, senderId: a.userId, fromParent: a.isParent, body })
+    .returning({ id: messages.id, body: messages.body, fromParent: messages.fromParent, senderId: messages.senderId, createdAt: messages.createdAt });
+  const [st] = await q.select({ firstName: students.firstName, teacherId: sections.classTeacherId }).from(students)
+    .innerJoin(sections, eq(sections.id, students.sectionId)).where(eq(students.id, studentId));
   const to = a.isParent
-    ? (st.teacherId ? [st.teacherId] : [])
-    : (await tx<{ userId: string }[]>`select user_id from guardians where student_id = ${studentId}`).map((g) => g.userId);
+    ? (st!.teacherId ? [st!.teacherId] : [])
+    : (await q.select({ userId: guardians.userId }).from(guardians).where(eq(guardians.studentId, studentId))).map((g) => g.userId);
   if (to.length) {
     await enqueue(tx, schoolId, 'notify', {
-      userIds: to, kind: 'message', title: a.isParent ? `Message about ${st.firstName}` : `${a.name} sent a message`,
+      userIds: to, kind: 'message', title: a.isParent ? `Message about ${st!.firstName}` : `${a.name} sent a message`,
       body: body.slice(0, 140), link: a.isParent ? `/messages/${studentId}` : `/messages?child=${studentId}`,
     });
   }
@@ -59,10 +68,10 @@ export const messagesRoutes: FastifyPluginAsyncZod = async (app) => {
   const use = requirePerm('messages.use');
 
   async function studentInScope(tx: Tx, a: AuthContext, studentId: string) {
-    const [st] = await tx<{ id: string; name: string; sectionLabel: string }[]>`
-      select st.id, trim(st.first_name || ' ' || st.last_name) as name, c.name || '-' || se.name as section_label
-      from students st join sections se on se.id = st.section_id join classes c on c.id = se.class_id
-      where st.id = ${studentId} and ${(await scopeOf(tx, a)).where}`;
+    const scope = await scopeOf(tx, a);
+    const [st] = await orm(tx).select({ id: students.id, name: fullName, sectionLabel }).from(students)
+      .innerJoin(sections, eq(sections.id, students.sectionId)).innerJoin(classes, eq(classes.id, sections.classId))
+      .where(and(eq(students.id, studentId), scope.where));
     if (!st) throw notFound('Student');
     return st;
   }
@@ -74,16 +83,23 @@ export const messagesRoutes: FastifyPluginAsyncZod = async (app) => {
     const a = authOf(req);
     const q = req.query.q;
     const scope = await scopeOf(tx, a);
-    return tx`
-      select st.id as student_id, trim(st.first_name || ' ' || st.last_name) as name, c.name || '-' || se.name as section_label,
-        last.body as last_body, last.created_at as last_at,
-        (select count(*)::int from messages m where m.student_id = st.id and m.from_parent
-           and m.created_at > coalesce((select last_read_at from message_reads r where r.student_id = st.id and r.user_id = ${a.userId}), '-infinity')) as unread
-      from students st join sections se on se.id = st.section_id join classes c on c.id = se.class_id
-      left join lateral (select body, created_at from messages m where m.student_id = st.id order by created_at desc limit 1) last on true
-      where ${scope.where} and st.status = 'active'
-        and ${q ? tx`(st.first_name || ' ' || st.last_name) ilike ${'%' + q + '%'}` : tx`last.created_at is not null`}
-      order by last.created_at desc nulls last, st.first_name limit 50`;
+    const db = orm(tx);
+    const last = db.select({ body: messages.body, createdAt: messages.createdAt }).from(messages)
+      .where(eq(messages.studentId, students.id)).orderBy(desc(messages.createdAt)).limit(1).as('last');
+    const readUpTo = db.select({ at: messageReads.lastReadAt }).from(messageReads)
+      .where(and(eq(messageReads.studentId, students.id), eq(messageReads.userId, a.userId)));
+    const unread = db.select({ n: count() }).from(messages)
+      .where(and(eq(messages.studentId, students.id), eq(messages.fromParent, true), gt(messages.createdAt, sql`coalesce(${readUpTo}, '-infinity')`)));
+    return db.select({
+      studentId: students.id, name: fullName, sectionLabel, lastBody: last.body, lastAt: last.createdAt,
+      unread: sql<number>`${unread}`.mapWith(Number),
+    }).from(students)
+      .innerJoin(sections, eq(sections.id, students.sectionId))
+      .innerJoin(classes, eq(classes.id, sections.classId))
+      .leftJoinLateral(last, sql`true`)
+      .where(and(scope.where, eq(students.status, 'active'),
+        q ? sql`(${students.firstName} || ' ' || ${students.lastName}) ilike ${'%' + q + '%'}` : isNotNull(last.createdAt)))
+      .orderBy(sql`${last.createdAt} desc nulls last`, asc(students.firstName)).limit(50);
   }));
 
   app.get('/messages/students/:id', { preHandler: use, schema: { tags, summary: 'One conversation (marks it read)', params: id } },
