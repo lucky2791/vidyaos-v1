@@ -8,6 +8,10 @@ import { logoBytes, logoRow, readLogo } from './branding.js';
 import { putObject, removeObject, storageOf } from '../../core/storage.js';
 import { runtimeConfig } from '../integrations/integrations.service.js';
 import { addressOf, suggest, usable } from './subdomain.js';
+import { and, count, desc, eq, gt, ilike, ne, or, sql } from 'drizzle-orm';
+import type { Tx } from '../../core/db.js';
+import { orm, pgCode } from '../../core/orm.js';
+import { payments, plans, roles, schoolLogos, schools, students, users } from '../../db/schema.js';
 
 const schoolBody = z.object({
   name: z.string().min(3).max(120),
@@ -19,6 +23,16 @@ const schoolBody = z.object({
   email: z.string().email().optional().or(z.literal('').transform(() => undefined)),
 });
 
+const profile = {
+  id: schools.id, code: schools.code, name: schools.name, board: schools.board, city: schools.city, state: schools.state,
+  address: schools.address, phone: schools.phone, email: schools.email,
+};
+
+async function assertPlan(tx: Tx, key: string) {
+  const [plan] = await orm(tx).select({ key: plans.key }).from(plans).where(eq(plans.key, key));
+  if (!plan) throw notFound('Plan');
+}
+
 export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db } = app.deps;
   app.addHook('onRequest', app.authenticate);
@@ -28,14 +42,20 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/platform/schools', {
     preHandler: requirePlatform,
     schema: { tags, summary: 'List all schools with usage', querystring: z.object({ q: z.string().optional() }) },
-  }, async (req) => db.system((tx) => tx`
-    select s.id, s.code, s.name, s.city, s.state, s.board, s.plan, s.status, s.created_at, s.paid_until,
-      (select count(*)::int from students st where st.school_id = s.id and st.status = 'active') as students,
-      (select count(*)::int from users u join roles r on r.id = u.role_id where u.school_id = s.id and r.key <> 'parent') as staff,
-      (select coalesce(sum(amount_paise), 0) from payments p where p.school_id = s.id and p.paid_at > now() - interval '30 days') as collected_30d_paise
-    from schools s
-    where ${req.query.q ? tx`(s.name ilike ${'%' + req.query.q + '%'} or s.code ilike ${'%' + req.query.q + '%'})` : tx`true`}
-    order by s.created_at desc`));
+  }, async (req) => db.system((tx) => {
+    const q = orm(tx);
+    const like = req.query.q ? `%${req.query.q}%` : null;
+    const enrolled = q.select({ n: count() }).from(students).where(and(eq(students.schoolId, schools.id), eq(students.status, 'active')));
+    const staff = q.select({ n: count() }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(and(eq(users.schoolId, schools.id), ne(roles.key, 'parent')));
+    const collected = q.select({ total: sql`coalesce(sum(${payments.amountPaise}), 0)` }).from(payments)
+      .where(and(eq(payments.schoolId, schools.id), gt(payments.paidAt, sql`now() - interval '30 days'`)));
+    return q.select({
+      id: schools.id, code: schools.code, name: schools.name, city: schools.city, state: schools.state, board: schools.board, plan: schools.plan,
+      status: schools.status, createdAt: schools.createdAt, paidUntil: schools.paidUntil,
+      students: sql<number>`${enrolled}`.mapWith(Number), staff: sql<number>`${staff}`.mapWith(Number),
+      collected30dPaise: sql<number>`${collected}`.mapWith(Number),
+    }).from(schools).where(like ? or(ilike(schools.name, like), ilike(schools.code, like)) : undefined).orderBy(desc(schools.createdAt));
+  }));
 
   app.post('/platform/schools', {
     preHandler: requirePlatform,
@@ -52,8 +72,7 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req, reply) => {
     const a = authOf(req);
     const result = await db.system(async (tx) => {
-      const [plan] = await tx`select 1 from plans where key = ${req.body.plan}`;
-      if (!plan) throw notFound('Plan');
+      await assertPlan(tx, req.body.plan);
       const r = await provisionSchool(tx, req.body);
       await audit(tx, req, { schoolId: r.schoolId, userId: a.userId, action: 'school.created', entity: 'school', entityId: r.schoolId, meta: { code: req.body.code } });
       return r;
@@ -70,13 +89,15 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   }, async (req) => db.system(async (tx) => {
     if (req.body.plan) {
-      const [plan] = await tx`select 1 from plans where key = ${req.body.plan}`;
-      if (!plan) throw notFound('Plan');
+      await assertPlan(tx, req.body.plan);
     }
-    const [row] = await tx`
-      update schools set status = coalesce(${req.body.status ?? null}, status), plan = coalesce(${req.body.plan ?? null}, plan),
-        paid_until = ${req.body.paidUntil === undefined ? tx`paid_until` : req.body.paidUntil}
-      where id = ${req.params.id} returning id, status, plan, paid_until`;
+    const q = orm(tx);
+    const shown = { id: schools.id, status: schools.status, plan: schools.plan, paidUntil: schools.paidUntil };
+    // A value left out keeps what is there; paidUntil: null clears it.
+    const change = { status: req.body.status, plan: req.body.plan, paidUntil: req.body.paidUntil };
+    const [row] = Object.values(change).some((v) => v !== undefined)
+      ? await q.update(schools).set(change).where(eq(schools.id, req.params.id)).returning(shown)
+      : await q.select(shown).from(schools).where(eq(schools.id, req.params.id));
     if (!row) throw notFound('School');
     await audit(tx, req, { schoolId: req.params.id, userId: authOf(req).userId, action: 'school.updated', entity: 'school', entityId: req.params.id, meta: req.body });
     return row;
@@ -109,8 +130,9 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
     }
     const old = await withTenant(req, (tx) => logoRow(tx, schoolId));
     await withTenant(req, async (tx) => {
-      await tx`insert into school_logos (school_id, mime, data, storage, object_key) values (${schoolId}, ${logo.mime}, ${storage === 'db' ? logo.data : null}, ${storage}, ${key})
-        on conflict (school_id) do update set mime = excluded.mime, data = excluded.data, storage = excluded.storage, object_key = excluded.object_key, updated_at = now()`;
+      const picture = { mime: logo.mime, data: storage === 'db' ? logo.data : null, storage, objectKey: key };
+      await orm(tx).insert(schoolLogos).values({ schoolId, ...picture })
+        .onConflictDoUpdate({ target: schoolLogos.schoolId, set: { ...picture, updatedAt: sql`now()` } });
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'school.logo_changed', entity: 'school', entityId: schoolId });
     });
     if (old && old.storage !== 'db' && old.objectKey !== key) await removeObject(rc, old.storage, old.objectKey!).catch(() => {});
@@ -122,7 +144,7 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
     const old = await withTenant(req, (tx) => logoRow(tx, schoolId));
     if (old && old.storage !== 'db') await removeObject(await runtimeConfig(db, app.deps.config), old.storage, old.objectKey!).catch(() => {});
     await withTenant(req, async (tx) => {
-      await tx`delete from school_logos where school_id = ${schoolId}`;
+      await orm(tx).delete(schoolLogos).where(eq(schoolLogos.schoolId, schoolId));
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'school.logo_removed', entity: 'school', entityId: schoolId });
     });
     return { ok: true };
@@ -130,10 +152,11 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   // ── The school's own web address ────────────────────────────────────────
   const addressView = async (schoolId: string) => db.system(async (tx) => {
-    const [s] = await tx<{ subdomain: string | null; name: string; city: string | null }[]>`select subdomain, name, city from schools where id = ${schoolId}`;
+    const q = orm(tx);
+    const [s] = await q.select({ subdomain: schools.subdomain, name: schools.name, city: schools.city }).from(schools).where(eq(schools.id, schoolId));
     let suggestion = suggest(s!.name, s!.city);
     if (suggestion && !s!.subdomain) {
-      const [taken] = await tx`select 1 from schools where subdomain = ${suggestion}`;
+      const [taken] = await q.select({ id: schools.id }).from(schools).where(eq(schools.subdomain, suggestion));
       if (taken) suggestion = '';
     }
     return { subdomain: s!.subdomain, url: s!.subdomain ? addressOf(app.deps.config, s!.subdomain) : null, baseDomain: app.deps.config.BASE_DOMAIN ?? null, suggestion };
@@ -152,9 +175,9 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
     if (name !== null && !usable(name)) throw badRequest('Use 3 to 30 letters, digits or hyphens. Some names are reserved.');
     await withTenant(req, async (tx) => {
       try {
-        await tx`update schools set subdomain = ${name} where id = ${schoolId}`;
-      } catch (err: any) {
-        if (err?.code === '23505') throw conflict('Another school already uses this name. Try another.');
+        await orm(tx).update(schools).set({ subdomain: name }).where(eq(schools.id, schoolId));
+      } catch (err) {
+        if (pgCode(err) === '23505') throw conflict('Another school already uses this name. Try another.');
         throw err;
       }
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'school.web_address', entity: 'school', entityId: schoolId, meta: { subdomain: name } });
@@ -166,7 +189,8 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/school', { schema: { tags: ['School'], summary: 'Own school profile' } }, async (req) => {
     schoolOf(req);
     return withTenant(req, async (tx) => {
-      const [s] = await tx`select id, code, name, board, city, state, address, phone, email, plan, status, created_at from schools where id = app_school_id()`;
+      const [s] = await orm(tx).select({ ...profile, plan: schools.plan, status: schools.status, createdAt: schools.createdAt })
+        .from(schools).where(eq(schools.id, sql`app_school_id()`));
       return s;
     });
   });
@@ -178,10 +202,9 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
     const schoolId = schoolOf(req);
     return withTenant(req, async (tx) => {
       const b = req.body;
-      const [s] = await tx`
-        update schools set name = ${b.name}, board = ${b.board}, city = ${b.city ?? null}, state = ${b.state ?? null},
-          address = ${b.address ?? null}, phone = ${b.phone ?? null}, email = ${b.email ?? null}
-        where id = ${schoolId} returning id, code, name, board, city, state, address, phone, email`;
+      const [s] = await orm(tx).update(schools).set({
+        name: b.name, board: b.board, city: b.city ?? null, state: b.state ?? null, address: b.address ?? null, phone: b.phone ?? null, email: b.email ?? null,
+      }).where(eq(schools.id, schoolId)).returning(profile);
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'school.profile_updated', entity: 'school', entityId: schoolId });
       return s;
     });

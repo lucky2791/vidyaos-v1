@@ -10,6 +10,9 @@ import { addDaysTo } from '../../core/subscription.js';
 import { gstPercent } from '../public/signup.service.js';
 import { applySubscriptionPayment } from '../schools/subscription.service.js';
 import { issueInvoice, renderTaxInvoice, sellerProfile, type InvoiceData } from '../schools/taxinvoice.js';
+import { and, asc, between, count, eq, isNotNull, lte, sql } from 'drizzle-orm';
+import { orm, report } from '../../core/orm.js';
+import { platformInvoices, plans, schools, students, subscriptionPayments } from '../../db/schema.js';
 
 /** VidyaOS's own books: what schools paid for their plans, the GST on it, and who renews next. */
 const TZ = 'Asia/Kolkata';
@@ -35,7 +38,8 @@ interface Receipt {
   mode: string; reference: string; basePaise: number; gstPaise: number; amountPaise: number; test: boolean; invoiceId: string | null; invoiceNo: string | null;
 }
 
-const receipts = (tx: Tx, from: string, to: string) => tx<Receipt[]>`
+// Website purchases and renewals together, so it is written as SQL.
+const receipts = (tx: Tx, from: string, to: string) => report<Receipt>(tx, sql`
   select x.*, v.id as invoice_id, v.number as invoice_no from (
     select o.id, 'signup' as source, (o.paid_at at time zone ${TZ})::date as date, o.school_id, coalesce(s.name, o.school->>'name') as school,
       o.plan_key as plan, o.cycle, o.students, coalesce(o.gateway, '') as mode, coalesce(o.gateway_payment_id, '') as reference,
@@ -46,7 +50,7 @@ const receipts = (tx: Tx, from: string, to: string) => tx<Receipt[]>`
       coalesce(p.method, p.gateway), coalesce(p.reference, p.gateway_payment_id, ''), p.base_paise, p.gst_paise, p.amount_paise, p.gateway = 'mock'
     from subscription_payments p join schools s on s.id = p.school_id where p.status = 'paid'
   ) x left join platform_invoices v on v.source = x.source and v.source_id = x.id
-  where x.date between ${from} and ${to} order by x.date desc, x.school`;
+  where x.date between ${from} and ${to} order by x.date desc, x.school`);
 
 function group(rows: Receipt[], key: (r: Receipt) => string) {
   const map = new Map<string, { name: string; count: number; basePaise: number; gstPaise: number; amountPaise: number }>();
@@ -88,8 +92,10 @@ export const platformAccountsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/platform/accounts/gst', { schema: { tags, summary: 'GST register: every tax invoice raised between two dates', querystring: range } }, async (req, reply) => {
     const p = period(req.query);
-    const rows = await db.system((tx) => tx<{ id: string; number: string; issuedOn: string; data: InvoiceData }[]>`
-      select id, number, issued_on, data from platform_invoices where issued_on between ${p.from} and ${p.to} order by issued_on, number`);
+    const rows = await db.system((tx) => orm(tx)
+      .select({ id: platformInvoices.id, number: platformInvoices.number, issuedOn: platformInvoices.issuedOn, data: platformInvoices.data })
+      .from(platformInvoices).where(between(platformInvoices.issuedOn, p.from, p.to))
+      .orderBy(asc(platformInvoices.issuedOn), asc(platformInvoices.number))) as { id: string; number: string; issuedOn: string; data: InvoiceData }[];
     const items = rows.map((r) => ({
       id: r.id, number: r.number, date: r.issuedOn, buyer: r.data.buyer.name, state: r.data.buyer.state, sellerGstin: r.data.seller.gstin, sac: r.data.seller.sac,
       basePaise: r.data.basePaise, cgstPaise: r.data.cgstPaise, sgstPaise: r.data.sgstPaise, igstPaise: r.data.igstPaise, totalPaise: r.data.totalPaise,
@@ -107,18 +113,22 @@ export const platformAccountsRoutes: FastifyPluginAsyncZod = async (app) => {
   });
 
   app.get('/platform/accounts/invoices/:id.pdf', { schema: { tags, summary: 'A tax invoice of any school', params: z.object({ id: z.string().uuid() }) } }, async (req, reply) => {
-    const [inv] = await db.system((tx) => tx<any[]>`select number, issued_on, data from platform_invoices where id = ${req.params.id}`);
+    const [inv] = await db.system((tx) => orm(tx).select({ number: platformInvoices.number, issuedOn: platformInvoices.issuedOn, data: platformInvoices.data })
+      .from(platformInvoices).where(eq(platformInvoices.id, req.params.id)));
     if (!inv) throw notFound('Invoice');
     return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `inline; filename="${String(inv.number).replace(/\//g, '-')}.pdf"`).send(await renderTaxInvoice(inv));
   });
 
   app.get('/platform/accounts/renewals', { schema: { tags, summary: 'Schools whose paid period ends within 60 days or is over' } }, async () => db.system(async (tx) => {
     const today = todayIn(TZ);
-    const items = await tx<{ id: string; name: string; code: string; plan: string; paidUntil: string; students: number; phone: string | null; email: string | null }[]>`
-      select s.id, s.name, s.code, p.name as plan, s.paid_until, s.phone, s.email,
-        (select count(*)::int from students st where st.school_id = s.id and st.status = 'active') as students
-      from schools s join plans p on p.key = s.plan
-      where s.status = 'active' and s.paid_until is not null and s.paid_until <= ${addDaysTo(today, 60)} order by s.paid_until`;
+    const q = orm(tx);
+    const enrolled = q.select({ n: count() }).from(students).where(and(eq(students.schoolId, schools.id), eq(students.status, 'active')));
+    const items = await q.select({
+      id: schools.id, name: schools.name, code: schools.code, plan: sql<string>`${plans.name}`, paidUntil: schools.paidUntil,
+      phone: schools.phone, email: schools.email, students: sql<number>`${enrolled}`.mapWith(Number),
+    }).from(schools).innerJoin(plans, eq(plans.key, schools.plan))
+      .where(and(eq(schools.status, 'active'), isNotNull(schools.paidUntil), lte(schools.paidUntil, addDaysTo(today, 60))))
+      .orderBy(asc(schools.paidUntil));
     return { today, items };
   }));
 
@@ -138,21 +148,27 @@ export const platformAccountsRoutes: FastifyPluginAsyncZod = async (app) => {
     if (b.method !== 'cash' && !b.reference) throw badRequest('Enter the cheque or transaction reference.');
     if (b.paidOn > todayIn(TZ)) throw badRequest('The date cannot be in the future.');
     const result = await db.system(async (tx) => {
-      const [school] = await tx`select 1 from schools where id = ${req.params.id} for update`;
+      const q = orm(tx);
+      const [school] = await q.select({ id: schools.id }).from(schools).where(eq(schools.id, req.params.id)).for('update');
       if (!school) throw notFound('School');
-      const [plan] = await tx`select 1 from plans where key = ${b.plan}`;
+      const [plan] = await q.select({ key: plans.key }).from(plans).where(eq(plans.key, b.plan));
       if (!plan) throw notFound('Plan');
       if (b.reference) {
-        const [same] = await tx`select 1 from subscription_payments where school_id = ${req.params.id} and gateway = 'offline' and method = ${b.method} and reference = ${b.reference}`;
+        const [same] = await q.select({ id: subscriptionPayments.id }).from(subscriptionPayments).where(and(
+          eq(subscriptionPayments.schoolId, req.params.id), eq(subscriptionPayments.gateway, 'offline'),
+          eq(subscriptionPayments.method, b.method), eq(subscriptionPayments.reference, b.reference)));
         if (same) throw conflict('A payment with this reference is already recorded for this school.');
       }
       const percent = await gstPercent(tx);
       const base = Math.round((b.amountPaise * 100) / (100 + percent));
       const orderId = `off_${randomUUID()}`;
-      await tx`insert into subscription_payments (school_id, plan_key, cycle, students, base_paise, gst_paise, amount_paise, gateway, gateway_order_id, method, reference, recorded_by)
-        values (${req.params.id}, ${b.plan}, ${b.cycle}, ${b.students}, ${base}, ${b.amountPaise - base}, ${b.amountPaise}, 'offline', ${orderId}, ${b.method}, ${b.reference || null}, ${authOf(req).userId})`;
+      await q.insert(subscriptionPayments).values({
+        schoolId: req.params.id, planKey: b.plan, cycle: b.cycle, students: b.students, basePaise: base, gstPaise: b.amountPaise - base,
+        amountPaise: b.amountPaise, gateway: 'offline', gatewayOrderId: orderId, method: b.method, reference: b.reference || null, recordedBy: authOf(req).userId,
+      });
       const applied = await applySubscriptionPayment(tx, orderId, orderId);
-      await tx`update subscription_payments set paid_at = (${b.paidOn}::date + time '12:00') at time zone ${TZ} where gateway_order_id = ${orderId}`;
+      await q.update(subscriptionPayments).set({ paidAt: sql`(${b.paidOn}::date + time '12:00') at time zone ${TZ}` })
+        .where(eq(subscriptionPayments.gatewayOrderId, orderId));
       await audit(tx, req, { schoolId: req.params.id, userId: authOf(req).userId, action: 'platform.offline_payment', entity: 'school', entityId: req.params.id, meta: { ...b } });
       return { paidUntil: applied!.paidUntil };
     });

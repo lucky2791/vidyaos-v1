@@ -10,6 +10,9 @@ import { getInvoice } from '../fees/fees.service.js';
 import { checkReversal, reversePayment } from './reversal.js';
 import { needsApproval, requestApproval, rupeeText } from './controls.js';
 import { dayBook, totalsOf } from './books.js';
+import { and, asc, between, desc, eq, isNull, sql } from 'drizzle-orm';
+import { orm, report } from '../../core/orm.js';
+import { accountEntries, classes, payments, sections, students, users } from '../../db/schema.js';
 
 const id = z.object({ id: z.string().uuid() });
 const method = z.enum(['cash', 'cheque', 'upi', 'bank_transfer', 'card', 'netbanking']);
@@ -54,8 +57,10 @@ export const accountsRoutes: FastifyPluginAsyncZod = async (app) => {
     const userId = authOf(req).userId;
     return withTenant(req, async (tx) => {
       if (await needsApproval(tx, req, 'reversal')) {
-        const [p] = await tx<any[]>`select p.gateway, p.method, p.amount_paise, p.receipt_no, p.invoice_id, trim(st.first_name || ' ' || st.last_name) as student
-          from payments p join students st on st.id = p.student_id where p.id = ${req.params.id}`;
+        const [p] = await orm(tx).select({
+          gateway: payments.gateway, method: payments.method, amountPaise: payments.amountPaise, receiptNo: payments.receiptNo, invoiceId: payments.invoiceId,
+          student: sql<string>`trim(${students.firstName} || ' ' || ${students.lastName})`,
+        }).from(payments).innerJoin(students, eq(students.id, payments.studentId)).where(eq(payments.id, req.params.id));
         if (!p) throw notFound('Payment');
         checkReversal(p, req.body);
         await requestApproval(tx, req, 'reversal', req.params.id, req.body, `Reverse ${p.receiptNo} (${rupeeText(p.amountPaise)}, ${p.student}): ${req.body.reason}`);
@@ -74,15 +79,18 @@ export const accountsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req, reply) => {
     const data = await withTenant(req, async (tx) => {
       const p = await period(tx, req, req.query);
-      const items = await tx<any[]>`
-        select e.id, e.kind, e.voucher_no, e.entry_date, e.category, e.amount_paise, e.method, e.party, e.reference, e.note,
-          e.cancelled_at, e.cancel_reason, u.name as created_by_name
-        from account_entries e left join users u on u.id = e.created_by
-        where e.entry_date between ${p.from} and ${p.to} ${req.query.kind ? tx`and e.kind = ${req.query.kind}` : tx``}
-        order by e.entry_date desc, e.created_at desc`;
+      const q = orm(tx);
+      const items = await q.select({
+        id: accountEntries.id, kind: accountEntries.kind, voucherNo: accountEntries.voucherNo, entryDate: accountEntries.entryDate,
+        category: accountEntries.category, amountPaise: accountEntries.amountPaise, method: accountEntries.method, party: accountEntries.party,
+        reference: accountEntries.reference, note: accountEntries.note, cancelledAt: accountEntries.cancelledAt, cancelReason: accountEntries.cancelReason,
+        createdByName: users.name,
+      }).from(accountEntries).leftJoin(users, eq(users.id, accountEntries.createdBy))
+        .where(and(between(accountEntries.entryDate, p.from, p.to), req.query.kind ? eq(accountEntries.kind, req.query.kind) : undefined))
+        .orderBy(desc(accountEntries.entryDate), desc(accountEntries.createdAt));
       const live = items.filter((i) => !i.cancelledAt);
       const of = (kind: string) => live.filter((i) => i.kind === kind).reduce((t, i) => t + i.amountPaise, 0);
-      const categories = await tx<{ kind: string; category: string }[]>`select distinct kind, category from account_entries order by category`;
+      const categories = await q.selectDistinct({ kind: accountEntries.kind, category: accountEntries.category }).from(accountEntries).orderBy(asc(accountEntries.category));
       return { from: p.from, to: p.to, incomePaise: of('income'), expensePaise: of('expense'), categories, items };
     });
     if (req.query.format === 'csv') {
@@ -112,12 +120,13 @@ export const accountsRoutes: FastifyPluginAsyncZod = async (app) => {
       const p = await period(tx, req, {});
       if (b.entryDate > p.today) throw badRequest('The date cannot be in the future.');
       const year = b.entryDate.slice(0, 4);
-      const [{ n }] = await tx<{ n: number }[]>`select next_number(${schoolId}, ${`${b.kind}:${year}`}) as n`;
+      const [next] = await report<{ n: number }>(tx, sql`select next_number(${schoolId}, ${`${b.kind}:${year}`}) as n`);
+      const n = next!.n;
       const voucherNo = `${b.kind === 'income' ? 'INC' : 'EXP'}-${year}-${String(n).padStart(5, '0')}`;
-      const [e] = await tx<{ id: string }[]>`
-        insert into account_entries (school_id, kind, voucher_no, entry_date, category, amount_paise, method, party, reference, note, created_by)
-        values (${schoolId}, ${b.kind}, ${voucherNo}, ${b.entryDate}, ${b.category}, ${b.amountPaise}, ${b.method}, ${b.party}, ${b.reference ?? null}, ${b.note ?? null}, ${userId})
-        returning id`;
+      const [e] = await orm(tx).insert(accountEntries).values({
+        schoolId, kind: b.kind, voucherNo, entryDate: b.entryDate, category: b.category, amountPaise: b.amountPaise, method: b.method,
+        party: b.party, reference: b.reference ?? null, note: b.note ?? null, createdBy: userId,
+      }).returning({ id: accountEntries.id });
       await audit(tx, req, { schoolId, userId, action: 'account_entry.added', entity: 'account_entry', entityId: e!.id, meta: { voucherNo, kind: b.kind, amountPaise: b.amountPaise } });
       return { id: e!.id, voucherNo };
     });
@@ -131,8 +140,8 @@ export const accountsRoutes: FastifyPluginAsyncZod = async (app) => {
     const schoolId = schoolOf(req);
     const userId = authOf(req).userId;
     return withTenant(req, async (tx) => {
-      const [e] = await tx<{ voucherNo: string }[]>`update account_entries set cancelled_at = now(), cancelled_by = ${userId}, cancel_reason = ${req.body.reason}
-        where id = ${req.params.id} and cancelled_at is null returning voucher_no`;
+      const [e] = await orm(tx).update(accountEntries).set({ cancelledAt: sql`now()`, cancelledBy: userId, cancelReason: req.body.reason })
+        .where(and(eq(accountEntries.id, req.params.id), isNull(accountEntries.cancelledAt))).returning({ voucherNo: accountEntries.voucherNo });
       if (!e) throw notFound('Entry');
       await audit(tx, req, { schoolId, userId, action: 'account_entry.cancelled', entity: 'account_entry', entityId: req.params.id, meta: { voucherNo: e.voucherNo, reason: req.body.reason } });
       return { ok: true };
@@ -164,11 +173,15 @@ export const accountsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req, reply) => {
     const data = await withTenant(req, async (tx) => {
       const p = await period(tx, req, {});
-      const [student] = await tx<any[]>`
-        select st.id, st.admission_no, st.first_name, st.last_name, c.name as class_name, se.name as section_name
-        from students st join classes c on c.id = st.class_id join sections se on se.id = st.section_id where st.id = ${req.query.studentId}`;
+      const [student] = await orm(tx).select({
+        id: students.id, admissionNo: students.admissionNo, firstName: students.firstName, lastName: students.lastName,
+        className: classes.name, sectionName: sections.name,
+      }).from(students)
+        .innerJoin(classes, eq(classes.id, students.classId))
+        .innerJoin(sections, eq(sections.id, students.sectionId))
+        .where(eq(students.id, req.query.studentId));
       if (!student) throw notFound('Student');
-      const rows = await tx<{ date: string; particulars: string; ref: string; debitPaise: number; creditPaise: number }[]>`
+      const rows = await report<{ date: string; particulars: string; ref: string; debitPaise: number; creditPaise: number }>(tx, sql`
         select date, particulars, ref, debit_paise, credit_paise from (
           select i.issue_date as date, 'Fee · ' || i.period_label as particulars, i.number as ref, i.subtotal_paise as debit_paise, 0::bigint as credit_paise, 1 as ord
           from invoices i where i.student_id = ${student.id} and i.status <> 'cancelled'
@@ -185,7 +198,7 @@ export const accountsRoutes: FastifyPluginAsyncZod = async (app) => {
           where x.student_id = ${student.id}
           union all
           select r.reversed_on, 'Reversed (' || r.kind || ')', r.receipt_no, r.amount_paise, 0, 5 from payment_reversals r where r.student_id = ${student.id}
-        ) l order by date, ord, ref`;
+        ) l order by date, ord, ref`);
       let balance = 0;
       const items = rows.map((r) => ({ ...r, balancePaise: (balance += r.debitPaise - r.creditPaise) }));
       const debit = items.reduce((t, r) => t + r.debitPaise, 0);
@@ -206,15 +219,15 @@ export const accountsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req, reply) => {
     const data = await withTenant(req, async (tx) => {
       const p = await period(tx, req, req.query);
-      const items = await tx<{ head: string; invoices: number; billedPaise: number }[]>`
+      const items = await report<{ head: string; invoices: number; billedPaise: number }>(tx, sql`
         select coalesce(h.name, l.description) as head, count(distinct i.id)::int as invoices, sum(l.amount_paise)::bigint as billed_paise
         from invoice_lines l join invoices i on i.id = l.invoice_id left join fee_heads h on h.id = l.fee_head_id
         where i.status <> 'cancelled' and i.issue_date between ${p.from} and ${p.to}
-        group by 1 order by 3 desc`;
-      const [t] = await tx<{ billed: number; lateFee: number; discount: number; paid: number }[]>`
+        group by 1 order by 3 desc`);
+      const [t] = await report<{ billed: number; lateFee: number; discount: number; paid: number }>(tx, sql`
         select coalesce(sum(subtotal_paise), 0)::bigint as billed, coalesce(sum(late_fee_paise), 0)::bigint as late_fee,
           coalesce(sum(discount_paise), 0)::bigint as discount, coalesce(sum(paid_paise), 0)::bigint as paid
-        from invoices where status <> 'cancelled' and issue_date between ${p.from} and ${p.to}`;
+        from invoices where status <> 'cancelled' and issue_date between ${p.from} and ${p.to}`);
       const net = t!.billed + t!.lateFee - t!.discount;
       return { from: p.from, to: p.to, billedPaise: t!.billed, lateFeePaise: t!.lateFee, discountPaise: t!.discount, paidPaise: t!.paid, balancePaise: net - t!.paid, items };
     });
@@ -231,8 +244,8 @@ export const accountsRoutes: FastifyPluginAsyncZod = async (app) => {
     const data = await withTenant(req, async (tx) => {
       const p = await period(tx, req, {});
       const d = (n: number) => addDays(p.today, -n);
-      const due = tx`i.subtotal_paise + i.late_fee_paise - i.discount_paise - i.paid_paise`;
-      const items = await tx<{ className: string; students: number; notDuePaise: number; d30Paise: number; d60Paise: number; d90Paise: number; olderPaise: number; totalPaise: number }[]>`
+      const due = sql`i.subtotal_paise + i.late_fee_paise - i.discount_paise - i.paid_paise`;
+      const items = await report<{ className: string; students: number; notDuePaise: number; d30Paise: number; d60Paise: number; d90Paise: number; olderPaise: number; totalPaise: number }>(tx, sql`
         select c.name as class_name, count(distinct st.id)::int as students,
           coalesce(sum(${due}) filter (where i.due_date >= ${p.today}), 0)::bigint as not_due_paise,
           coalesce(sum(${due}) filter (where i.due_date < ${p.today} and i.due_date >= ${d(30)}), 0)::bigint as d30_paise,
@@ -241,8 +254,8 @@ export const accountsRoutes: FastifyPluginAsyncZod = async (app) => {
           coalesce(sum(${due}) filter (where i.due_date < ${d(90)}), 0)::bigint as older_paise,
           coalesce(sum(${due}), 0)::bigint as total_paise
         from invoices i join students st on st.id = i.student_id join classes c on c.id = st.class_id
-        where i.status in ('due', 'partial', 'overdue') ${req.query.classId ? tx`and st.class_id = ${req.query.classId}` : tx``}
-        group by c.id, c.name, c.grade order by c.grade, c.name`;
+        where i.status in ('due', 'partial', 'overdue') ${req.query.classId ? sql`and st.class_id = ${req.query.classId}` : sql``}
+        group by c.id, c.name, c.grade order by c.grade, c.name`);
       const sum = (k: 'notDuePaise' | 'd30Paise' | 'd60Paise' | 'd90Paise' | 'olderPaise' | 'totalPaise') => items.reduce((t, i) => t + i[k], 0);
       return { today: p.today, total: { notDuePaise: sum('notDuePaise'), d30Paise: sum('d30Paise'), d60Paise: sum('d60Paise'), d90Paise: sum('d90Paise'), olderPaise: sum('olderPaise'), totalPaise: sum('totalPaise') }, items };
     });
@@ -260,10 +273,10 @@ export const accountsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req, reply) => {
     const data = await withTenant(req, async (tx) => {
       const p = await period(tx, req, req.query);
-      const who = tx`i.number as ref, trim(st.first_name || ' ' || st.last_name) as student, st.admission_no`;
-      const reason = (action: string) => tx`left join lateral (select a.meta->>'reason' as reason, u.name from audit_log a left join users u on u.id = a.user_id
+      const who = sql`i.number as ref, trim(st.first_name || ' ' || st.last_name) as student, st.admission_no`;
+      const reason = (action: string) => sql`left join lateral (select a.meta->>'reason' as reason, u.name from audit_log a left join users u on u.id = a.user_id
         where a.action = ${action} and a.entity_id = i.id::text order by a.created_at desc limit 1) a on true`;
-      const items = await tx<{ kind: string; date: string; ref: string; student: string; admissionNo: string; amountPaise: number; reason: string; by: string }[]>`
+      const items = await report<{ kind: string; date: string; ref: string; student: string; admissionNo: string; amountPaise: number; reason: string; by: string }>(tx, sql`
         select * from (
           select 'Concession' as kind, i.issue_date as date, ${who}, i.discount_paise as amount_paise, coalesce(a.reason, '') as reason, coalesce(a.name, '') as by
           from invoices i join students st on st.id = i.student_id ${reason('invoice.discounted')}
@@ -280,7 +293,7 @@ export const accountsRoutes: FastifyPluginAsyncZod = async (app) => {
           select 'Reversed payment', r.reversed_on, r.receipt_no, trim(st.first_name || ' ' || st.last_name), st.admission_no, r.amount_paise, r.kind || ': ' || r.reason, coalesce(u.name, '')
           from payment_reversals r join students st on st.id = r.student_id left join users u on u.id = r.reversed_by
           where r.reversed_on between ${p.from} and ${p.to}
-        ) x order by date desc, kind, ref`;
+        ) x order by date desc, kind, ref`);
       const totals = ['Concession', 'Late fee', 'Cancelled bill', 'Reversed payment'].map((kind) => {
         const of = items.filter((i) => i.kind === kind);
         return { kind, count: of.length, amountPaise: of.reduce((t, i) => t + i.amountPaise, 0) };

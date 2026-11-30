@@ -18,6 +18,9 @@ export type Orm = PostgresJsDatabase;
 
 const bound = new WeakMap<object, Orm>();
 
+/** The database's error code, whether the error is Drizzle's wrapper or the database's own. */
+export const pgCode = (e: unknown): string | undefined => (e as any)?.cause?.code ?? (e as any)?.code;
+
 /**
  * Runs a query written in SQL, for reports the query builder cannot express well.
  * Column names come back in camelCase, as everywhere.
