@@ -17,15 +17,21 @@ import { messageBody, postMessage, readThread } from '../messages/messages.route
 import { createPass, passBody, studentPasses } from '../pickup/pickup.routes.js';
 import { loadReportCards, printReportCards } from '../exams/reportcard.js';
 import { studentBus } from '../transport/transport.routes.js';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, between, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { orm } from '../../core/orm.js';
-import { circularReads, circulars as circularTable } from '../../db/schema.js';
+import {
+  academicYears, attendance, circularReads, circulars as circularTable, classes, guardians, holidays, invoices, leaveRequests,
+  notifications, payments, pickupPasses, sections, students, users,
+} from '../../db/schema.js';
 
 /** Parent app endpoints. Every child id is checked against the caller's guardian links. */
 async function assertChild(tx: Tx, req: FastifyRequest, studentId: string) {
-  const [ok] = await tx`select 1 from guardians where user_id = ${authOf(req).userId} and student_id = ${studentId}`;
+  const [ok] = await orm(tx).select({ id: guardians.id }).from(guardians).where(and(eq(guardians.userId, authOf(req).userId), eq(guardians.studentId, studentId)));
   if (!ok) throw notFound('Student');
 }
+
+const sectionOf = async (tx: Tx, studentId: string) =>
+  (await orm(tx).select({ id: students.sectionId }).from(students).where(eq(students.id, studentId)))[0]!.id;
 
 export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', app.authenticate);
@@ -38,27 +44,38 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
       const a = authOf(req);
       const s = await getSettings(tx, schoolOf(req), ['school.timezone', 'payments.online_enabled', 'payments.gateway', 'attendance.low_threshold_percent']);
       const today = todayIn(s['school.timezone']);
-      const children = await tx`
-        select st.id, st.first_name, st.last_name, st.admission_no, st.gender, st.roll_no, c.name as class_name, se.name as section_name,
-          u.name as class_teacher_name,
-          (select status from attendance where student_id = st.id and date = ${today}) as today_status,
-          (select round(100.0 * count(*) filter (where status in ('P','L','H')) / nullif(count(*), 0), 1) from attendance at
-             join academic_years y on y.is_current and at.date between y.starts_on and y.ends_on where at.student_id = st.id) as year_percent,
-          coalesce((select sum(subtotal_paise + late_fee_paise - discount_paise - paid_paise) from invoices where student_id = st.id and status in ('due','partial','overdue')), 0) as due_paise,
-          (select json_build_object('id', id, 'number', number, 'dueDate', due_date, 'status', status, 'periodLabel', period_label,
-                   'balancePaise', subtotal_paise + late_fee_paise - discount_paise - paid_paise)
-             from invoices where student_id = st.id and status in ('due','partial','overdue') order by due_date limit 1) as next_invoice
-        from guardians g join students st on st.id = g.student_id join classes c on c.id = st.class_id join sections se on se.id = st.section_id
-        left join users u on u.id = se.class_teacher_id
-        where g.user_id = ${a.userId} and st.status = 'active' order by st.first_name`;
+      const q = orm(tx);
+      const openBills = and(eq(invoices.studentId, students.id), inArray(invoices.status, ['due', 'partial', 'overdue']));
+      const balance = sql`${invoices.subtotalPaise} + ${invoices.lateFeePaise} - ${invoices.discountPaise} - ${invoices.paidPaise}`;
+      const todayStatus = q.select({ status: attendance.status }).from(attendance).where(and(eq(attendance.studentId, students.id), eq(attendance.date, today)));
+      const yearPercent = q.select({ percent: sql`round(100.0 * count(*) filter (where ${attendance.status} in ('P','L','H')) / nullif(count(*), 0), 1)` })
+        .from(attendance)
+        .innerJoin(academicYears, and(eq(academicYears.isCurrent, true), between(attendance.date, academicYears.startsOn, academicYears.endsOn)))
+        .where(eq(attendance.studentId, students.id));
+      const due = q.select({ total: sql`sum(${balance})` }).from(invoices).where(openBills);
+      const nextBill = q.select({ bill: sql`json_build_object('id', ${invoices.id}, 'number', ${invoices.number}, 'dueDate', ${invoices.dueDate},
+          'status', ${invoices.status}, 'periodLabel', ${invoices.periodLabel}, 'balancePaise', ${balance})` })
+        .from(invoices).where(openBills).orderBy(asc(invoices.dueDate)).limit(1);
+      const children = await q.select({
+        id: students.id, firstName: students.firstName, lastName: students.lastName, admissionNo: students.admissionNo, gender: students.gender,
+        rollNo: students.rollNo, className: classes.name, sectionName: sections.name, classTeacherName: users.name,
+        todayStatus: sql<string | null>`${todayStatus}`, yearPercent: sql<number | null>`${yearPercent}`,
+        duePaise: sql<number>`coalesce(${due}, 0)`.mapWith(Number), nextInvoice: sql<any>`${nextBill}`,
+      }).from(guardians)
+        .innerJoin(students, eq(students.id, guardians.studentId))
+        .innerJoin(classes, eq(classes.id, students.classId))
+        .innerJoin(sections, eq(sections.id, students.sectionId))
+        .leftJoin(users, eq(users.id, sections.classTeacherId))
+        .where(and(eq(guardians.userId, a.userId), eq(students.status, 'active')))
+        .orderBy(asc(students.firstName));
       const latest = await orm(tx).select({
         id: circularTable.id, title: circularTable.title, preview: sql<string>`left(${circularTable.body}, 140)`, priority: circularTable.priority,
         publishedAt: circularTable.publishedAt, readAt: circularReads.readAt,
       }).from(circularTable)
         .leftJoin(circularReads, and(eq(circularReads.circularId, circularTable.id), eq(circularReads.userId, a.userId)))
         .where(visibleTo(tx, a)).orderBy(desc(circularTable.publishedAt)).limit(3);
-      const [{ unread }] = await tx<{ unread: number }[]>`select count(*)::int as unread from notifications where user_id = ${a.userId} and read_at is null`;
-      const [holiday] = await tx`select name from holidays where date = ${today}`;
+      const unread = await q.$count(notifications, and(eq(notifications.userId, a.userId), isNull(notifications.readAt)));
+      const [holiday] = await q.select({ name: holidays.name }).from(holidays).where(eq(holidays.date, today));
       return { today, holiday: holiday?.name ?? null, onlinePayments: s['payments.online_enabled'] && await onlinePaymentReady(tx, req.server.deps.config, schoolOf(req), s['payments.gateway']), lowThreshold: s['attendance.low_threshold_percent'], children, circulars: latest, unreadNotifications: unread };
     }));
 
@@ -73,18 +90,18 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/parent/children/:id/invoices', { schema: { tags, summary: 'Invoices of my child', params: child } },
     async (req) => withTenant(req, async (tx) => {
       await assertChild(tx, req, req.params.id);
-      return tx`
-        select id, number, period_label, issue_date, due_date, status, paid_paise, late_fee_paise, discount_paise,
-               subtotal_paise + late_fee_paise - discount_paise as total_paise,
-               greatest(0, subtotal_paise + late_fee_paise - discount_paise - paid_paise) as balance_paise
-        from invoices where student_id = ${req.params.id} and status <> 'cancelled' order by due_date desc`;
+      const total = sql`${invoices.subtotalPaise} + ${invoices.lateFeePaise} - ${invoices.discountPaise}`;
+      return orm(tx).select({
+        id: invoices.id, number: invoices.number, periodLabel: invoices.periodLabel, issueDate: invoices.issueDate, dueDate: invoices.dueDate,
+        status: invoices.status, paidPaise: invoices.paidPaise, lateFeePaise: invoices.lateFeePaise, discountPaise: invoices.discountPaise,
+        totalPaise: sql<number>`${total}`.mapWith(Number), balancePaise: sql<number>`greatest(0, ${total} - ${invoices.paidPaise})`.mapWith(Number),
+      }).from(invoices).where(and(eq(invoices.studentId, req.params.id), ne(invoices.status, 'cancelled'))).orderBy(desc(invoices.dueDate));
     }));
 
   app.get('/parent/children/:id/timetable', { schema: { tags, summary: 'Weekly timetable of my child', params: child } },
     async (req) => withTenant(req, async (tx) => {
       await assertChild(tx, req, req.params.id);
-      const [st] = await tx<{ sectionId: string }[]>`select section_id from students where id = ${req.params.id}`;
-      return sectionTimetable(tx, st.sectionId);
+      return sectionTimetable(tx, await sectionOf(tx, req.params.id));
     }));
 
   app.get('/parent/children/:id/bus', { schema: { tags, summary: 'Bus route of my child and the running trip', params: child } },
@@ -96,8 +113,7 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/parent/children/:id/homework', { schema: { tags, summary: 'Recent homework of my child', params: child } },
     async (req) => withTenant(req, async (tx) => {
       await assertChild(tx, req, req.params.id);
-      const [st] = await tx<{ sectionId: string }[]>`select section_id from students where id = ${req.params.id}`;
-      return listHomework(tx, { sectionIds: [st.sectionId], limit: 60, offset: 0 });
+      return listHomework(tx, { sectionIds: [await sectionOf(tx, req.params.id)], limit: 60, offset: 0 });
     }));
 
   app.get('/parent/children/:id/leaves', { schema: { tags, summary: 'Leave requests of my child', params: child } },
@@ -121,10 +137,12 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/parent/leaves/:id/cancel', { schema: { tags, summary: 'Cancel my pending leave request', params: child } },
     async (req) => withTenant(req, async (tx) => {
-      const [l] = await tx<{ studentId: string }[]>`select student_id from leave_requests where id = ${req.params.id}`;
+      const q = orm(tx);
+      const [l] = await q.select({ studentId: leaveRequests.studentId }).from(leaveRequests).where(eq(leaveRequests.id, req.params.id));
       if (!l) throw notFound('Leave request');
       await assertChild(tx, req, l.studentId);
-      const [row] = await tx`update leave_requests set status = 'cancelled' where id = ${req.params.id} and status = 'pending' returning id`;
+      const [row] = await q.update(leaveRequests).set({ status: 'cancelled' })
+        .where(and(eq(leaveRequests.id, req.params.id), eq(leaveRequests.status, 'pending'))).returning({ id: leaveRequests.id });
       if (!row) throw conflict('Only a pending request can be cancelled.');
       await audit(tx, req, { schoolId: schoolOf(req), userId: authOf(req).userId, action: 'leave.cancelled', entity: 'leave_request', entityId: row.id });
       return { ok: true };
@@ -183,20 +201,25 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/parent/pickup-passes/:id/cancel', { schema: { tags, summary: 'Cancel an unused pickup pass', params: child } },
     async (req) => withTenant(req, async (tx) => {
-      const [p] = await tx<{ studentId: string }[]>`select student_id from pickup_passes where id = ${req.params.id}`;
+      const q = orm(tx);
+      const [p] = await q.select({ studentId: pickupPasses.studentId }).from(pickupPasses).where(eq(pickupPasses.id, req.params.id));
       if (!p) throw notFound('Pickup pass');
       await assertChild(tx, req, p.studentId);
-      const [row] = await tx`update pickup_passes set cancelled_at = now() where id = ${req.params.id} and used_at is null and cancelled_at is null returning id`;
+      const [row] = await q.update(pickupPasses).set({ cancelledAt: sql`now()` })
+        .where(and(eq(pickupPasses.id, req.params.id), isNull(pickupPasses.usedAt), isNull(pickupPasses.cancelledAt))).returning({ id: pickupPasses.id });
       if (!row) throw conflict('This pass was already used or cancelled.');
       await audit(tx, req, { schoolId: schoolOf(req), userId: authOf(req).userId, action: 'pickup.pass_cancelled', entity: 'pickup_pass', entityId: row.id });
       return { ok: true };
     }));
 
   app.get('/parent/payments', { schema: { tags, summary: 'Payment history for all my children' } },
-    async (req) => withTenant(req, (tx) => tx`
-      select p.id, p.receipt_no, p.amount_paise, p.method, p.paid_at, i.number as invoice_number, i.period_label,
-             st.id as student_id, st.first_name, st.last_name
-      from payments p join invoices i on i.id = p.invoice_id join students st on st.id = p.student_id
-      join guardians g on g.student_id = st.id and g.user_id = ${authOf(req).userId}
-      order by p.paid_at desc limit 100`));
+    async (req) => withTenant(req, (tx) => orm(tx).select({
+      id: payments.id, receiptNo: payments.receiptNo, amountPaise: payments.amountPaise, method: payments.method, paidAt: payments.paidAt,
+      invoiceNumber: sql<string>`${invoices.number}`, periodLabel: invoices.periodLabel, studentId: students.id,
+      firstName: students.firstName, lastName: students.lastName,
+    }).from(payments)
+      .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
+      .innerJoin(students, eq(students.id, payments.studentId))
+      .innerJoin(guardians, and(eq(guardians.studentId, students.id), eq(guardians.userId, authOf(req).userId)))
+      .orderBy(desc(payments.paidAt)).limit(100)));
 };

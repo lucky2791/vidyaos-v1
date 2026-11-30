@@ -6,6 +6,10 @@ import type { Tx } from '../../core/db.js';
 import { badRequest, conflict, forbidden, notFound } from '../../core/errors.js';
 import { audit, daysBetween, enqueue, isoDate, todayIn } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
+import { and, asc, desc, eq, gte, isNull, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { orm } from '../../core/orm.js';
+import { classes, guardians, pickupPasses, sections, students, users } from '../../db/schema.js';
 
 const MAX_PER_DAY = 3;
 
@@ -16,13 +20,18 @@ export const passBody = z.object({
   validOn: isoDate,
 });
 
+const passColumns = {
+  id: pickupPasses.id, personName: pickupPasses.personName, relation: pickupPasses.relation, phone: pickupPasses.phone,
+  code: pickupPasses.code, validOn: pickupPasses.validOn, usedAt: pickupPasses.usedAt,
+};
+
 const todayOf = async (tx: Tx, schoolId: string) => todayIn((await getSettings(tx, schoolId, ['school.timezone']))['school.timezone']);
 
 /** Passes of one student from today on. The caller must already have checked the guardian link. */
 export async function studentPasses(tx: Tx, schoolId: string, studentId: string) {
-  return tx`select id, person_name, relation, phone, code, valid_on, used_at from pickup_passes
-    where student_id = ${studentId} and cancelled_at is null and valid_on >= ${await todayOf(tx, schoolId)}
-    order by valid_on, created_at`;
+  return orm(tx).select(passColumns).from(pickupPasses)
+    .where(and(eq(pickupPasses.studentId, studentId), isNull(pickupPasses.cancelledAt), gte(pickupPasses.validOn, await todayOf(tx, schoolId))))
+    .orderBy(asc(pickupPasses.validOn), asc(pickupPasses.createdAt));
 }
 
 /** Creates a pass. The caller must already have checked the guardian link. */
@@ -30,17 +39,16 @@ export async function createPass(tx: Tx, a: AuthContext, schoolId: string, stude
   const ahead = daysBetween(await todayOf(tx, schoolId), b.validOn);
   if (ahead < 0 || ahead > 7) throw badRequest('A pass can be made for today or the next 7 days.');
   // Lock the student so two requests cannot both pass the daily limit.
-  await tx`select 1 from students where id = ${studentId} for update`;
-  const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from pickup_passes
-    where student_id = ${studentId} and valid_on = ${b.validOn} and cancelled_at is null`;
+  const q = orm(tx);
+  await q.select({ id: students.id }).from(students).where(eq(students.id, studentId)).for('update');
+  const n = await q.$count(pickupPasses, and(eq(pickupPasses.studentId, studentId), eq(pickupPasses.validOn, b.validOn), isNull(pickupPasses.cancelledAt)));
   if (n >= MAX_PER_DAY) throw conflict(`At most ${MAX_PER_DAY} passes can be made for one day.`);
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    const [row] = await tx`
-      insert into pickup_passes (school_id, student_id, person_name, relation, phone, code, valid_on, created_by)
-      values (${schoolId}, ${studentId}, ${b.personName}, ${b.relation}, ${b.phone || null}, ${code}, ${b.validOn}, ${a.userId})
-      on conflict (school_id, valid_on, code) do nothing
-      returning id, person_name, relation, phone, code, valid_on, used_at`;
+    const [row] = await q.insert(pickupPasses)
+      .values({ schoolId, studentId, personName: b.personName, relation: b.relation, phone: b.phone || null, code, validOn: b.validOn, createdBy: a.userId })
+      .onConflictDoNothing({ target: [pickupPasses.schoolId, pickupPasses.validOn, pickupPasses.code] })
+      .returning(passColumns);
     if (row) return row;
   }
   throw conflict('Could not create a code. Please try again.');
@@ -52,23 +60,32 @@ export const pickupRoutes: FastifyPluginAsyncZod = async (app) => {
   app.addHook('preHandler', async (req) => { if (authOf(req).isParent) throw forbidden(); });
   const tags = ['Pickup'];
   const verify = requirePerm('pickup.verify');
-  const select = (tx: Tx) => tx`
-    select p.id, p.person_name, p.relation, p.phone, p.valid_on, p.used_at, u.name as used_by_name, g.name as requested_by_name,
-      trim(st.first_name || ' ' || st.last_name) as student_name, c.name || '-' || se.name as section_label
-    from pickup_passes p join students st on st.id = p.student_id join sections se on se.id = st.section_id join classes c on c.id = se.class_id
-    left join users u on u.id = p.used_by left join users g on g.id = p.created_by`;
+  const usedBy = alias(users, 'used_by_user');
+  const askedBy = alias(users, 'asked_by_user');
+  const passesWhere = (tx: Tx, where: SQL | undefined) => orm(tx).select({
+    id: pickupPasses.id, personName: pickupPasses.personName, relation: pickupPasses.relation, phone: pickupPasses.phone,
+    validOn: pickupPasses.validOn, usedAt: pickupPasses.usedAt,
+    usedByName: sql<string | null>`${usedBy.name}`, requestedByName: sql<string | null>`${askedBy.name}`,
+    studentName: sql<string>`trim(${students.firstName} || ' ' || ${students.lastName})`,
+    sectionLabel: sql<string>`${classes.name} || '-' || ${sections.name}`,
+  }).from(pickupPasses)
+    .innerJoin(students, eq(students.id, pickupPasses.studentId))
+    .innerJoin(sections, eq(sections.id, students.sectionId))
+    .innerJoin(classes, eq(classes.id, sections.classId))
+    .leftJoin(usedBy, eq(usedBy.id, pickupPasses.usedBy))
+    .leftJoin(askedBy, eq(askedBy.id, pickupPasses.createdBy))
+    .where(where);
 
   app.get('/pickup/today', { preHandler: verify, schema: { tags, summary: 'Passes valid today' } },
-    async (req) => withTenant(req, async (tx) => tx`
-      ${select(tx)} where p.valid_on = ${await todayOf(tx, schoolOf(req))} and p.cancelled_at is null
-      order by (p.used_at is null) desc, c.grade, se.name, st.first_name`));
+    async (req) => withTenant(req, async (tx) => passesWhere(tx, and(eq(pickupPasses.validOn, await todayOf(tx, schoolOf(req))), isNull(pickupPasses.cancelledAt)))
+      .orderBy(desc(sql`${pickupPasses.usedAt} is null`), asc(classes.grade), asc(sections.name), asc(students.firstName))));
 
   app.get('/pickup/lookup', {
     preHandler: verify,
     config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
     schema: { tags, summary: 'Find today\'s pass by its 6-digit code', querystring: z.object({ code: z.string().regex(/^\d{6}$/, 'Enter the 6 digits') }) },
   }, async (req) => withTenant(req, async (tx) => {
-    const [pass] = await tx`${select(tx)} where p.code = ${req.query.code} and p.valid_on = ${await todayOf(tx, schoolOf(req))} and p.cancelled_at is null`;
+    const [pass] = await passesWhere(tx, and(eq(pickupPasses.code, req.query.code), eq(pickupPasses.validOn, await todayOf(tx, schoolOf(req))), isNull(pickupPasses.cancelledAt)));
     if (!pass) throw notFound('Pickup pass for today with this code');
     return pass;
   }));
@@ -77,16 +94,16 @@ export const pickupRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req) => withTenant(req, async (tx) => {
       const a = authOf(req);
       const schoolId = schoolOf(req);
-      const [row] = await tx<{ id: string; studentId: string; personName: string; createdBy: string | null }[]>`
-        update pickup_passes set used_at = now(), used_by = ${a.userId}
-        where id = ${req.params.id} and used_at is null and cancelled_at is null and valid_on = ${await todayOf(tx, schoolId)}
-        returning id, student_id, person_name, created_by`;
+      const q = orm(tx);
+      const [row] = await q.update(pickupPasses).set({ usedAt: sql`now()`, usedBy: a.userId })
+        .where(and(eq(pickupPasses.id, req.params.id), isNull(pickupPasses.usedAt), isNull(pickupPasses.cancelledAt), eq(pickupPasses.validOn, await todayOf(tx, schoolId))))
+        .returning({ id: pickupPasses.id, studentId: pickupPasses.studentId, personName: pickupPasses.personName });
       if (!row) throw conflict('This pass has already been used, was cancelled, or is not for today.');
-      const guardians = await tx<{ userId: string }[]>`select user_id from guardians where student_id = ${row.studentId}`;
-      const [st] = await tx<{ firstName: string }[]>`select first_name from students where id = ${row.studentId}`;
-      if (guardians.length) {
+      const parents = await q.select({ userId: guardians.userId }).from(guardians).where(eq(guardians.studentId, row.studentId));
+      const [st] = await q.select({ firstName: students.firstName }).from(students).where(eq(students.id, row.studentId));
+      if (parents.length) {
         await enqueue(tx, schoolId, 'notify', {
-          userIds: guardians.map((g) => g.userId), kind: 'pickup', title: `${st.firstName} was picked up`,
+          userIds: parents.map((g) => g.userId), kind: 'pickup', title: `${st!.firstName} was picked up`,
           body: `Handed over to ${row.personName}.`, link: `/pickup?child=${row.studentId}`,
         });
       }
