@@ -92,9 +92,9 @@ export const SETTINGS = [
   }),
   def({
     key: 'payments.gateway', group: 'Payments', label: 'Payment gateway', input: 'select',
-    help: 'Razorpay uses your school\'s own account: add its keys under Settings → Online payments. "Test gateway" is for demos only.',
-    schema: z.enum(['mock', 'razorpay']), default: 'mock',
-    options: [{ value: 'mock', label: 'Test gateway (demo)' }, { value: 'razorpay', label: 'Razorpay' }],
+    help: 'Razorpay and Cashfree use your school\'s own account: add its keys under Settings → Online payments. "Test gateway" is for demos only.',
+    schema: z.enum(['mock', 'razorpay', 'cashfree']), default: 'mock',
+    options: [{ value: 'mock', label: 'Test gateway (demo)' }, { value: 'razorpay', label: 'Razorpay' }, { value: 'cashfree', label: 'Cashfree' }],
   }),
   def({
     key: 'notifications.push_enabled', group: 'Notifications', label: 'Push notifications', input: 'boolean',

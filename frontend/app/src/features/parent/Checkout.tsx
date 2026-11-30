@@ -4,22 +4,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, openPdf } from '@/lib/api';
 import { inr } from '@/lib/format';
 import { Alert, Button, Field, Input, Modal, Spinner, errorMessage } from '@/ui';
+import { openCheckout } from '@/lib/checkout';
 
-interface Order { orderId: string; gateway: 'mock' | 'razorpay'; keyId: string | null; amountPaise: number; invoice: { id: string; number: string; period: string }; student: string; schoolName: string }
+interface Order { orderId: string; gateway: 'mock' | 'razorpay' | 'cashfree'; sessionId?: string; mode?: 'sandbox' | 'production'; keyId: string | null; amountPaise: number; invoice: { id: string; number: string; period: string }; student: string; schoolName: string }
 type Step = 'amount' | 'creating' | 'choose' | 'processing' | 'success' | 'error';
-
-declare global { interface Window { Razorpay?: any } }
-
-function loadRazorpay(): Promise<void> {
-  if (window.Razorpay) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error('Could not load Razorpay. Check your internet connection.'));
-    document.body.appendChild(s);
-  });
-}
 
 const METHODS = [
   { id: 'upi', label: 'UPI', sub: 'GPay, PhonePe, Paytm, BHIM', icon: Smartphone },
@@ -41,7 +29,7 @@ export function Checkout({ invoice, onClose }: { invoice: { id: string; number: 
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<{ paymentId: string; receiptNo: string } | null>(null);
 
-  const finish = async (payload: { orderId: string; paymentId: string; signature: string }) => {
+  const finish = async (payload: { orderId: string; paymentId?: string; signature?: string }) => {
     setStep('processing');
     try {
       const r = await api('/payments/verify', { body: payload });
@@ -57,17 +45,13 @@ export function Checkout({ invoice, onClose }: { invoice: { id: string; number: 
       const paise = Math.round(Number(amount) * 100);
       const o = await api<Order>('/payments/orders', { body: { invoiceId: invoice.id, amountPaise: paise } });
       setOrder(o);
-      if (o.gateway === 'razorpay') {
-        await loadRazorpay();
-        const rzp = new window.Razorpay({
-          key: o.keyId, order_id: o.orderId, amount: o.amountPaise, currency: 'INR', name: o.schoolName,
-          description: `${o.invoice.period} · ${o.student}`, theme: { color: getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#2D5BFF' },
-          handler: (resp: any) => finish({ orderId: resp.razorpay_order_id, paymentId: resp.razorpay_payment_id, signature: resp.razorpay_signature }),
-          modal: { ondismiss: () => setStep('amount') },
-        });
-        rzp.open();
-        setStep('amount');
-      } else setStep('choose');
+      if (o.gateway === 'mock') { setStep('choose'); return; }
+      setStep('amount');
+      const claim = await openCheckout({
+        gateway: o.gateway, keyId: o.keyId, orderId: o.orderId, sessionId: o.sessionId, mode: o.mode,
+        amountPaise: o.amountPaise, name: o.schoolName, description: `${o.invoice.period} · ${o.student}`,
+      });
+      if (claim) await finish({ orderId: o.orderId, ...claim });
     } catch (e) { setError(errorMessage(e)); setStep('error'); }
   };
 
@@ -109,7 +93,7 @@ export function Checkout({ invoice, onClose }: { invoice: { id: string; number: 
       {(step === 'creating' || step === 'processing') && <Spinner label={step === 'creating' ? 'Starting secure checkout' : 'Confirming payment with the bank'} />}
       {step === 'choose' && order && (
         <div className="col gap-12">
-          <Alert tone="warn" title="Test payment gateway">This school is in demo mode. No real money is charged. Switch to Razorpay in Settings → Payments.</Alert>
+          <Alert tone="warn" title="Test payment gateway">This school is in demo mode. No real money is charged. Add the school’s Razorpay or Cashfree keys under Settings → Online payments.</Alert>
           <div className="pay-methods">
             {METHODS.map((m) => (
               <button key={m.id} type="button" className="pay-method" aria-pressed={method === m.id} onClick={() => setMethod(m.id)}>

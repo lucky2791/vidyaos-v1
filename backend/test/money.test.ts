@@ -41,7 +41,7 @@ describe('a school collects fees into its own account', () => {
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ configured: true, keyId: 'rzp_live_Abc123456', hasWebhookSecret: true });
     expect(r.raw).not.toContain('top-secret-value');
-    expect(r.body.webhookUrl).toContain(`/api/payments/webhook/razorpay/${kvp}`);
+    expect(r.body.webhookUrls.razorpay).toContain(`/api/payments/webhook/razorpay/${kvp}`);
     const [row] = await owner.sql<{ keySecret: string }[]>`select key_secret from school_gateways where school_id = ${kvp}`;
     expect(row!.keySecret).not.toContain('top-secret-value');
     // Changing only the key id without its secret is refused.

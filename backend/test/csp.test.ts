@@ -21,7 +21,7 @@ describe('content security policy', () => {
     const app = await buildApp({ ...config, NODE_ENV: 'production', SERVE_WEB_DIST: dir }, { logger: false });
     await app.ready();
     const header = String((await app.inject({ method: 'GET', url: '/home' })).headers['content-security-policy']);
-    expect(header).toContain("script-src 'self' https://checkout.razorpay.com");
+    expect(header).toContain("script-src 'self' https://checkout.razorpay.com https://sdk.cashfree.com");
     expect(header).toContain("object-src 'none'");
     expect(header).not.toContain("script-src 'self' 'unsafe-inline'");
     await app.close();

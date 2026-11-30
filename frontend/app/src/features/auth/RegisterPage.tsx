@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, CreditCard } from 'lucide-react';
 import { useApi } from '@/lib/query';
 import { api } from '@/lib/api';
+import { openCheckout } from '@/lib/checkout';
 import { inr } from '@/lib/format';
 import { Alert, Badge, Button, ErrorState, Field, Input, Segmented, Select, SkeletonList, errorMessage } from '@/ui';
 import { AuthLayout } from './AuthLayout';
@@ -11,7 +12,7 @@ import { PasswordInput } from './PasswordInput';
 interface Plan { key: string; name: string; tagline: string; features: string[]; pricePaise: number; minYearlyPaise: number; studentLimit: number | null; trialDays: number; selfServe: boolean; popular: boolean }
 interface Plans { plans: Plan[]; gstPercent: number; onlinePurchase: boolean; testPayments: boolean }
 interface Started {
-  status: 'payment_required' | 'ready'; orderId: string; gateway?: 'razorpay' | 'mock'; keyId?: string; gatewayOrderId?: string;
+  status: 'payment_required' | 'ready'; orderId: string; gateway?: 'razorpay' | 'cashfree' | 'mock'; keyId?: string; gatewayOrderId?: string; sessionId?: string; mode?: 'sandbox' | 'production';
   basePaise?: number; gstPaise?: number; amountPaise?: number; planName?: string; schoolName?: string; schoolCode?: string; adminEmail?: string;
 }
 interface Done { schoolName: string; schoolCode: string; adminEmail: string }
@@ -35,17 +36,6 @@ function estimate(p: Plan, students: number, cycle: 'monthly' | 'yearly', gst: n
 
 /** A plan can be started here if it is paid and payments are on, or if free starts are allowed. */
 const canStart = (p: Plan, online: boolean) => (p.pricePaise > 0 ? online : p.selfServe && p.trialDays > 0);
-
-function loadRazorpay() {
-  return new Promise<void>((resolve, reject) => {
-    if ((window as any).Razorpay) return resolve();
-    const s = document.createElement('script');
-    s.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error('Could not open the payment window. Check your internet connection.'));
-    document.body.appendChild(s);
-  });
-}
 
 export default function RegisterPage() {
   const [sp] = useSearchParams();
@@ -88,18 +78,14 @@ export default function RegisterPage() {
     setDone(r);
   };
 
-  const openRazorpay = async (o: Started) => {
-    await loadRazorpay();
-    new (window as any).Razorpay({
-      key: o.keyId, order_id: o.gatewayOrderId, amount: o.amountPaise, currency: 'INR', name: 'VidyaOS', description: `${o.planName} plan`,
-      prefill: { name: admin.name, email: admin.email, contact: admin.phone },
-      handler: (r: any) => {
-        setBusy(true);
-        finish(`/public/signup/${o.orderId}/pay`, { paymentId: r.razorpay_payment_id, signature: r.razorpay_signature })
-          .catch((e) => setError(`${errorMessage(e)} If money was taken, your school is created automatically within a few minutes; do not pay again.`))
-          .finally(() => setBusy(false));
-      },
-    }).open();
+  const payOnline = async (o: Started) => {
+    const claim = await openCheckout({
+      gateway: o.gateway as 'razorpay' | 'cashfree', keyId: o.keyId ?? null, orderId: o.gatewayOrderId!, sessionId: o.sessionId, mode: o.mode,
+      amountPaise: o.amountPaise!, name: 'VidyaOS', description: `${o.planName} plan`, prefill: { name: admin.name, email: admin.email, contact: admin.phone },
+    });
+    if (!claim) return;
+    try { await finish(`/public/signup/${o.orderId}/pay`, claim); }
+    catch (e) { setError(`${errorMessage(e)} If money was taken, your school is created automatically within a few minutes; do not pay again.`); }
   };
 
   const pay = async (e: FormEvent) => {
@@ -112,7 +98,7 @@ export default function RegisterPage() {
       if (o.status === 'ready') setDone(o as Done);
       else {
         setOrder(o);
-        if (o.gateway === 'razorpay') await openRazorpay(o);
+        if (o.gateway !== 'mock') await payOnline(o);
       }
     } catch (e2) { setError(errorMessage(e2)); }
     setBusy(false);

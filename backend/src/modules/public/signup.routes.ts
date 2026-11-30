@@ -97,26 +97,29 @@ export const signupRoutes: FastifyPluginAsyncZod = async (app) => {
 
     // The gateway is called outside the database transaction.
     const gateway = signupGateway(rc)!;
-    const gatewayOrder = await gateway.createOrder({ amountPaise: prepared.amountPaise, receipt: prepared.orderId, notes: { signupOrder: prepared.orderId, plan: b.plan } });
+    const gatewayOrder = await gateway.createOrder({
+      amountPaise: prepared.amountPaise, receipt: prepared.orderId, notes: { signupOrder: prepared.orderId, plan: b.plan },
+      customer: { id: prepared.orderId, name: b.admin.name, email: b.admin.email, phone },
+    });
     await db.system((tx) => tx`update signup_orders set gateway = ${gateway.name}, gateway_order_id = ${gatewayOrder.id} where id = ${prepared.orderId}`);
     return {
-      status: 'payment_required', orderId: prepared.orderId, gateway: gateway.name, keyId: gateway.keyId, gatewayOrderId: gatewayOrder.id,
+      status: 'payment_required', orderId: prepared.orderId, gateway: gateway.name, keyId: gateway.keyId, gatewayOrderId: gatewayOrder.id, sessionId: gatewayOrder.sessionId, mode: gateway.mode,
       basePaise: prepared.basePaise, gstPaise: prepared.gstPaise, amountPaise: prepared.amountPaise, planName: prepared.planName,
     };
   });
 
   app.post('/public/signup/:id/pay', {
     config: { rateLimit: perWindow(20) },
-    schema: { tags, ...open, summary: 'Report a completed payment; the school is created when the signature checks out', params: id, body: z.object({ paymentId: line(100).min(5), signature: line(200).min(10) }) },
+    schema: { tags, ...open, summary: 'Report a completed payment; the school is created when the signature checks out', params: id, body: z.object({ paymentId: line(100).min(5).optional(), signature: line(200).min(10).optional() }) },
   }, async (req) => {
     const rc = await runtimeConfig(db, config);
-    const result = await db.system(async (tx) => {
-      const [order] = await tx<{ gatewayOrderId: string | null; gateway: string | null }[]>`select gateway_order_id, gateway from signup_orders where id = ${req.params.id}`;
-      const gateway = signupGateway(rc);
-      if (!order?.gatewayOrderId || !gateway || gateway.name !== order.gateway) throw notFound('Order');
-      if (!gateway.verifySignature(order.gatewayOrderId, req.body.paymentId, req.body.signature)) throw new AppError(400, 'BAD_SIGNATURE', 'The payment could not be verified.');
-      return provisionOrder(tx, req.params.id, req.body.paymentId);
-    });
+    const [order] = await db.system((tx) => tx<{ gatewayOrderId: string | null; gateway: string | null; amountPaise: number }[]>`
+      select gateway_order_id, gateway, amount_paise from signup_orders where id = ${req.params.id}`);
+    const gateway = signupGateway(rc);
+    if (!order?.gatewayOrderId || !gateway || gateway.name !== order.gateway) throw notFound('Order');
+    const paid = await gateway.confirm(order.gatewayOrderId, req.body);
+    if (!paid || (paid.amountPaise !== undefined && paid.amountPaise !== order.amountPaise)) throw new AppError(400, 'BAD_SIGNATURE', 'The payment could not be verified.');
+    const result = await db.system((tx) => provisionOrder(tx, req.params.id, paid.paymentId));
     return { status: 'ready', ...result, appUrl: config.PUBLIC_APP_URL };
   });
 

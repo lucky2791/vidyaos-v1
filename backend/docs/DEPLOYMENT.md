@@ -144,7 +144,9 @@ School-level behaviour lives in **Settings** inside the app (per school), not in
 1. The school admin opens **Settings → Online payments** and saves the Key ID, Key secret and a webhook secret.
 2. In that school's Razorpay dashboard, add the webhook address shown on the same screen, event `payment.captured`, with the same secret.
 
-**VidyaOS plan payments** (website signup and renewals) go to your account: enter your keys under **Integrations**, and add the webhook `https://DOMAIN/api/payments/webhook/razorpay`.
+**VidyaOS plan payments** (website signup and renewals) go to your account: under **Integrations** choose Razorpay or Cashfree, enter its keys, and add the webhook `https://DOMAIN/api/payments/webhook/razorpay` (or `/cashfree`).
+
+**Cashfree:** keep the mode on Test until the live keys are in; the account screen of a school shows its own webhook address. Cashfree signs webhooks with the secret key, so no separate webhook secret is needed.
 
 Every payment signature is verified on the server, and the webhook records a payment even if the app closes. Duplicates are ignored. `SECRETS_KEY` encrypts the saved keys.
 

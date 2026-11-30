@@ -8,7 +8,7 @@ import { audit } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
 import { balanceOf } from './fees.domain.js';
 import { assertInvoiceAccess, getInvoice, recordPayment } from './fees.service.js';
-import { hmac, mockGateway, safeEqual, testPaymentsAllowed } from './gateways.js';
+import { hmac, methodOf, mockGateway, safeEqual, testPaymentsAllowed, type PayMethod } from './gateways.js';
 import { schoolGateway, schoolKeys } from './schoolgateway.js';
 import { noteUnmatched } from './unmatched.js';
 import { applySubscriptionPayment } from '../schools/subscription.service.js';
@@ -53,12 +53,17 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
         if (amount < balance && !s['fees.allow_partial_payment']) throw badRequest('Part payment is not allowed. Please pay the full balance.');
 
         const gateway = await schoolGateway(tx, config, schoolId, s['payments.gateway']);
-        const order = await gateway.createOrder({ amountPaise: amount, receipt: inv.number, notes: { invoiceId: inv.id, schoolId } });
+        const [payer] = await tx<{ name: string; phone: string | null; email: string | null; schoolPhone: string | null }[]>`
+          select u.name, u.phone, u.email, (select phone from schools where id = ${schoolId}) as school_phone from users u where u.id = ${a.userId}`;
+        const order = await gateway.createOrder({
+          amountPaise: amount, receipt: inv.number, notes: { invoiceId: inv.id, schoolId },
+          customer: { id: a.userId, name: payer!.name, email: payer!.email, phone: payer!.phone ?? payer!.schoolPhone },
+        });
         await tx`insert into payment_orders (school_id, invoice_id, amount_paise, gateway, gateway_order_id, created_by)
                  values (${schoolId}, ${inv.id}, ${amount}, ${gateway.name}, ${order.id}, ${a.userId})`;
         const [school] = await tx`select name from schools where id = ${schoolId}`;
         return {
-          orderId: order.id, gateway: gateway.name, keyId: gateway.keyId, amountPaise: amount, currency: 'INR',
+          orderId: order.id, gateway: gateway.name, keyId: gateway.keyId, sessionId: order.sessionId, mode: gateway.mode, amountPaise: amount, currency: 'INR',
           invoice: { id: inv.id, number: inv.number, period: inv.periodLabel },
           student: `${inv.firstName} ${inv.lastName}`.trim(), schoolName: school.name,
         };
@@ -90,24 +95,29 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
 
     authed.post('/payments/verify', {
       schema: {
-        tags, summary: 'Verify the checkout signature and record the payment (idempotent)',
-        body: z.object({ orderId: z.string(), paymentId: z.string(), signature: z.string() }),
+        tags, summary: 'Check a payment with the gateway and record it (safe to repeat)',
+        body: z.object({ orderId: z.string(), paymentId: z.string().optional(), signature: z.string().optional() }),
       },
     }, async (req) => {
       const a = authOf(req);
       const schoolId = schoolOf(req);
-      return withTenant(req, async (tx) => {
-        const [order] = await tx<any[]>`select * from payment_orders where gateway_order_id = ${req.body.orderId} for update`;
+      const { order, gateway } = await withTenant(req, async (tx) => {
+        const [order] = await tx<any[]>`select * from payment_orders where gateway_order_id = ${req.body.orderId}`;
         if (!order) throw notFound('Order');
         await assertInvoiceAccess(tx, a, order.invoiceId);
         // Also refuses an order left over from testing.
-        const gateway = await schoolGateway(tx, config, schoolId, order.gateway);
-        if (!gateway.verifySignature(req.body.orderId, req.body.paymentId, req.body.signature)) {
-          throw new AppError(400, 'BAD_SIGNATURE', 'Payment could not be verified. If money was deducted it will be recorded automatically or refunded by the bank.');
-        }
-        const method = /_card_/.test(req.body.paymentId) ? 'card' : /_netbanking_/.test(req.body.paymentId) ? 'netbanking' : 'upi';
+        return { order, gateway: await schoolGateway(tx, config, schoolId, order.gateway) };
+      });
+      // The gateway is asked outside any database transaction.
+      const paid = await gateway.confirm(req.body.orderId, req.body);
+      if (!paid || (paid.amountPaise !== undefined && paid.amountPaise !== order.amountPaise)) {
+        throw new AppError(400, 'BAD_SIGNATURE', 'Payment could not be verified. If money was deducted it will be recorded automatically or refunded by the bank.');
+      }
+      const method: PayMethod = paid.method ?? (/_card_/.test(paid.paymentId) ? 'card' : /_netbanking_/.test(paid.paymentId) ? 'netbanking' : 'upi');
+      return withTenant(req, async (tx) => {
+        await tx`select 1 from payment_orders where id = ${order.id} for update`;
         const r = await recordPayment(tx, schoolId, {
-          invoiceId: order.invoiceId, amountPaise: order.amountPaise, method, gateway: order.gateway, gatewayPaymentId: req.body.paymentId,
+          invoiceId: order.invoiceId, amountPaise: order.amountPaise, method, gateway: order.gateway, gatewayPaymentId: paid.paymentId,
         });
         await tx`update payment_orders set status = 'paid' where id = ${order.id}`;
         if (!r.duplicate) await audit(tx, req, { schoolId, userId: a.userId, action: 'payment.online', entity: 'payment', entityId: r.paymentId, meta: { amountPaise: order.amountPaise, gateway: order.gateway } });
@@ -116,51 +126,70 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
     });
   });
 
-  // Razorpay webhooks need the raw body for the signature, so they live in their own scope.
+  // Webhooks need the raw body for the signature, so they live in their own scope.
   const webhook: FastifyPluginAsync = async (scope) => {
     scope.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => done(null, body));
     const refuse = { error: { code: 'BAD_SIGNATURE', message: 'Invalid webhook signature.' } };
-    /** The captured payment of a correctly signed event, or null for other events. */
-    const captured = (raw: string) => {
-      const event = JSON.parse(raw);
-      const p = event?.payload?.payment?.entity;
-      return event.event === 'payment.captured' && p?.order_id ? (p as { id: string; order_id: string; amount: number; method: string }) : null;
+    type Paid = { orderId: string; paymentId: string; amountPaise: number; method: PayMethod };
+    type Req = { body: unknown; headers: Record<string, unknown> };
+
+    /** Razorpay signs the body; Cashfree signs the timestamp followed by the body. */
+    const signedBy = {
+      razorpay: (req: Req, secret: string | null | undefined) => !!secret && safeEqual(hmac(secret, req.body as string), String(req.headers['x-razorpay-signature'] ?? '')),
+      cashfree: (req: Req, secret: string | null | undefined) => !!secret && safeEqual(hmac(secret, `${req.headers['x-webhook-timestamp']}${req.body}`, 'base64'), String(req.headers['x-webhook-signature'] ?? '')),
     };
-    const signed = (req: { body: unknown; headers: Record<string, unknown> }, secret: string | null | undefined) =>
-      !!secret && safeEqual(hmac(secret, req.body as string), String(req.headers['x-razorpay-signature'] ?? ''));
+    /** The successful payment in an event, or null for other events. */
+    const read = {
+      razorpay: (raw: string): Paid | null => {
+        const event = JSON.parse(raw);
+        const p = event?.payload?.payment?.entity;
+        if (event.event !== 'payment.captured' || !p?.order_id) return null;
+        return { orderId: p.order_id, paymentId: p.id, amountPaise: Number(p.amount), method: ['card', 'netbanking', 'upi'].includes(p.method) ? p.method : 'upi' };
+      },
+      cashfree: (raw: string): Paid | null => {
+        const event = JSON.parse(raw);
+        const { order, payment } = event?.data ?? {};
+        if (event.type !== 'PAYMENT_SUCCESS_WEBHOOK' || payment?.payment_status !== 'SUCCESS' || !order?.order_id) return null;
+        return { orderId: order.order_id, paymentId: `cf_${payment.cf_payment_id}`, amountPaise: Math.round(Number(payment.payment_amount) * 100), method: methodOf(payment.payment_group) };
+      },
+    };
 
-    // The platform's own account: plans bought on the website or renewed by a school.
-    scope.post('/payments/webhook/razorpay', { schema: { tags, summary: 'Razorpay webhook for VidyaOS plan payments', security: [] } }, async (req, reply) => {
-      const { RAZORPAY_WEBHOOK_SECRET: secret } = await runtimeConfig(db, config);
-      if (!signed(req, secret)) return reply.status(400).send(refuse);
-      const p = captured(req.body as string);
-      if (!p) return { ok: true, ignored: true };
-      await db.system(async (tx) => {
-        const [signup] = await tx<{ id: string; amountPaise: number }[]>`select id, amount_paise from signup_orders where gateway_order_id = ${p.order_id}`;
-        if (signup) { if (Number(p.amount) === signup.amountPaise) await provisionOrder(tx, signup.id, p.id); return; }
-        const [renewal] = await tx<{ amountPaise: number }[]>`select amount_paise from subscription_payments where gateway_order_id = ${p.order_id}`;
-        if (renewal && Number(p.amount) === renewal.amountPaise) await applySubscriptionPayment(tx, p.order_id, p.id);
+    for (const provider of ['razorpay', 'cashfree'] as const) {
+      // The platform's own account: plans bought on the website or renewed by a school.
+      scope.post(`/payments/webhook/${provider}`, { schema: { tags, summary: `${provider} webhook for VidyaOS plan payments`, security: [] } }, async (req, reply) => {
+        const rc = await runtimeConfig(db, config);
+        const secret = provider === 'razorpay' ? rc.RAZORPAY_WEBHOOK_SECRET : rc.keys['cashfree.secret_key'];
+        if (!signedBy[provider](req, secret)) return reply.status(400).send(refuse);
+        const p = read[provider](req.body as string);
+        if (!p) return { ok: true, ignored: true };
+        await db.system(async (tx) => {
+          const [signup] = await tx<{ id: string; amountPaise: number }[]>`select id, amount_paise from signup_orders where gateway_order_id = ${p.orderId}`;
+          if (signup) { if (p.amountPaise === signup.amountPaise) await provisionOrder(tx, signup.id, p.paymentId); return; }
+          const [renewal] = await tx<{ amountPaise: number }[]>`select amount_paise from subscription_payments where gateway_order_id = ${p.orderId}`;
+          if (renewal && p.amountPaise === renewal.amountPaise) await applySubscriptionPayment(tx, p.orderId, p.paymentId);
+        });
+        return { ok: true };
       });
-      return { ok: true };
-    });
 
-    // A school's own account: its fee payments, signed with that school's secret.
-    scope.post('/payments/webhook/razorpay/:schoolId', { schema: { tags, summary: 'Razorpay webhook for a school\'s fee payments', security: [], params: z.object({ schoolId: z.string().uuid() }) } }, async (req, reply) => {
-      const { schoolId } = req.params as { schoolId: string };
-      const keys = await db.tenant({ schoolId, userId: null }, (tx) => schoolKeys(tx, config, schoolId));
-      if (!signed(req, keys?.webhookSecret)) return reply.status(400).send(refuse);
-      const p = captured(req.body as string);
-      if (!p) return { ok: true, ignored: true };
-      await db.tenant({ schoolId, userId: null }, async (tx) => {
-        const [order] = await tx<any[]>`select * from payment_orders where gateway_order_id = ${p.order_id} and gateway = 'razorpay' for update`;
-        if (!order) return;
-        const method = ['card', 'netbanking', 'upi'].includes(p.method) ? (p.method as 'card') : 'upi';
-        if (await noteUnmatched(tx, config, schoolId, { invoiceId: order.invoiceId, amountPaise: p.amount, gatewayPaymentId: p.id })) return;
-        await recordPayment(tx, schoolId, { invoiceId: order.invoiceId, amountPaise: p.amount, method, gateway: 'razorpay', gatewayPaymentId: p.id });
-        await tx`update payment_orders set status = 'paid' where id = ${order.id}`;
+      // A school's own account: its fee payments, signed with that school's secret.
+      scope.post(`/payments/webhook/${provider}/:schoolId`, { schema: { tags, summary: `${provider} webhook for a school's fee payments`, security: [], params: z.object({ schoolId: z.string().uuid() }) } }, async (req, reply) => {
+        const { schoolId } = req.params as { schoolId: string };
+        const keys = await db.tenant({ schoolId, userId: null }, (tx) => schoolKeys(tx, config, schoolId));
+        // Cashfree signs with the secret key; Razorpay with its own webhook secret.
+        const secret = keys?.provider !== provider ? null : provider === 'razorpay' ? keys.webhookSecret : keys.keySecret;
+        if (!signedBy[provider](req, secret)) return reply.status(400).send(refuse);
+        const p = read[provider](req.body as string);
+        if (!p) return { ok: true, ignored: true };
+        await db.tenant({ schoolId, userId: null }, async (tx) => {
+          const [order] = await tx<any[]>`select * from payment_orders where gateway_order_id = ${p.orderId} and gateway = ${provider} for update`;
+          if (!order) return;
+          if (await noteUnmatched(tx, config, schoolId, { invoiceId: order.invoiceId, amountPaise: p.amountPaise, gatewayPaymentId: p.paymentId })) return;
+          await recordPayment(tx, schoolId, { invoiceId: order.invoiceId, amountPaise: p.amountPaise, method: p.method, gateway: provider, gatewayPaymentId: p.paymentId });
+          await tx`update payment_orders set status = 'paid' where id = ${order.id}`;
+        });
+        return { ok: true };
       });
-      return { ok: true };
-    });
+    }
   };
   await app.register(webhook);
 };

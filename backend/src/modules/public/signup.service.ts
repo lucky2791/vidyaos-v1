@@ -1,8 +1,8 @@
-import type { Config } from '../../config.js';
 import type { Tx } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
 import { audit, enqueue, todayIn } from '../../core/util.js';
-import { gatewayFor } from '../fees/gateways.js';
+import { cashfreeGateway, mockGateway, razorpayGateway } from '../fees/gateways.js';
+import type { Runtime } from '../integrations/integrations.service.js';
 import { provisionSchool } from '../schools/schools.service.js';
 import { issueInvoice } from '../schools/taxinvoice.js';
 
@@ -32,13 +32,17 @@ export function quote(plan: Plan, students: number, cycle: 'monthly' | 'yearly',
 }
 
 /**
- * Which gateway takes website payments. Razorpay when its keys are set; the test
- * gateway only when explicitly allowed and never in production, because it would
- * let anyone create a paid school for free.
+ * Which gateway takes plan payments: the one chosen on the Integrations screen when
+ * its keys are saved. Without keys, the test gateway, and only when explicitly
+ * allowed and never in production, because it would let anyone get a paid school.
  */
-export function signupGateway(rc: Config) {
-  if (rc.RAZORPAY_KEY_ID && rc.RAZORPAY_KEY_SECRET) return gatewayFor('razorpay', rc);
-  if (rc.SIGNUP_TEST_PAYMENTS && rc.NODE_ENV !== 'production') return gatewayFor('mock', rc);
+export function signupGateway(rc: Runtime) {
+  const chosen = rc.keys['payments.provider'] ?? 'razorpay';
+  if (chosen === 'cashfree' && rc.keys['cashfree.app_id'] && rc.keys['cashfree.secret_key']) {
+    return cashfreeGateway(rc.keys['cashfree.app_id'], rc.keys['cashfree.secret_key'], rc.keys['cashfree.mode'] === 'production' ? 'production' : 'sandbox');
+  }
+  if (chosen === 'razorpay' && rc.RAZORPAY_KEY_ID && rc.RAZORPAY_KEY_SECRET) return razorpayGateway(rc.RAZORPAY_KEY_ID, rc.RAZORPAY_KEY_SECRET);
+  if (rc.SIGNUP_TEST_PAYMENTS && rc.NODE_ENV !== 'production') return mockGateway(rc.MOCK_GATEWAY_SECRET);
   return null;
 }
 

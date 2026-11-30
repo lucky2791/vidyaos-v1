@@ -4299,7 +4299,7 @@
     },
     "/api/payments/verify": {
       "post": {
-        "summary": "Verify the checkout signature and record the payment (idempotent)",
+        "summary": "Check a payment with the gateway and record it (safe to repeat)",
         "tags": [
           "Payments (online)"
         ],
@@ -4321,9 +4321,7 @@
                   }
                 },
                 "required": [
-                  "orderId",
-                  "paymentId",
-                  "signature"
+                  "orderId"
                 ]
               }
             }
@@ -4338,7 +4336,7 @@
     },
     "/api/payments/webhook/razorpay": {
       "post": {
-        "summary": "Razorpay webhook for VidyaOS plan payments",
+        "summary": "razorpay webhook for VidyaOS plan payments",
         "tags": [
           "Payments (online)"
         ],
@@ -4352,7 +4350,47 @@
     },
     "/api/payments/webhook/razorpay/{schoolId}": {
       "post": {
-        "summary": "Razorpay webhook for a school's fee payments",
+        "summary": "razorpay webhook for a school's fee payments",
+        "tags": [
+          "Payments (online)"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "schoolId",
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/payments/webhook/cashfree": {
+      "post": {
+        "summary": "cashfree webhook for VidyaOS plan payments",
+        "tags": [
+          "Payments (online)"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/payments/webhook/cashfree/{schoolId}": {
+      "post": {
+        "summary": "cashfree webhook for a school's fee payments",
         "tags": [
           "Payments (online)"
         ],
@@ -6884,8 +6922,10 @@
                     "enum": [
                       "ai",
                       "razorpay",
+                      "cashfree",
                       "sms",
-                      "mail"
+                      "mail",
+                      "storage"
                     ]
                   },
                   "phone": {
@@ -8521,11 +8561,7 @@
                     "minLength": 10,
                     "maxLength": 200
                   }
-                },
-                "required": [
-                  "paymentId",
-                  "signature"
-                ]
+                }
               }
             }
           }
@@ -8822,7 +8858,7 @@
     },
     "/api/school/payment-account": {
       "get": {
-        "summary": "Whether the school has its own Razorpay keys (secrets are never returned)",
+        "summary": "The school's own payment account (secrets are never returned)",
         "tags": [
           "School payment account"
         ],
@@ -8833,7 +8869,7 @@
         }
       },
       "put": {
-        "summary": "Save the school's Razorpay keys; leave a secret empty to keep the saved one",
+        "summary": "Save the school's Razorpay or Cashfree keys; leave a secret empty to keep the saved one",
         "tags": [
           "School payment account"
         ],
@@ -8844,9 +8880,27 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "provider": {
+                    "default": "razorpay",
+                    "type": "string",
+                    "enum": [
+                      "razorpay",
+                      "cashfree"
+                    ]
+                  },
+                  "mode": {
+                    "default": "sandbox",
+                    "type": "string",
+                    "enum": [
+                      "sandbox",
+                      "production"
+                    ]
+                  },
                   "keyId": {
                     "type": "string",
-                    "pattern": "^rzp_(test|live)_[A-Za-z0-9]{6,40}$"
+                    "minLength": 5,
+                    "maxLength": 80,
+                    "pattern": "^[A-Za-z0-9_-]+$"
                   },
                   "keySecret": {
                     "default": "",
@@ -8989,9 +9043,7 @@
                   }
                 },
                 "required": [
-                  "gatewayOrderId",
-                  "paymentId",
-                  "signature"
+                  "gatewayOrderId"
                 ]
               }
             }

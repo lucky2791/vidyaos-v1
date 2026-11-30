@@ -271,7 +271,7 @@ export async function loadMe(db: Db, userId: string, config: Config) {
     if (settings) {
       const wanted = settings['payments.online_enabled'];
       const ready = await onlinePaymentReady(tx, config, u.schoolId, settings['payments.gateway']);
-      paymentSetupPending = wanted && !ready && settings['payments.gateway'] === 'razorpay';
+      paymentSetupPending = wanted && !ready && settings['payments.gateway'] !== 'mock';
       settings['payments.online_enabled'] = wanted && ready;
     }
     const children = u.roleKey === 'parent'

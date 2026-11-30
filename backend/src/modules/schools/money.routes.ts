@@ -15,23 +15,26 @@ export const schoolMoneyRoutes: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', app.authenticate);
   app.addHook('preHandler', requirePerm('settings.write'));
 
-  // ── Online fee payments: the school's own Razorpay account ──────────────
+  // ── Online fee payments: the school's own Razorpay or Cashfree account ──
   const gatewayTags = ['School payment account'];
-  const view = (schoolId: string, row?: { keyId: string; webhookSecret: string | null }) => ({
-    configured: !!row, keyId: row?.keyId ?? null, hasWebhookSecret: !!row?.webhookSecret,
-    webhookUrl: `${config.PUBLIC_APP_URL}/api/payments/webhook/razorpay/${schoolId}`,
+  type Saved = { provider: 'razorpay' | 'cashfree'; mode: string; keyId: string; webhookSecret: string | null };
+  const view = (schoolId: string, row?: Saved) => ({
+    configured: !!row, provider: row?.provider ?? 'razorpay', mode: row?.mode ?? 'sandbox', keyId: row?.keyId ?? null, hasWebhookSecret: !!row?.webhookSecret,
+    webhookUrls: Object.fromEntries(['razorpay', 'cashfree'].map((p) => [p, `${config.PUBLIC_APP_URL}/api/payments/webhook/${p}/${schoolId}`])),
   });
   const current = (tx: Parameters<Parameters<typeof withTenant>[1]>[0]) =>
-    tx<{ keyId: string; webhookSecret: string | null }[]>`select key_id, webhook_secret from school_gateways where school_id = app_school_id()`;
+    tx<Saved[]>`select provider, mode, key_id, webhook_secret from school_gateways where school_id = app_school_id()`;
 
-  app.get('/school/payment-account', { schema: { tags: gatewayTags, summary: 'Whether the school has its own Razorpay keys (secrets are never returned)' } },
+  app.get('/school/payment-account', { schema: { tags: gatewayTags, summary: 'The school\'s own payment account (secrets are never returned)' } },
     async (req) => { const id = schoolOf(req); return withTenant(req, async (tx) => view(id, (await current(tx))[0])); });
 
   app.put('/school/payment-account', {
     schema: {
-      tags: gatewayTags, summary: 'Save the school\'s Razorpay keys; leave a secret empty to keep the saved one',
+      tags: gatewayTags, summary: 'Save the school\'s Razorpay or Cashfree keys; leave a secret empty to keep the saved one',
       body: z.object({
-        keyId: z.string().trim().regex(/^rzp_(test|live)_[A-Za-z0-9]{6,40}$/, 'A Razorpay key ID looks like rzp_live_…'),
+        provider: z.enum(['razorpay', 'cashfree']).default('razorpay'),
+        mode: z.enum(['sandbox', 'production']).default('sandbox'),
+        keyId: z.string().trim().min(5).max(80).regex(/^[A-Za-z0-9_-]+$/, 'Copy the key exactly as the gateway shows it'),
         keySecret: z.string().trim().max(200).default(''),
         webhookSecret: z.string().trim().max(200).default(''),
       }),
@@ -39,21 +42,27 @@ export const schoolMoneyRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req) => {
     const schoolId = schoolOf(req);
     const b = req.body;
+    if (b.provider === 'razorpay' && !/^rzp_(test|live)_[A-Za-z0-9]{6,40}$/.test(b.keyId)) {
+      throw badRequest('A Razorpay key ID looks like rzp_live_…', { fields: { keyId: 'A Razorpay key ID looks like rzp_live_…' } });
+    }
+    // Razorpay's own key says whether it is a test key.
+    const mode = b.provider === 'razorpay' ? (b.keyId.startsWith('rzp_live_') ? 'production' : 'sandbox') : b.mode;
     return withTenant(req, async (tx) => {
-      const [saved] = await tx<{ keyId: string; keySecret: string }[]>`select key_id, key_secret from school_gateways where school_id = ${schoolId}`;
+      const [saved] = await tx<{ provider: string; keyId: string; keySecret: string }[]>`select provider, key_id, key_secret from school_gateways where school_id = ${schoolId}`;
+      const same = saved && saved.provider === b.provider && saved.keyId === b.keyId;
       // A new key id comes with its own secret.
-      if (!b.keySecret && (!saved || saved.keyId !== b.keyId)) throw badRequest('Enter the key secret.', { fields: { keySecret: 'Enter the key secret' } });
+      if (!b.keySecret && !same) throw badRequest('Enter the key secret.', { fields: { keySecret: 'Enter the key secret' } });
       const secret = b.keySecret ? encrypt(config, b.keySecret) : saved!.keySecret;
       const hook = b.webhookSecret ? encrypt(config, b.webhookSecret) : null;
-      await tx`insert into school_gateways (school_id, key_id, key_secret, webhook_secret) values (${schoolId}, ${b.keyId}, ${secret}, ${hook})
-        on conflict (school_id) do update set key_id = excluded.key_id, key_secret = excluded.key_secret,
-          webhook_secret = coalesce(excluded.webhook_secret, school_gateways.webhook_secret), updated_at = now()`;
-      // Saving real keys means parents pay through Razorpay.
-      await tx`insert into settings (school_id, key, value, updated_by) values (${schoolId}, 'payments.gateway', ${tx.json('razorpay')}, ${authOf(req).userId})
+      await tx`insert into school_gateways (school_id, provider, mode, key_id, key_secret, webhook_secret) values (${schoolId}, ${b.provider}, ${mode}, ${b.keyId}, ${secret}, ${hook})
+        on conflict (school_id) do update set provider = excluded.provider, mode = excluded.mode, key_id = excluded.key_id, key_secret = excluded.key_secret,
+          webhook_secret = case when school_gateways.provider = excluded.provider then coalesce(excluded.webhook_secret, school_gateways.webhook_secret) else excluded.webhook_secret end, updated_at = now()`;
+      // Saving keys means parents pay through that gateway.
+      await tx`insert into settings (school_id, key, value, updated_by) values (${schoolId}, 'payments.gateway', ${tx.json(b.provider)}, ${authOf(req).userId})
         on conflict (school_id, key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`;
       // A school that had chosen counter payments only now wants online payment too.
       await tx`delete from settings where school_id = ${schoolId} and key = 'payments.online_enabled'`;
-      await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'payments.account_saved', entity: 'school', entityId: schoolId, meta: { keyId: b.keyId } });
+      await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'payments.account_saved', entity: 'school', entityId: schoolId, meta: { provider: b.provider, mode, keyId: b.keyId } });
       return view(schoolId, (await current(tx))[0]);
     });
   });
@@ -126,24 +135,30 @@ export const schoolMoneyRoutes: FastifyPluginAsyncZod = async (app) => {
       return { plan: p, price: quote(p, students, req.body.cycle, await gstPercent(tx)) };
     });
     // The gateway is called outside any database transaction.
-    const order = await gateway.createOrder({ amountPaise: price.amountPaise, receipt: `plan-${schoolId.slice(0, 8)}`, notes: { school: schoolId, plan: plan.key } });
+    const [payer] = await db.system((tx) => tx<{ name: string; phone: string | null; email: string | null; schoolPhone: string | null }[]>`
+      select u.name, u.phone, u.email, s.phone as school_phone from users u join schools s on s.id = u.school_id where u.id = ${authOf(req).userId}`);
+    const order = await gateway.createOrder({
+      amountPaise: price.amountPaise, receipt: `plan-${schoolId.slice(0, 8)}`, notes: { school: schoolId, plan: plan.key },
+      customer: { id: schoolId, name: payer!.name, email: payer!.email, phone: payer!.phone ?? payer!.schoolPhone },
+    });
     await withTenant(req, async (tx) => {
       await tx`insert into subscription_payments (school_id, plan_key, cycle, students, base_paise, gst_paise, amount_paise, gateway, gateway_order_id)
         values (${schoolId}, ${plan.key}, ${req.body.cycle}, ${students}, ${price.basePaise}, ${price.gstPaise}, ${price.amountPaise}, ${gateway.name}, ${order.id})`;
     });
-    return { gateway: gateway.name, keyId: gateway.keyId, gatewayOrderId: order.id, planName: plan.name, students, ...price };
+    return { gateway: gateway.name, keyId: gateway.keyId, gatewayOrderId: order.id, sessionId: order.sessionId, mode: gateway.mode, planName: plan.name, students, ...price };
   });
 
   app.post('/subscription/verify', {
-    schema: { tags, summary: 'Report a completed plan payment', body: z.object({ gatewayOrderId: z.string().max(100), paymentId: z.string().max(100), signature: z.string().max(200) }) },
+    schema: { tags, summary: 'Report a completed plan payment', body: z.object({ gatewayOrderId: z.string().max(100), paymentId: z.string().max(100).optional(), signature: z.string().max(200).optional() }) },
   }, async (req) => {
     const schoolId = schoolOf(req);
     const rc = await runtimeConfig(db, config);
-    const [own] = await withTenant(req, (tx) => tx<{ gateway: string }[]>`select gateway from subscription_payments where gateway_order_id = ${req.body.gatewayOrderId}`);
+    const [own] = await withTenant(req, (tx) => tx<{ gateway: string; amountPaise: number }[]>`select gateway, amount_paise from subscription_payments where gateway_order_id = ${req.body.gatewayOrderId}`);
     const gateway = signupGateway(rc);
     if (!own || !gateway || gateway.name !== own.gateway) throw notFound('Order');
-    if (!gateway.verifySignature(req.body.gatewayOrderId, req.body.paymentId, req.body.signature)) throw new AppError(400, 'BAD_SIGNATURE', 'The payment could not be verified.');
-    const result = await db.system((tx) => applySubscriptionPayment(tx, req.body.gatewayOrderId, req.body.paymentId));
+    const paid = await gateway.confirm(req.body.gatewayOrderId, req.body);
+    if (!paid || (paid.amountPaise !== undefined && paid.amountPaise !== own.amountPaise)) throw new AppError(400, 'BAD_SIGNATURE', 'The payment could not be verified.');
+    const result = await db.system((tx) => applySubscriptionPayment(tx, req.body.gatewayOrderId, paid.paymentId));
     req.server.deps.cache.clear(schoolId);
     return result;
   });

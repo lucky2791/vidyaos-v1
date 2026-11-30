@@ -4,7 +4,7 @@ import type { Config } from '../../config.js';
  * Every outside service the platform admin can set up. A field with `showWhen`
  * belongs to one choice of a provider and is only shown for it.
  */
-export type Group = 'sms' | 'mail' | 'razorpay' | 'push' | 'storage' | 'ai';
+export type Group = 'sms' | 'mail' | 'payments' | 'razorpay' | 'cashfree' | 'push' | 'storage' | 'ai';
 
 export interface Field {
   key: string;
@@ -82,6 +82,13 @@ export const FIELDS: Field[] = [
   { key: 'mail.sendgrid_key', group: 'mail', label: 'API key', type: 'secret', showWhen: mail('sendgrid') },
   { key: 'mail.brevo_key', group: 'mail', label: 'API key', type: 'secret', showWhen: mail('brevo') },
   { key: 'mail.postmark_token', group: 'mail', label: 'Server token', type: 'secret', showWhen: mail('postmark') },
+
+  // ── Plan payments (website signup and renewals) ────────────────────────
+  { key: 'payments.provider', group: 'payments', label: 'Gateway for plan payments', type: 'select', options: [{ value: 'razorpay', label: 'Razorpay' }, { value: 'cashfree', label: 'Cashfree' }],
+    help: 'Without saved keys for the chosen one, only test payments work (never in production). Schools collect fees with their own accounts.' },
+  { key: 'cashfree.mode', group: 'cashfree', label: 'Mode', type: 'select', options: [{ value: 'sandbox', label: 'Test (sandbox)' }, { value: 'production', label: 'Live' }] },
+  { key: 'cashfree.app_id', group: 'cashfree', label: 'App ID', type: 'text' },
+  { key: 'cashfree.secret_key', group: 'cashfree', label: 'Secret key', type: 'secret' },
 
   // ── Razorpay ───────────────────────────────────────────────────────────
   { key: 'razorpay.key_id', group: 'razorpay', label: 'Key ID', type: 'text', env: 'RAZORPAY_KEY_ID', help: 'Your own account, for VidyaOS plan payments only. Each school adds its own keys for fees.' },

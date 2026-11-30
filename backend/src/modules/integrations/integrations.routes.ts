@@ -8,6 +8,7 @@ import { audit } from '../../core/util.js';
 import { sendSms } from '../../jobs/sms.js';
 import { mailReady, sendMail } from '../../jobs/mail.js';
 import { testStorage } from '../../core/storage.js';
+import { CASHFREE_API_VERSION, cashfreeBase } from '../fees/gateways.js';
 import { checkAiKey } from '../ai/ai.service.js';
 import { FIELDS, encrypt, runtimeConfig, savedValues, type Field } from './integrations.service.js';
 
@@ -94,7 +95,7 @@ export const integrationsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/platform/integrations/test', {
     config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
-    schema: { tags, summary: 'Check a saved key by calling the service', body: z.object({ target: z.enum(['ai', 'razorpay', 'sms', 'mail', 'storage']), phone: z.string().regex(/^\+?\d{10,15}$/).optional(), email: z.string().email().max(120).optional() }) },
+    schema: { tags, summary: 'Check a saved key by calling the service', body: z.object({ target: z.enum(['ai', 'razorpay', 'cashfree', 'sms', 'mail', 'storage']), phone: z.string().regex(/^\+?\d{10,15}$/).optional(), email: z.string().email().max(120).optional() }) },
   }, async (req) => {
     const rc = await runtimeConfig(db, config);
     const { target, phone } = req.body;
@@ -111,6 +112,17 @@ export const integrationsRoutes: FastifyPluginAsyncZod = async (app) => {
       }).catch(() => null);
       if (!res?.ok) throw new AppError(502, 'TEST_FAILED', res ? `Razorpay answered with HTTP ${res.status}.` : 'Razorpay could not be reached.');
       return { message: 'Razorpay accepted the keys.' };
+    }
+    if (target === 'cashfree') {
+      const id = rc.keys['cashfree.app_id'];
+      const secret = rc.keys['cashfree.secret_key'];
+      if (!id || !secret) throw badRequest('Save the App ID and secret key first.');
+      // An order that cannot exist: "not found" proves the keys were accepted.
+      const res = await fetch(`${cashfreeBase(rc.keys['cashfree.mode'] === 'production' ? 'production' : 'sandbox')}/orders/vos_key_check`, {
+        headers: { 'x-api-version': CASHFREE_API_VERSION, 'x-client-id': id, 'x-client-secret': secret }, signal: AbortSignal.timeout(15_000),
+      }).catch(() => null);
+      if (!res || (res.status !== 404 && !res.ok)) throw new AppError(502, 'TEST_FAILED', res ? `Cashfree answered with HTTP ${res.status}.` : 'Cashfree could not be reached.');
+      return { message: 'Cashfree accepted the keys.' };
     }
     if (target === 'storage') {
       try {

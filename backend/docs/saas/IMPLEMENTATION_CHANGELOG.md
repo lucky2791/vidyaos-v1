@@ -65,4 +65,13 @@
 - **Plans:** a plan can leave out modules (default: none). Tax invoices for plan payments once a GSTIN is saved under Plans & sales; have an accountant check the format.
 - **Schools:** own logo and colour on screens, fee documents, report cards and printed lists; own web address `<name>.BASE_DOMAIN` (needs wildcard DNS and certificates on a real server).
 
+## 30 Nov 2026 — providers chosen by the platform admin
+
+- **Migrations:** 023 (logo storage), 024 (school gateway provider and mode).
+- **Payments:** Cashfree beside Razorpay, for plan payments and for each school's own account. Cashfree has a Test/Live choice; Razorpay's key decides it.
+- **SMS:** SMS Fortius (DLT OTP template), Fast2SMS, Twilio, own webhook. **Email:** SMTP, Resend, SendGrid, Brevo, Postmark; password reset by email and a welcome email.
+- **Pictures:** database, server folder, S3-compatible, Cloudinary, Azure Blob. **AI:** Claude, OpenAI, Gemini, Groq, Mistral, OpenRouter, DeepSeek, any OpenAI-compatible address.
+- **Not verified against the real services:** every provider above was tested with stand-ins only. Try each with real keys before relying on it. For Gemini and OpenRouter the answer-length parameter name was not confirmed in their documentation.
+- MSG91 and Mailgun have no dedicated entry (their API documents could not be read): use the SMS webhook and SMTP.
+
 Add an entry for each change: what changed, why, migration steps, and how it was verified.

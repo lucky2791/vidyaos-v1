@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { api, openPdf } from '@/lib/api';
+import { openCheckout } from '@/lib/checkout';
 import { useApi } from '@/lib/query';
 import { fmtDate, inr } from '@/lib/format';
 import { Alert, Badge, Button, Card, Empty, ErrorState, Segmented, SkeletonList, Stat, errorMessage, useToast } from '@/ui';
@@ -15,20 +16,9 @@ interface Data {
   canPayOnline: boolean; testPayments: boolean;
   invoices: { id: string; number: string; issuedOn: string; totalPaise: number }[];
 }
-interface Order { gateway: 'mock' | 'razorpay'; keyId: string; gatewayOrderId: string; amountPaise: number; planName: string }
+interface Order { gateway: 'mock' | 'razorpay' | 'cashfree'; keyId: string; gatewayOrderId: string; sessionId?: string; mode?: 'sandbox' | 'production'; amountPaise: number; planName: string }
 
 const STATE = { active: ['Active', 'ok'], expiring: ['Ending soon', 'warn'], past_due: ['Payment due', 'warn'], read_only: ['Read-only', 'bad'] } as const;
-
-function loadRazorpay() {
-  return new Promise<void>((resolve, reject) => {
-    if (window.Razorpay) return resolve();
-    const s = document.createElement('script');
-    s.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error('Could not open the payment window. Check your internet connection.'));
-    document.body.appendChild(s);
-  });
-}
 
 /** The school's VidyaOS plan: where it stands, renewing it, and what was paid. */
 export default function SubscriptionPage() {
@@ -49,12 +39,14 @@ export default function SubscriptionPage() {
   const start = (plan: string) => run(async () => {
     const o = await api<Order>('/subscription/order', { body: { plan, cycle } });
     setOrder(o);
-    if (o.gateway !== 'razorpay') return;
-    await loadRazorpay();
-    new window.Razorpay({
-      key: o.keyId, order_id: o.gatewayOrderId, amount: o.amountPaise, currency: 'INR', name: 'VidyaOS', description: `${o.planName} plan`,
-      handler: (r: any) => { void run(async () => { await api('/subscription/verify', { body: { gatewayOrderId: o.gatewayOrderId, paymentId: r.razorpay_payment_id, signature: r.razorpay_signature } }); await done(); }); },
-    }).open();
+    if (o.gateway === 'mock') return;
+    const claim = await openCheckout({
+      gateway: o.gateway, keyId: o.keyId, orderId: o.gatewayOrderId, sessionId: o.sessionId, mode: o.mode,
+      amountPaise: o.amountPaise, name: 'VidyaOS', description: `${o.planName} plan`,
+    });
+    if (!claim) return;
+    await api('/subscription/verify', { body: { gatewayOrderId: o.gatewayOrderId, ...claim } });
+    await done();
   });
   const testPay = () => run(async () => { await api('/subscription/test-pay', { body: { gatewayOrderId: order!.gatewayOrderId } }); await done(); });
 
