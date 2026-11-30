@@ -27,6 +27,8 @@ services:
       TRUST_PROXY: loopback,uniquelocal
       PUBLIC_APP_URL: https://${DOMAIN}
       BASE_DOMAIN: ${DOMAIN}
+      # Used only if "folder on this server" is chosen for pictures.
+      STORAGE_DIR: /data/storage
       CORS_ORIGINS: https://${DOMAIN}
 
   worker:

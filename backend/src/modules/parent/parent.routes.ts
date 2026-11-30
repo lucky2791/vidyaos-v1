@@ -15,7 +15,7 @@ import { leaveBody, requestLeave, studentLeaves } from '../leave/leave.routes.js
 import { studentResults } from '../exams/exams.routes.js';
 import { messageBody, postMessage, readThread } from '../messages/messages.routes.js';
 import { createPass, passBody, studentPasses } from '../pickup/pickup.routes.js';
-import { loadReportCards, renderReportCards } from '../exams/reportcard.js';
+import { loadReportCards, printReportCards } from '../exams/reportcard.js';
 import { studentBus } from '../transport/transport.routes.js';
 
 /** Parent app endpoints. Every child id is checked against the caller's guardian links. */
@@ -134,10 +134,11 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/parent/children/:id/results/:examId/report-card.pdf', {
     schema: { tags, summary: 'Report card of my child', params: child.extend({ examId: z.string().uuid() }) },
   }, async (req, reply) => {
-    const pdf = await withTenant(req, async (tx) => {
+    const cards = await withTenant(req, async (tx) => {
       await assertChild(tx, req, req.params.id);
-      return renderReportCards(await loadReportCards(tx, req.params.examId, [req.params.id]));
+      return loadReportCards(tx, req.params.examId, [req.params.id]);
     });
+    const pdf = await printReportCards(app.deps.db, app.deps.config, cards);
     return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', 'inline; filename="report-card.pdf"').send(pdf);
   });
 

@@ -42,6 +42,8 @@ const schema = z.object({
   API_DOCS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   /** Schools' own addresses are <name>.BASE_DOMAIN, e.g. vidyaos.in (or localhost on one computer). */
   BASE_DOMAIN: z.string().regex(/^[a-z0-9.-]+$/i).optional(),
+  /** Where pictures go when the platform chooses "folder on this server". */
+  STORAGE_DIR: z.string().default('storage'),
   JWT_ACCESS_TTL: z.string().default('15m'),
   REFRESH_TTL_DAYS: z.coerce.number().int().default(30),
 

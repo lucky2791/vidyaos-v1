@@ -4,7 +4,7 @@ import type { Config } from '../../config.js';
  * Every outside service the platform admin can set up. A field with `showWhen`
  * belongs to one choice of a provider and is only shown for it.
  */
-export type Group = 'sms' | 'mail' | 'razorpay' | 'push' | 'ai';
+export type Group = 'sms' | 'mail' | 'razorpay' | 'push' | 'storage' | 'ai';
 
 export interface Field {
   key: string;
@@ -33,6 +33,18 @@ export const DEFAULT_OTP_TEMPLATE = "Dear Customer, Your login OTP is {#var#}. D
 const when = (key: string, ...values: string[]) => ({ key, in: values });
 const sms = (value: string) => when('sms.provider', value);
 const mail = (value: string) => when('mail.provider', value);
+const store = (value: string) => when('storage.provider', value);
+const ai = (value: string) => when('ai.provider', value);
+
+/** AI providers: Claude, and others that accept the OpenAI chat format. */
+export const AI_PROVIDERS = [
+  { value: 'anthropic', label: 'Anthropic (Claude)' }, { value: 'openai', label: 'OpenAI' }, { value: 'gemini', label: 'Google Gemini' }, { value: 'groq', label: 'Groq' },
+  { value: 'mistral', label: 'Mistral' }, { value: 'openrouter', label: 'OpenRouter (many models)' }, { value: 'deepseek', label: 'DeepSeek' }, { value: 'custom', label: 'Other (OpenAI-compatible address)' },
+];
+const otherAi = AI_PROVIDERS.slice(1).flatMap((p): Field[] => [
+  { key: `ai.${p.value}_key`, group: 'ai', label: 'API key', type: 'secret', showWhen: ai(p.value) },
+  { key: `ai.${p.value}_model`, group: 'ai', label: 'Model name', type: 'text', showWhen: ai(p.value), help: 'Copy the exact model name from the provider\'s documentation.' },
+]);
 
 export const FIELDS: Field[] = [
   // ── SMS ────────────────────────────────────────────────────────────────
@@ -81,8 +93,27 @@ export const FIELDS: Field[] = [
   { key: 'push.private_key', group: 'push', label: 'VAPID private key', type: 'secret', env: 'VAPID_PRIVATE_KEY' },
   { key: 'push.subject', group: 'push', label: 'Contact (mailto: or https:)', type: 'text', env: 'VAPID_SUBJECT' },
 
+  // ── Pictures ───────────────────────────────────────────────────────────
+  { key: 'storage.provider', group: 'storage', label: 'Where pictures are kept', type: 'select', options: [
+    { value: 'db', label: 'Database (default, nothing to set up)' }, { value: 'disk', label: 'Folder on this server' },
+    { value: 's3', label: 'S3-compatible: Amazon S3, Cloudflare R2, Spaces, Wasabi, Backblaze B2, Google Cloud, Supabase, MinIO' },
+    { value: 'cloudinary', label: 'Cloudinary' }, { value: 'azure', label: 'Azure Blob storage' },
+  ] },
+  { key: 'storage.s3_endpoint', group: 'storage', label: 'Endpoint address', type: 'text', check: 'url', showWhen: store('s3'), help: 'Empty for Amazon S3. R2: https://<account>.r2.cloudflarestorage.com · Google: https://storage.googleapis.com (use HMAC keys).' },
+  { key: 'storage.s3_region', group: 'storage', label: 'Region', type: 'text', showWhen: store('s3'), help: 'For example ap-south-1; "auto" for R2.' },
+  { key: 'storage.s3_bucket', group: 'storage', label: 'Bucket', type: 'text', showWhen: store('s3') },
+  { key: 'storage.s3_key', group: 'storage', label: 'Access key ID', type: 'text', showWhen: store('s3') },
+  { key: 'storage.s3_secret', group: 'storage', label: 'Secret access key', type: 'secret', showWhen: store('s3') },
+  { key: 'storage.cloudinary_cloud', group: 'storage', label: 'Cloud name', type: 'text', showWhen: store('cloudinary') },
+  { key: 'storage.cloudinary_key', group: 'storage', label: 'API key', type: 'text', showWhen: store('cloudinary') },
+  { key: 'storage.cloudinary_secret', group: 'storage', label: 'API secret', type: 'secret', showWhen: store('cloudinary') },
+  { key: 'storage.azure_sas_url', group: 'storage', label: 'Container SAS address', type: 'secret', showWhen: store('azure'), help: 'A container URL with a SAS token that may read, write and delete.' },
+
   // ── AI ─────────────────────────────────────────────────────────────────
-  { key: 'ai.api_key', group: 'ai', label: 'Anthropic API key', type: 'secret', help: 'AI features stay hidden until a key is saved.' },
-  { key: 'ai.model', group: 'ai', label: 'Model', type: 'select', options: AI_MODELS },
+  { key: 'ai.provider', group: 'ai', label: 'Provider', type: 'select', options: AI_PROVIDERS },
+  { key: 'ai.api_key', group: 'ai', label: 'Anthropic API key', type: 'secret', showWhen: ai('anthropic'), help: 'AI features stay hidden until a key is saved.' },
+  { key: 'ai.model', group: 'ai', label: 'Model', type: 'select', options: AI_MODELS, showWhen: ai('anthropic') },
+  { key: 'ai.custom_url', group: 'ai', label: 'Address (ends before /chat/completions)', type: 'text', check: 'url', showWhen: ai('custom') },
+  ...otherAi,
   { key: 'ai.monthly_limit', group: 'ai', label: 'AI requests per school per month', type: 'number', help: `0 turns AI off. Default ${DEFAULT_AI_LIMIT}.` },
 ];

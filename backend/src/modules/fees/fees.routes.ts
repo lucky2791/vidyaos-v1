@@ -6,6 +6,7 @@ import { assertOwned } from '../../core/ownership.js';
 import { audit, isoDate, offsetOf, pageQuery, toCsv } from '../../core/util.js';
 import { applyOverdue, assertInvoiceAccess, generateInvoices, getInvoice, recordPayment } from './fees.service.js';
 import { loadReceipt, renderReceiptPdf } from './receipt.js';
+import { withLogo } from '../schools/branding.js';
 import { loadInvoicePdf, renderInvoicePdf } from './invoicepdf.js';
 
 const id = z.object({ id: z.string().uuid() });
@@ -233,6 +234,7 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
         await assertInvoiceAccess(tx, authOf(req), req.params.id);
         return { data: await loadInvoicePdf(tx, req.params.id) };
       });
+      await withLogo(req.server.deps.db, req.server.deps.config, data.school);
       const pdf = await renderInvoicePdf(data);
       return reply.header('Content-Type', 'application/pdf')
         .header('Content-Disposition', `inline; filename="${data.inv.number}.pdf"`).send(pdf);
@@ -245,6 +247,7 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
         await assertInvoiceAccess(tx, authOf(req), r.invoiceId);
         return { receipt: r };
       });
+      await withLogo(req.server.deps.db, req.server.deps.config, receipt.school);
       const pdf = await renderReceiptPdf(receipt);
       return reply.header('Content-Type', 'application/pdf')
         .header('Content-Disposition', `inline; filename="${receipt.receiptNo}.pdf"`).send(pdf);

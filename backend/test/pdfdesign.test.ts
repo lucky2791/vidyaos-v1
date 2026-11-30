@@ -31,9 +31,9 @@ describe('printed documents with awkward data', () => {
       lines: feeLines(1), payments: [],
     };
     const head = { name: school, city: 'Varanasi', board: 'UP Board' };
-    expect(pages(keep('invoice-cancelled', await renderInvoicePdf({ inv, school: { ...head, brand: 'not-a-colour' } })))).toBe(1);
+    expect(pages(keep('invoice-cancelled', await renderInvoicePdf({ inv, school: { ...head, brand: 'not-a-colour', logoRow: null } })))).toBe(1);
     const payments = Array.from({ length: 12 }, (_, i) => ({ receiptNo: `RCT-${i}`, paidAt: '2026-11-02', method: 'cash', amountPaise: 1000 }));
-    const many = keep('invoice-long', await renderInvoicePdf({ inv: { ...inv, status: 'partial', lines: feeLines(30), payments }, school: head }));
+    const many = keep('invoice-long', await renderInvoicePdf({ inv: { ...inv, status: 'partial', lines: feeLines(30), payments }, school: { ...head, logoRow: null } }));
     expect(pages(many)).toBe(2);
   });
 

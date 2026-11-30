@@ -5,7 +5,7 @@ import type { Tx } from '../../core/db.js';
 import { badRequest, conflict, forbidden, notFound } from '../../core/errors.js';
 import { audit, enqueue } from '../../core/util.js';
 import { CBSE_GRADING, bandProblem, gradeFor, percentOf, type Grading } from './grading.domain.js';
-import { loadReportCards, renderReportCards } from './reportcard.js';
+import { loadReportCards, printReportCards } from './reportcard.js';
 
 const id = z.object({ id: z.string().uuid() });
 
@@ -260,13 +260,14 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
     schema: { tags, summary: 'Report cards of one section (exam managers or the class teacher)', params: id, querystring: z.object({ sectionId: z.string().uuid() }) },
   }, async (req, reply) => {
     const a = authOf(req);
-    const pdf = await withTenant(req, async (tx) => {
+    const cards = await withTenant(req, async (tx) => {
       const [section] = await tx`select id from sections where id = ${req.query.sectionId}
         and ${a.permissions.has('exams.manage') ? tx`true` : tx`class_teacher_id = ${a.userId}`}`;
       if (!section) throw notFound('Section');
       const students = await tx<{ id: string }[]>`select id from students where section_id = ${req.query.sectionId} and status = 'active' order by roll_no nulls last, first_name`;
-      return renderReportCards(await loadReportCards(tx, req.params.id, students.map((s) => s.id)));
+      return loadReportCards(tx, req.params.id, students.map((s) => s.id));
     });
+    const pdf = await printReportCards(app.deps.db, app.deps.config, cards);
     return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', 'inline; filename="report-cards.pdf"').send(pdf);
   });
 

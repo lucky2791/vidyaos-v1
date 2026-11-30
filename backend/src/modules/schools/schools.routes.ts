@@ -1,10 +1,12 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { authOf, requirePerm, requirePlatform, schoolOf, withTenant } from '../../core/context.js';
-import { notFound, badRequest, conflict } from '../../core/errors.js';
+import { AppError, notFound, badRequest, conflict } from '../../core/errors.js';
 import { audit, isoDate } from '../../core/util.js';
 import { FEE_COLLECTION, provisionSchool } from './schools.service.js';
-import { readLogo } from './branding.js';
+import { logoBytes, logoRow, readLogo } from './branding.js';
+import { putObject, removeObject, storageOf } from '../../core/storage.js';
+import { runtimeConfig } from '../integrations/integrations.service.js';
 import { addressOf, suggest, usable } from './subdomain.js';
 
 const schoolBody = z.object({
@@ -82,11 +84,10 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   // ── Logo: every signed-in person of the school sees it ──────────────────
   app.get('/school/logo', { schema: { tags: ['School'], summary: 'Own school logo as a data URL, or null' } }, async (req) => {
-    schoolOf(req);
-    return withTenant(req, async (tx) => {
-      const [row] = await tx<{ mime: string; data: Buffer }[]>`select mime, data from school_logos where school_id = app_school_id()`;
-      return { logo: row ? `data:${row.mime};base64,${row.data.toString('base64')}` : null };
-    });
+    const schoolId = schoolOf(req);
+    const row = await withTenant(req, (tx) => logoRow(tx, schoolId));
+    const data = await logoBytes(db, app.deps.config, row);
+    return { logo: data ? `data:${row!.mime};base64,${data.toString('base64')}` : null };
   });
 
   app.put('/school/logo', {
@@ -95,16 +96,31 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req) => {
     const schoolId = schoolOf(req);
     const logo = readLogo(req.body.dataUrl);
+    const rc = await runtimeConfig(db, app.deps.config);
+    const storage = storageOf(rc);
+    const key = storage === 'db' ? null : `logos/${schoolId}-${Date.now()}.${logo.mime === 'image/png' ? 'png' : 'jpg'}`;
+    // Outside storage is written before the database, never inside a transaction.
+    if (storage !== 'db') {
+      try {
+        await putObject(rc, storage, key!, logo.data, logo.mime);
+      } catch {
+        throw new AppError(502, 'STORAGE_FAILED', 'The picture could not be saved in the chosen storage. Ask the platform administrator to check it.');
+      }
+    }
+    const old = await withTenant(req, (tx) => logoRow(tx, schoolId));
     await withTenant(req, async (tx) => {
-      await tx`insert into school_logos (school_id, mime, data) values (${schoolId}, ${logo.mime}, ${logo.data})
-        on conflict (school_id) do update set mime = excluded.mime, data = excluded.data, updated_at = now()`;
+      await tx`insert into school_logos (school_id, mime, data, storage, object_key) values (${schoolId}, ${logo.mime}, ${storage === 'db' ? logo.data : null}, ${storage}, ${key})
+        on conflict (school_id) do update set mime = excluded.mime, data = excluded.data, storage = excluded.storage, object_key = excluded.object_key, updated_at = now()`;
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'school.logo_changed', entity: 'school', entityId: schoolId });
     });
+    if (old && old.storage !== 'db' && old.objectKey !== key) await removeObject(rc, old.storage, old.objectKey!).catch(() => {});
     return { ok: true };
   });
 
   app.delete('/school/logo', { preHandler: requirePerm('settings.write'), schema: { tags: ['School'], summary: 'Remove the school logo' } }, async (req) => {
     const schoolId = schoolOf(req);
+    const old = await withTenant(req, (tx) => logoRow(tx, schoolId));
+    if (old && old.storage !== 'db') await removeObject(await runtimeConfig(db, app.deps.config), old.storage, old.objectKey!).catch(() => {});
     await withTenant(req, async (tx) => {
       await tx`delete from school_logos where school_id = ${schoolId}`;
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'school.logo_removed', entity: 'school', entityId: schoolId });

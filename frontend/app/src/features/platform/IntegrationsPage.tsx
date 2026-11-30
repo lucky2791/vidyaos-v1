@@ -12,7 +12,8 @@ const GROUPS = [
   { id: 'mail', title: 'Email', about: 'Password reset codes and welcome emails. Until a provider is chosen they are only written to the server log.', test: true },
   { id: 'razorpay', title: 'Razorpay (online fee payment)', about: 'Each school also has to pick Razorpay in its own Settings. In Razorpay, point the webhook to /api/payments/webhook/razorpay on your domain.', test: true },
   { id: 'push', title: 'Push notifications', about: 'New keys mean every device has to turn notifications on again.', test: false },
-  { id: 'ai', title: 'AI (circular drafts and Ask Vidya)', about: 'Sent to Anthropic: what staff type, the school name for drafts, and class-wise totals (no names) for Ask Vidya. Usage is billed to this key.', test: true },
+  { id: 'storage', title: 'Picture storage (school logos)', about: 'Changing the choice applies to new uploads; pictures already saved stay where they are.', test: true },
+  { id: 'ai', title: 'AI (circular drafts and Ask Vidya)', about: 'Sent to the chosen provider: what staff type, the school name for drafts, and class-wise totals (no names) for Ask Vidya. Usage is billed to this key.', test: true },
 ];
 
 /** Platform admin only: API keys of outside services. */

@@ -1,5 +1,8 @@
 import PDFDocument from 'pdfkit';
-import type { Tx } from '../../core/db.js';
+import type { Config } from '../../config.js';
+import type { Db, Tx } from '../../core/db.js';
+import { getObject, type Storage } from '../../core/storage.js';
+import { runtimeConfig } from '../integrations/integrations.service.js';
 import { badRequest } from '../../core/errors.js';
 import type { SchoolHead } from '../../core/pdfdesign.js';
 import { getSetting } from '../settings/settings.service.js';
@@ -31,11 +34,42 @@ export function readLogo(dataUrl: string): { mime: 'image/png' | 'image/jpeg'; d
   return { mime: png ? 'image/png' : 'image/jpeg', data };
 }
 
-/** Everything a school's letterhead shows: name, contact details, colour and logo. */
-export async function schoolHead(tx: Tx, schoolId: string): Promise<SchoolHead> {
+export interface LogoRow { mime: string; storage: Storage; objectKey: string | null; data: Buffer | null }
+
+export const logoRow = async (tx: Tx, schoolId: string) =>
+  (await tx<LogoRow[]>`select mime, storage, object_key, data from school_logos where school_id = ${schoolId}`)[0] ?? null;
+
+// Outside pictures never change under one key, so they are fetched once.
+const fetched = new Map<string, Buffer>();
+
+/**
+ * The bytes of a logo, wherever it is. Call it outside database transactions. A
+ * storage problem gives null, so that a receipt still prints (with initials).
+ */
+export async function logoBytes(db: Db, config: Config, row: LogoRow | null): Promise<Buffer | null> {
+  if (!row) return null;
+  if (row.storage === 'db') return row.data;
+  const id = `${row.storage}:${row.objectKey}`;
+  const hit = fetched.get(id);
+  if (hit) return hit;
+  try {
+    const data = await getObject(await runtimeConfig(db, config), row.storage, row.objectKey!);
+    if (fetched.size > 500) fetched.clear();
+    fetched.set(id, data);
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+/** Everything a school's letterhead shows. Fill the logo with withLogo() after the transaction. */
+export async function schoolHead(tx: Tx, schoolId: string): Promise<SchoolHead & { logoRow: LogoRow | null }> {
   const [s] = await tx<{ name: string; address: string | null; city: string | null; state: string | null; phone: string | null; email: string | null; board: string | null }[]>`
     select name, address, city, state, phone, email, board from schools where id = ${schoolId}`;
-  const [logo] = await tx<{ data: Buffer }[]>`select data from school_logos where school_id = ${schoolId}`;
   const city = [s!.city, s!.state].filter(Boolean).join(', ') || null;
-  return { ...s!, city, brand: await getSetting(tx, schoolId, 'branding.primary_color'), logo: logo?.data ?? null };
+  return { ...s!, city, brand: await getSetting(tx, schoolId, 'branding.primary_color'), logoRow: await logoRow(tx, schoolId) };
+}
+
+export async function withLogo(db: Db, config: Config, head: SchoolHead & { logoRow?: LogoRow | null }) {
+  head.logo = await logoBytes(db, config, head.logoRow ?? null);
 }

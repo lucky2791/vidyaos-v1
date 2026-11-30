@@ -7,6 +7,7 @@ import { AppError, badRequest } from '../../core/errors.js';
 import { audit } from '../../core/util.js';
 import { sendSms } from '../../jobs/sms.js';
 import { mailReady, sendMail } from '../../jobs/mail.js';
+import { testStorage } from '../../core/storage.js';
 import { checkAiKey } from '../ai/ai.service.js';
 import { FIELDS, encrypt, runtimeConfig, savedValues, type Field } from './integrations.service.js';
 
@@ -93,7 +94,7 @@ export const integrationsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/platform/integrations/test', {
     config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
-    schema: { tags, summary: 'Check a saved key by calling the service', body: z.object({ target: z.enum(['ai', 'razorpay', 'sms', 'mail']), phone: z.string().regex(/^\+?\d{10,15}$/).optional(), email: z.string().email().max(120).optional() }) },
+    schema: { tags, summary: 'Check a saved key by calling the service', body: z.object({ target: z.enum(['ai', 'razorpay', 'sms', 'mail', 'storage']), phone: z.string().regex(/^\+?\d{10,15}$/).optional(), email: z.string().email().max(120).optional() }) },
   }, async (req) => {
     const rc = await runtimeConfig(db, config);
     const { target, phone } = req.body;
@@ -110,6 +111,13 @@ export const integrationsRoutes: FastifyPluginAsyncZod = async (app) => {
       }).catch(() => null);
       if (!res?.ok) throw new AppError(502, 'TEST_FAILED', res ? `Razorpay answered with HTTP ${res.status}.` : 'Razorpay could not be reached.');
       return { message: 'Razorpay accepted the keys.' };
+    }
+    if (target === 'storage') {
+      try {
+        return { message: await testStorage(rc) };
+      } catch (err: any) {
+        throw new AppError(502, 'TEST_FAILED', String(err?.message).slice(0, 160));
+      }
     }
     if (target === 'mail') {
       if (!mailReady(rc)) throw badRequest('Choose a provider, enter the From address and save first.');

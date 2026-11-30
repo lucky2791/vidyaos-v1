@@ -2,7 +2,9 @@ import type { Tx } from '../../core/db.js';
 import { notFound } from '../../core/errors.js';
 import { buildPdf, colourOf, dateText, factBox, INK, letterhead, line, MUTED, signatures, table, tint } from '../../core/pdfdesign.js';
 import { studentResults } from './exams.routes.js';
-import { schoolHead } from '../schools/branding.js';
+import { schoolHead, withLogo } from '../schools/branding.js';
+import type { Config } from '../../config.js';
+import type { Db } from '../../core/db.js';
 
 /** Data for one report card per student. Students without published marks in the exam are left out. */
 export async function loadReportCards(tx: Tx, examId: string, studentIds: string[]) {
@@ -31,6 +33,12 @@ export async function loadReportCards(tx: Tx, examId: string, studentIds: string
 type Card = Awaited<ReturnType<typeof loadReportCards>>[number];
 
 const MARGIN = 44;
+
+/** Fetches the school logo, then draws the cards. Call outside database transactions. */
+export async function printReportCards(db: Db, config: Config, cards: Card[]) {
+  await withLogo(db, config, cards[0]!.school);
+  return renderReportCards(cards);
+}
 
 /** One A4 page per student. */
 export function renderReportCards(cards: Card[]): Promise<Buffer> {

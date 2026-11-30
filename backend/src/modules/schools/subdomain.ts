@@ -1,5 +1,6 @@
 import type { Config } from '../../config.js';
 import type { Db } from '../../core/db.js';
+import { logoBytes, logoRow } from './branding.js';
 
 /**
  * A school's own web address under the platform's domain (BASE_DOMAIN). It only
@@ -30,12 +31,15 @@ export function labelOf(host: string | undefined, baseDomain: string | undefined
 export async function schoolByHost(db: Db, config: Config, host: string | undefined) {
   const label = labelOf(host, config.BASE_DOMAIN);
   if (!label) return null;
-  const [row] = await db.system((tx) => tx<{ id: string; name: string; brandColor: string | null; logo: string | null }[]>`
-    select s.id, s.name,
-      (select value #>> '{}' from settings where school_id = s.id and key = 'branding.primary_color') as brand_color,
-      (select 'data:' || mime || ';base64,' || translate(encode(data, 'base64'), E'\\n', '') from school_logos where school_id = s.id) as logo
-    from schools s where s.subdomain = ${label} and s.status = 'active'`);
-  return row ? { ...row, subdomain: label } : null;
+  const found = await db.system(async (tx) => {
+    const [row] = await tx<{ id: string; name: string; brandColor: string | null }[]>`
+      select s.id, s.name, (select value #>> '{}' from settings where school_id = s.id and key = 'branding.primary_color') as brand_color
+      from schools s where s.subdomain = ${label} and s.status = 'active'`;
+    return row ? { row, logo: await logoRow(tx, row.id) } : null;
+  });
+  if (!found) return null;
+  const data = await logoBytes(db, config, found.logo);
+  return { ...found.row, logo: data ? `data:${found.logo!.mime};base64,${data.toString('base64')}` : null, subdomain: label };
 }
 
 /** The address a school's people use, built like the platform's public address. */

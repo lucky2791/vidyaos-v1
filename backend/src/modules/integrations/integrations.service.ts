@@ -48,6 +48,7 @@ export async function savedValues(tx: Tx, config: Config) {
 export interface Runtime extends Config {
   /** Every saved value by field key (secrets decrypted). */
   keys: Record<string, string | undefined>;
+  AI_PROVIDER: string;
   AI_API_KEY?: string;
   AI_MODEL: string;
   AI_MONTHLY_LIMIT: number;
@@ -61,8 +62,10 @@ export async function runtimeConfig(db: Db, config: Config): Promise<Runtime> {
   const saved = await db.system((tx) => savedValues(tx, config));
   const merged: any = { ...config, keys: Object.fromEntries(saved) };
   for (const f of FIELDS) if (f.env && saved.has(f.key)) merged[f.env] = saved.get(f.key);
-  merged.AI_API_KEY = saved.get('ai.api_key');
-  merged.AI_MODEL = saved.get('ai.model') ?? AI_MODELS[0].value;
+  const provider = saved.get('ai.provider') ?? 'anthropic';
+  merged.AI_PROVIDER = provider;
+  merged.AI_API_KEY = saved.get(provider === 'anthropic' ? 'ai.api_key' : `ai.${provider}_key`);
+  merged.AI_MODEL = provider === 'anthropic' ? saved.get('ai.model') ?? AI_MODELS[0]!.value : saved.get(`ai.${provider}_model`) ?? '';
   merged.AI_MONTHLY_LIMIT = Number(saved.get('ai.monthly_limit') ?? DEFAULT_AI_LIMIT);
   return merged as Runtime;
 }
