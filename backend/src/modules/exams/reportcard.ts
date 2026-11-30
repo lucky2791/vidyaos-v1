@@ -1,5 +1,8 @@
+import { and, between, eq, sql } from 'drizzle-orm';
 import type { Tx } from '../../core/db.js';
 import { notFound } from '../../core/errors.js';
+import { orm } from '../../core/orm.js';
+import { academicYears, attendance, classes, examRemarks, exams, schools, sections, students, users } from '../../db/schema.js';
 import { buildPdf, colourOf, dateText, factBox, INK, letterhead, line, MUTED, signatures, table, tint } from '../../core/pdfdesign.js';
 import { studentResults } from './exams.routes.js';
 import { schoolHead, withLogo } from '../schools/branding.js';
@@ -13,19 +16,29 @@ export async function loadReportCards(tx: Tx, examId: string, studentIds: string
   for (const studentId of studentIds) {
     const result = (await studentResults(tx, studentId)).find((r) => r.examId === examId);
     if (!result) continue;
-    const [student] = await tx<any[]>`
-      select st.first_name, st.last_name, st.admission_no, st.roll_no, c.name as class_name, se.name as section_name, u.name as class_teacher_name,
-        s.name as school_name, s.address as school_address, s.city as school_city, s.phone as school_phone, s.email as school_email,
-        s.id as school_id, y.name as year_name, e.grading, e.published_at,
-        (select remark from exam_remarks r where r.exam_id = e.id and r.student_id = st.id) as remark,
-        (select round(100.0 * count(*) filter (where status in ('P','L','H')) / nullif(count(*), 0), 1) from attendance a
-          where a.student_id = st.id and a.date between y.starts_on and y.ends_on) as attendance_percent
-      from students st join classes c on c.id = st.class_id join sections se on se.id = st.section_id
-      join schools s on s.id = st.school_id join exams e on e.id = ${examId} join academic_years y on y.id = e.academic_year_id
-      left join users u on u.id = se.class_teacher_id
-      where st.id = ${studentId}`;
-    head ??= await schoolHead(tx, student.schoolId);
-    cards.push({ ...student, ...result, school: head });
+    const q = orm(tx);
+    const remark = q.select({ remark: examRemarks.remark }).from(examRemarks)
+      .where(and(eq(examRemarks.examId, exams.id), eq(examRemarks.studentId, students.id)));
+    // Present, late and half days count as attended.
+    const attended = q.select({ percent: sql`round(100.0 * count(*) filter (where ${attendance.status} in ('P','L','H')) / nullif(count(*), 0), 1)` })
+      .from(attendance).where(and(eq(attendance.studentId, students.id), between(attendance.date, academicYears.startsOn, academicYears.endsOn)));
+    const [student] = await q.select({
+      firstName: students.firstName, lastName: students.lastName, admissionNo: students.admissionNo, rollNo: students.rollNo,
+      className: classes.name, sectionName: sections.name, classTeacherName: users.name,
+      schoolName: schools.name, schoolAddress: schools.address, schoolCity: schools.city, schoolPhone: schools.phone, schoolEmail: schools.email,
+      schoolId: schools.id, yearName: academicYears.name, grading: exams.grading, publishedAt: exams.publishedAt,
+      remark: sql<string | null>`${remark}`,
+      attendancePercent: sql<number | null>`${attended}`,
+    }).from(students)
+      .innerJoin(classes, eq(classes.id, students.classId))
+      .innerJoin(sections, eq(sections.id, students.sectionId))
+      .innerJoin(schools, eq(schools.id, students.schoolId))
+      .innerJoin(exams, eq(exams.id, examId))
+      .innerJoin(academicYears, eq(academicYears.id, exams.academicYearId))
+      .leftJoin(users, eq(users.id, sections.classTeacherId))
+      .where(eq(students.id, studentId));
+    head ??= await schoolHead(tx, student!.schoolId);
+    cards.push({ ...student!, ...result, school: head });
   }
   if (!cards.length) throw notFound('Published result');
   return cards;

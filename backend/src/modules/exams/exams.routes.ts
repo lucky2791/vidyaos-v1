@@ -1,34 +1,40 @@
+import { and, asc, count, desc, eq, exists, gt, inArray, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { authOf, requirePerm, schoolOf, withTenant, type AuthContext } from '../../core/context.js';
 import type { Tx } from '../../core/db.js';
 import { badRequest, conflict, forbidden, notFound } from '../../core/errors.js';
+import { orm, type Orm } from '../../core/orm.js';
 import { audit, enqueue } from '../../core/util.js';
+import { academicYears, classes, examMarks, examPapers, exams, gradingSchemes, guardians, sections, students, timetableEntries } from '../../db/schema.js';
 import { CBSE_GRADING, bandProblem, gradeFor, percentOf, type Grading } from './grading.domain.js';
 import { loadReportCards, printReportCards } from './reportcard.js';
 
 const id = z.object({ id: z.string().uuid() });
 
 export async function currentGrading(tx: Tx): Promise<Grading> {
-  const [row] = await tx<Grading[]>`select mode, bands, pass_percent from grading_schemes`;
+  const [row] = await orm(tx).select().from(gradingSchemes);
   if (!row) return CBSE_GRADING;
-  return { mode: row.mode, passPercent: row.passPercent, bands: row.mode === 'cbse' ? CBSE_GRADING.bands : row.bands };
+  const mode = row.mode as Grading['mode'];
+  return { mode, passPercent: row.passPercent, bands: mode === 'cbse' ? CBSE_GRADING.bands : row.bands };
 }
 
 /**
- * SQL condition (section alias se, paper alias p): may the caller enter these marks?
+ * Condition over sections and exam_papers: may the caller enter these marks?
  * Exam managers: always. Teachers: their own class, or a subject they teach in that section.
  */
-const mayEnter = (tx: Tx, a: AuthContext) =>
+const mayEnter = (q: Orm, a: AuthContext) =>
   a.permissions.has('exams.manage')
-    ? tx`true`
-    : tx`(se.class_teacher_id = ${a.userId} or exists (select 1 from timetable_entries t
-        where t.section_id = se.id and t.teacher_id = ${a.userId} and lower(t.subject) = lower(p.subject)))`;
+    ? undefined
+    : or(eq(sections.classTeacherId, a.userId), exists(q.select({ one: sql`1` }).from(timetableEntries).where(and(
+        eq(timetableEntries.sectionId, sections.id),
+        eq(timetableEntries.teacherId, a.userId),
+        sql`lower(${timetableEntries.subject}) = lower(${examPapers.subject})`,
+      ))));
 
 async function examOf(tx: Tx, examId: string) {
   // Locked so publishing cannot happen while marks or subjects are being changed.
-  const [e] = await tx<{ id: string; name: string; status: 'draft' | 'published' }[]>`
-    select id, name, status from exams where id = ${examId} for update`;
+  const [e] = await orm(tx).select({ id: exams.id, name: exams.name, status: exams.status }).from(exams).where(eq(exams.id, examId)).for('update');
   if (!e) throw notFound('Exam');
   return e;
 }
@@ -41,25 +47,41 @@ async function draftExam(tx: Tx, examId: string) {
 
 /** The paper and the section, if both exist, belong together and the caller may enter marks. */
 async function paperAccess(tx: Tx, a: AuthContext, paperId: string, sectionId: string) {
-  const [row] = await tx<{ examId: string; examName: string; status: string; subject: string; maxMarks: number; sectionLabel: string }[]>`
-    select p.exam_id, e.name as exam_name, e.status, p.subject, p.max_marks, c.name || '-' || se.name as section_label
-    from exam_papers p join exams e on e.id = p.exam_id join classes c on c.id = p.class_id
-    join sections se on se.class_id = p.class_id and se.id = ${sectionId}
-    where p.id = ${paperId} and ${mayEnter(tx, a)}`;
+  const q = orm(tx);
+  const [row] = await q.select({
+    examId: examPapers.examId, examName: exams.name, status: exams.status, subject: examPapers.subject, maxMarks: examPapers.maxMarks,
+    sectionLabel: sql<string>`${classes.name} || '-' || ${sections.name}`,
+  }).from(examPapers)
+    .innerJoin(exams, eq(exams.id, examPapers.examId))
+    .innerJoin(classes, eq(classes.id, examPapers.classId))
+    .innerJoin(sections, and(eq(sections.classId, examPapers.classId), eq(sections.id, sectionId)))
+    .where(and(eq(examPapers.id, paperId), mayEnter(q, a)));
   if (!row) throw notFound('Subject for this class');
   return row;
 }
 
+/** Whether any marks are stored for the exam, or for one of its subjects. */
+async function hasMarks(tx: Tx, where: { examId: string } | { paperId: string }) {
+  const [found] = await orm(tx).select({ one: sql`1` }).from(examMarks)
+    .innerJoin(examPapers, eq(examPapers.id, examMarks.paperId))
+    .where('examId' in where ? eq(examPapers.examId, where.examId) : eq(examPapers.id, where.paperId))
+    .limit(1);
+  return !!found;
+}
+
 /** Published results of one student, newest exam first. The caller must already have checked the guardian link. */
 export async function studentResults(tx: Tx, studentId: string) {
-  const rows = await tx<{ examId: string; examName: string; publishedAt: string; grading: Grading; subject: string; maxMarks: number; marks: number | null; absent: boolean }[]>`
-    select e.id as exam_id, e.name as exam_name, e.published_at, e.grading, p.subject, p.max_marks, m.marks, m.absent
-    from exam_marks m join exam_papers p on p.id = m.paper_id join exams e on e.id = p.exam_id
-    where m.student_id = ${studentId} and e.status = 'published'
-    order by e.published_at desc, e.id, p.subject`;
-  const exams = new Map<string, typeof rows>();
-  for (const r of rows) exams.set(r.examId, [...(exams.get(r.examId) ?? []), r] as typeof rows);
-  return [...exams.values()].map((list) => {
+  const rows = await orm(tx).select({
+    examId: exams.id, examName: exams.name, publishedAt: exams.publishedAt, grading: exams.grading,
+    subject: examPapers.subject, maxMarks: examPapers.maxMarks, marks: examMarks.marks, absent: examMarks.absent,
+  }).from(examMarks)
+    .innerJoin(examPapers, eq(examPapers.id, examMarks.paperId))
+    .innerJoin(exams, eq(exams.id, examPapers.examId))
+    .where(and(eq(examMarks.studentId, studentId), eq(exams.status, 'published')))
+    .orderBy(desc(exams.publishedAt), asc(exams.id), asc(examPapers.subject));
+  const byExam = new Map<string, typeof rows>();
+  for (const r of rows) byExam.set(r.examId, [...(byExam.get(r.examId) ?? []), r]);
+  return [...byExam.values()].map((list) => {
     const g = list[0].grading;
     const subjects = list.map((r) => {
       const percent = percentOf(r.marks ?? 0, r.maxMarks)!;
@@ -108,29 +130,33 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
     }
     return withTenant(req, async (tx) => {
       const stored = mode === 'custom' ? bands : [];
-      await tx`insert into grading_schemes (school_id, mode, bands, pass_percent)
-        values (${schoolId}, ${mode}, ${tx.json(stored as any)}, ${passPercent})
-        on conflict (school_id) do update set mode = excluded.mode, bands = excluded.bands, pass_percent = excluded.pass_percent, updated_at = now()`;
+      await orm(tx).insert(gradingSchemes).values({ schoolId, mode, bands: stored, passPercent })
+        .onConflictDoUpdate({ target: gradingSchemes.schoolId, set: { mode, bands: stored, passPercent, updatedAt: sql`now()` } });
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'grading.updated', entity: 'grading', meta: { mode, passPercent } });
       return currentGrading(tx);
     });
   });
 
   app.get('/exams', { preHandler: enter, schema: { tags, summary: 'Exams of the current academic year' } },
-    async (req) => withTenant(req, async (tx) => tx`
-      select e.id, e.name, e.status, e.published_at,
-        (select count(*)::int from exam_papers p where p.exam_id = e.id) as papers
-      from exams e join academic_years y on y.id = e.academic_year_id and y.is_current
-      order by e.created_at desc, e.name`));
+    async (req) => withTenant(req, async (tx) => {
+      const q = orm(tx);
+      return q.select({
+        id: exams.id, name: exams.name, status: exams.status, publishedAt: exams.publishedAt,
+        papers: sql<number>`${q.select({ n: count() }).from(examPapers).where(eq(examPapers.examId, exams.id))}`.mapWith(Number),
+      }).from(exams)
+        .innerJoin(academicYears, and(eq(academicYears.id, exams.academicYearId), eq(academicYears.isCurrent, true)))
+        .orderBy(desc(exams.createdAt), asc(exams.name));
+    }));
 
   app.post('/exams', { preHandler: manage, schema: { tags, summary: 'Create an exam', body: z.object({ name: z.string().trim().min(2).max(60) }) } },
     async (req, reply) => {
       const schoolId = schoolOf(req);
       const row = await withTenant(req, async (tx) => {
-        const [year] = await tx<{ id: string }[]>`select id from academic_years where is_current`;
+        const q = orm(tx);
+        const [year] = await q.select({ id: academicYears.id }).from(academicYears).where(eq(academicYears.isCurrent, true));
         if (!year) throw badRequest('Set a current academic year first.');
-        const [e] = await tx<{ id: string }[]>`insert into exams (school_id, academic_year_id, name)
-          values (${schoolId}, ${year.id}, ${req.body.name}) returning *`;
+        const [row] = await q.insert(exams).values({ schoolId, academicYearId: year.id, name: req.body.name }).returning();
+        const e = row!;
         await log(req, tx, 'exam.created', e.id, { name: req.body.name });
         return e;
       });
@@ -140,9 +166,8 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
   app.delete('/exams/:id', { preHandler: manage, schema: { tags, summary: 'Delete a draft exam with no marks', params: id } },
     async (req) => withTenant(req, async (tx) => {
       const e = await draftExam(tx, req.params.id);
-      const [used] = await tx`select 1 from exam_marks m join exam_papers p on p.id = m.paper_id where p.exam_id = ${e.id} limit 1`;
-      if (used) throw conflict('Marks have been entered for this exam, so it cannot be deleted.');
-      await tx`delete from exams where id = ${e.id}`;
+      if (await hasMarks(tx, { examId: e.id })) throw conflict('Marks have been entered for this exam, so it cannot be deleted.');
+      await orm(tx).delete(exams).where(eq(exams.id, e.id));
       await log(req, tx, 'exam.deleted', e.id, { name: e.name });
       return { ok: true };
     }));
@@ -150,16 +175,24 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/exams/:id', { preHandler: enter, schema: { tags, summary: 'Subjects of an exam, with marking progress per section', params: id } },
     async (req) => withTenant(req, async (tx) => {
       const a = authOf(req);
-      const [exam] = await tx`select id, name, status, published_at from exams where id = ${req.params.id}`;
+      const q = orm(tx);
+      const [exam] = await q.select({ id: exams.id, name: exams.name, status: exams.status, publishedAt: exams.publishedAt }).from(exams).where(eq(exams.id, req.params.id));
       if (!exam) throw notFound('Exam');
-      const sheets = await tx`
-        select p.id as paper_id, p.subject, p.max_marks, p.class_id, c.name as class_name, se.id as section_id, c.name || '-' || se.name as section_label,
-          (select count(*)::int from students st where st.section_id = se.id and st.status = 'active') as total,
-          (select count(*)::int from exam_marks m join students st on st.id = m.student_id
-             where m.paper_id = p.id and st.section_id = se.id and st.status = 'active') as entered
-        from exam_papers p join classes c on c.id = p.class_id join sections se on se.class_id = p.class_id
-        where p.exam_id = ${req.params.id} and ${mayEnter(tx, a)}
-        order by c.grade, c.name, se.name, p.subject`;
+      const inSection = and(eq(students.sectionId, sections.id), eq(students.status, 'active'));
+      const total = q.select({ n: count() }).from(students).where(inSection);
+      const entered = q.select({ n: count() }).from(examMarks)
+        .innerJoin(students, eq(students.id, examMarks.studentId))
+        .where(and(eq(examMarks.paperId, examPapers.id), inSection));
+      const sheets = await q.select({
+        paperId: examPapers.id, subject: examPapers.subject, maxMarks: examPapers.maxMarks, classId: examPapers.classId, className: classes.name,
+        sectionId: sections.id, sectionLabel: sql<string>`${classes.name} || '-' || ${sections.name}`,
+        total: sql<number>`${total}`.mapWith(Number),
+        entered: sql<number>`${entered}`.mapWith(Number),
+      }).from(examPapers)
+        .innerJoin(classes, eq(classes.id, examPapers.classId))
+        .innerJoin(sections, eq(sections.classId, examPapers.classId))
+        .where(and(eq(examPapers.examId, req.params.id), mayEnter(q, a)))
+        .orderBy(asc(classes.grade), asc(classes.name), asc(sections.name), asc(examPapers.subject));
       return { ...exam, sheets };
     }));
 
@@ -178,16 +211,18 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
     return withTenant(req, async (tx) => {
       const exam = await draftExam(tx, req.params.id);
       // Foreign keys skip row-level security, so check the classes belong to this school.
-      const found = await tx`select id from classes where id in ${tx(classIds)}`;
+      const q = orm(tx);
+      const found = await q.select({ id: classes.id }).from(classes).where(inArray(classes.id, classIds));
       if (found.length !== new Set(classIds).size) throw notFound('Class');
       for (const classId of new Set(classIds)) {
         for (const s of subjects) {
-          const [over] = await tx`select 1 from exam_marks m join exam_papers p on p.id = m.paper_id
-            where p.exam_id = ${exam.id} and p.class_id = ${classId} and p.subject = ${s.subject} and m.marks > ${s.maxMarks} limit 1`;
+          const [over] = await q.select({ one: sql`1` }).from(examMarks)
+            .innerJoin(examPapers, eq(examPapers.id, examMarks.paperId))
+            .where(and(eq(examPapers.examId, exam.id), eq(examPapers.classId, classId), eq(examPapers.subject, s.subject), gt(examMarks.marks, s.maxMarks)))
+            .limit(1);
           if (over) throw conflict(`${s.subject}: some marks already entered are higher than ${s.maxMarks}.`);
-          await tx`insert into exam_papers (school_id, exam_id, class_id, subject, max_marks)
-            values (${schoolId}, ${exam.id}, ${classId}, ${s.subject}, ${s.maxMarks})
-            on conflict (exam_id, class_id, subject) do update set max_marks = excluded.max_marks`;
+          await q.insert(examPapers).values({ schoolId, examId: exam.id, classId, subject: s.subject, maxMarks: s.maxMarks })
+            .onConflictDoUpdate({ target: [examPapers.examId, examPapers.classId, examPapers.subject], set: { maxMarks: s.maxMarks } });
         }
       }
       await log(req, tx, 'exam.subjects_updated', exam.id, { classes: classIds.length, subjects: subjects.length });
@@ -197,12 +232,12 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.delete('/exams/papers/:id', { preHandler: manage, schema: { tags, summary: 'Remove a subject that has no marks', params: id } },
     async (req) => withTenant(req, async (tx) => {
-      const [p] = await tx<{ id: string; examId: string }[]>`select id, exam_id from exam_papers where id = ${req.params.id}`;
+      const q = orm(tx);
+      const [p] = await q.select({ id: examPapers.id, examId: examPapers.examId }).from(examPapers).where(eq(examPapers.id, req.params.id));
       if (!p) throw notFound('Subject');
       await draftExam(tx, p.examId);
-      const [used] = await tx`select 1 from exam_marks where paper_id = ${p.id} limit 1`;
-      if (used) throw conflict('Marks have been entered for this subject, so it cannot be removed.');
-      await tx`delete from exam_papers where id = ${p.id}`;
+      if (await hasMarks(tx, { paperId: p.id })) throw conflict('Marks have been entered for this subject, so it cannot be removed.');
+      await q.delete(examPapers).where(eq(examPapers.id, p.id));
       await log(req, tx, 'exam.subject_removed', p.examId);
       return { ok: true };
     }));
@@ -212,12 +247,14 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
     schema: { tags, summary: 'Mark sheet of one subject for one section', params: id, querystring: z.object({ sectionId: z.string().uuid() }) },
   }, async (req) => withTenant(req, async (tx) => {
     const paper = await paperAccess(tx, authOf(req), req.params.id, req.query.sectionId);
-    const students = await tx`
-      select st.id, st.first_name, st.last_name, st.roll_no, st.admission_no, m.marks, coalesce(m.absent, false) as absent
-      from students st left join exam_marks m on m.student_id = st.id and m.paper_id = ${req.params.id}
-      where st.section_id = ${req.query.sectionId} and st.status = 'active'
-      order by st.roll_no nulls last, st.first_name`;
-    return { ...paper, students };
+    const list = await orm(tx).select({
+      id: students.id, firstName: students.firstName, lastName: students.lastName, rollNo: students.rollNo, admissionNo: students.admissionNo,
+      marks: examMarks.marks, absent: sql<boolean>`coalesce(${examMarks.absent}, false)`,
+    }).from(students)
+      .leftJoin(examMarks, and(eq(examMarks.studentId, students.id), eq(examMarks.paperId, req.params.id)))
+      .where(and(eq(students.sectionId, req.query.sectionId), eq(students.status, 'active')))
+      .orderBy(sql`${students.rollNo} nulls last`, asc(students.firstName));
+    return { ...paper, students: list };
   }));
 
   app.put('/exams/papers/:id/marks', {
@@ -236,19 +273,21 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
     return withTenant(req, async (tx) => {
       const paper = await paperAccess(tx, a, req.params.id, sectionId);
       await draftExam(tx, paper.examId);
-      const [fresh] = await tx<{ maxMarks: number }[]>`select max_marks from exam_papers where id = ${req.params.id}`;
-      if (entries.some((e) => !e.absent && e.marks !== null && e.marks > fresh.maxMarks)) throw badRequest(`Marks cannot be more than ${fresh.maxMarks}.`);
+      const q = orm(tx);
+      const [fresh] = await q.select({ maxMarks: examPapers.maxMarks }).from(examPapers).where(eq(examPapers.id, req.params.id));
+      if (entries.some((e) => !e.absent && e.marks !== null && e.marks > fresh!.maxMarks)) throw badRequest(`Marks cannot be more than ${fresh!.maxMarks}.`);
       const ids = entries.map((e) => e.studentId);
-      const inSection = await tx`select id from students where id in ${tx(ids)} and section_id = ${sectionId} and status = 'active'`;
+      const inSection = await q.select({ id: students.id }).from(students)
+        .where(and(inArray(students.id, ids), eq(students.sectionId, sectionId), eq(students.status, 'active')));
       if (inSection.length !== new Set(ids).size) throw badRequest('Some students do not belong to this section.');
       for (const e of entries) {
         if (!e.absent && e.marks === null) {
-          await tx`delete from exam_marks where paper_id = ${req.params.id} and student_id = ${e.studentId}`;
+          await q.delete(examMarks).where(and(eq(examMarks.paperId, req.params.id), eq(examMarks.studentId, e.studentId)));
           continue;
         }
-        await tx`insert into exam_marks (paper_id, student_id, school_id, marks, absent, entered_by)
-          values (${req.params.id}, ${e.studentId}, ${schoolId}, ${e.absent ? null : e.marks}, ${e.absent}, ${a.userId})
-          on conflict (paper_id, student_id) do update set marks = excluded.marks, absent = excluded.absent, entered_by = excluded.entered_by, updated_at = now()`;
+        const entry = { marks: e.absent ? null : e.marks, absent: e.absent, enteredBy: a.userId };
+        await q.insert(examMarks).values({ paperId: req.params.id, studentId: e.studentId, schoolId, ...entry })
+          .onConflictDoUpdate({ target: [examMarks.paperId, examMarks.studentId], set: { ...entry, updatedAt: sql`now()` } });
       }
       await log(req, tx, 'exam.marks_saved', paper.examId, { subject: paper.subject, section: paper.sectionLabel, count: entries.length });
       return { saved: entries.length };
@@ -261,11 +300,14 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req, reply) => {
     const a = authOf(req);
     const cards = await withTenant(req, async (tx) => {
-      const [section] = await tx`select id from sections where id = ${req.query.sectionId}
-        and ${a.permissions.has('exams.manage') ? tx`true` : tx`class_teacher_id = ${a.userId}`}`;
+      const q = orm(tx);
+      const [section] = await q.select({ id: sections.id }).from(sections)
+        .where(and(eq(sections.id, req.query.sectionId), a.permissions.has('exams.manage') ? undefined : eq(sections.classTeacherId, a.userId)));
       if (!section) throw notFound('Section');
-      const students = await tx<{ id: string }[]>`select id from students where section_id = ${req.query.sectionId} and status = 'active' order by roll_no nulls last, first_name`;
-      return loadReportCards(tx, req.params.id, students.map((s) => s.id));
+      const list = await q.select({ id: students.id }).from(students)
+        .where(and(eq(students.sectionId, req.query.sectionId), eq(students.status, 'active')))
+        .orderBy(sql`${students.rollNo} nulls last`, asc(students.firstName));
+      return loadReportCards(tx, req.params.id, list.map((s) => s.id));
     });
     const pdf = await printReportCards(app.deps.db, app.deps.config, cards);
     return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', 'inline; filename="report-cards.pdf"').send(pdf);
@@ -275,13 +317,14 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req) => withTenant(req, async (tx) => {
       const schoolId = schoolOf(req);
       const exam = await draftExam(tx, req.params.id);
-      const parents = await tx<{ id: string }[]>`
-        select distinct g.user_id as id from exam_marks m join exam_papers p on p.id = m.paper_id
-        join guardians g on g.student_id = m.student_id where p.exam_id = ${exam.id}`;
-      const [any] = await tx`select 1 from exam_marks m join exam_papers p on p.id = m.paper_id where p.exam_id = ${exam.id} limit 1`;
-      if (!any) throw badRequest('Enter marks before publishing.');
+      const q = orm(tx);
+      const parents = await q.selectDistinct({ id: guardians.userId }).from(examMarks)
+        .innerJoin(examPapers, eq(examPapers.id, examMarks.paperId))
+        .innerJoin(guardians, eq(guardians.studentId, examMarks.studentId))
+        .where(eq(examPapers.examId, exam.id));
+      if (!(await hasMarks(tx, { examId: exam.id }))) throw badRequest('Enter marks before publishing.');
       const grading = await currentGrading(tx);
-      await tx`update exams set status = 'published', published_at = now(), grading = ${tx.json(grading as any)} where id = ${exam.id}`;
+      await q.update(exams).set({ status: 'published', publishedAt: sql`now()`, grading }).where(eq(exams.id, exam.id));
       if (parents.length) {
         await enqueue(tx, schoolId, 'notify', {
           userIds: parents.map((p) => p.id), kind: 'exam.published', title: `${exam.name} results are out`,
@@ -296,7 +339,7 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req) => withTenant(req, async (tx) => {
       const exam = await examOf(tx, req.params.id);
       if (exam.status !== 'published') throw conflict('This exam is not published.');
-      await tx`update exams set status = 'draft', published_at = null, grading = null where id = ${exam.id}`;
+      await orm(tx).update(exams).set({ status: 'draft', publishedAt: null, grading: null }).where(eq(exams.id, exam.id));
       await log(req, tx, 'exam.unpublished', exam.id, { name: exam.name });
       return { ok: true };
     }));
