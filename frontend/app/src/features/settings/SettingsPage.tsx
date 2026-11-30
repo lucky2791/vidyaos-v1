@@ -9,6 +9,7 @@ import { Alert, Badge, Button, Card, ErrorState, Field, Input, Select, SkeletonL
 import { Page } from '@/layout/Shell';
 import { PaymentAccount } from './PaymentAccount';
 import { Branding } from './Branding';
+import { WebAddress } from './WebAddress';
 
 interface Setting { key: string; group: string; label: string; help: string; input: 'text' | 'number' | 'boolean' | 'select' | 'color' | 'money'; options?: { value: string; label: string }[]; default: unknown; value: unknown; isDefault: boolean }
 
@@ -24,7 +25,7 @@ export default function SettingsPage() {
     <Page title="Settings" sub="School profile and the rules VidyaOS follows for this school">
       <div className="stack">
         <Tabs value={f.tab as any} onChange={(v) => setF({ tab: v })} items={[{ value: 'preferences', label: 'Preferences' }, { value: 'profile', label: 'School profile' }, ...(can('settings.write') ? [{ value: 'payments', label: 'Online payments' }] : [])]} />
-        {f.tab === 'profile' ? <div className="stack">{can('settings.write') && <Branding />}<SchoolProfile /></div> : f.tab === 'payments' && can('settings.write') ? <PaymentAccount /> : <Preferences />}
+        {f.tab === 'profile' ? <div className="stack">{can('settings.write') && <><Branding /><WebAddress /></>}<SchoolProfile /></div> : f.tab === 'payments' && can('settings.write') ? <PaymentAccount /> : <Preferences />}
       </div>
     </Page>
   );

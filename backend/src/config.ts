@@ -40,6 +40,8 @@ const schema = z.object({
   SUBSCRIPTION_GRACE_DAYS: z.coerce.number().int().min(0).max(90).default(15),
   /** Show /api/docs on a production server. */
   API_DOCS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /** Schools' own addresses are <name>.BASE_DOMAIN, e.g. vidyaos.in (or localhost on one computer). */
+  BASE_DOMAIN: z.string().regex(/^[a-z0-9.-]+$/i).optional(),
   JWT_ACCESS_TTL: z.string().default('15m'),
   REFRESH_TTL_DAYS: z.coerce.number().int().default(30),
 

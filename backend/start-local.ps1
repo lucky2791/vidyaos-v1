@@ -62,6 +62,8 @@ if (-not $UseEnv) {
     $env:BACKUP_DIR = $backups
     # School registration can be tried without real money (demo database only).
     $env:SIGNUP_TEST_PAYMENTS = 'true'
+    # School addresses like http://kvp.localhost:4173 work on this computer (not from other devices).
+    $env:BASE_DOMAIN = 'localhost'
     # Parents can try paying a fee with the test gateway (demo database only).
     $env:FEE_TEST_PAYMENTS = 'true'
 
@@ -112,6 +114,9 @@ if ($Lan) {
     $env:PUBLIC_APP_URL = $url
     $env:CORS_ORIGINS = $url
 }
+
+# Links the app builds (school addresses, webhooks) use the address it is served on.
+if (-not $UseEnv) { $env:PUBLIC_APP_URL = $url }
 
 # The demo database is for testing: the login page lists its accounts, also on the network.
 # With the real database neither those accounts nor an OTP are ever shown on screen.

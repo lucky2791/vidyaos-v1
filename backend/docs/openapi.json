@@ -1295,6 +1295,50 @@
         }
       }
     },
+    "/api/school/web-address": {
+      "get": {
+        "summary": "Own web address, if one was chosen",
+        "tags": [
+          "School"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "put": {
+        "summary": "Create, change or remove the school's web address",
+        "tags": [
+          "School"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "subdomain": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 30
+                  }
+                },
+                "required": [
+                  "subdomain"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/school": {
       "get": {
         "summary": "Own school profile",
@@ -8029,6 +8073,45 @@
         "tags": [
           "Platform console"
         ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/public/school-brand": {
+      "get": {
+        "summary": "Name, logo and colour of the school whose address was opened, or null",
+        "tags": [
+          "Public (website)"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/public/domain-allowed": {
+      "get": {
+        "summary": "Is this a school address of this platform",
+        "tags": [
+          "Public (website)"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 253
+            },
+            "in": "query",
+            "name": "domain",
+            "required": true
+          }
+        ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Default Response"

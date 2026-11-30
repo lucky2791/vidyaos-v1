@@ -123,6 +123,7 @@ With `RUN_WORKER_IN_PROCESS=true`, one process does everything. When you run the
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Live payments. Webhook URL: `https://DOMAIN/api/payments/webhook/razorpay`, event `payment.captured`. |
 | `MOCK_GATEWAY_SECRET` | Signing key for the test gateway |
 | `TRUST_PROXY` | Which proxy may pass on the caller's address. Default `loopback` (proxy on the same server). Docker with Caddy: `loopback,uniquelocal`. A hosting platform with one proxy in front: `1`. If this is wrong, either all users share one sign-in limit or callers can fake their address. |
+| `BASE_DOMAIN` | Domain under which schools get their own address (`<name>.BASE_DOMAIN`). Needs a wildcard DNS record and certificates; `deploy/Caddyfile` issues them on demand. Not tried on a real server. |
 | `API_DOCS` | `true` shows `/api/docs` on a production server (default hidden). |
 | `SUBSCRIPTION_GRACE_DAYS` | Days of full use after a school's plan ends (default 15); then read-only. |
 | `REQUIRE_PLATFORM_2FA` | `true`: platform admins must switch on two-step sign-in (under My account) before using the console. Recommended in production. |

@@ -11,6 +11,12 @@ const { LAN_TLS_KEY: key, LAN_TLS_CERT: cert } = process.env;
 // When SITE_PROXY is set, the public website is served on this same address.
 const site = process.env.SITE_PROXY;
 const api = process.env.VITE_API_PROXY ?? 'http://localhost:4000';
+// A school's own address (<name>.BASE_DOMAIN) opens the app, never the public website.
+const base = process.env.BASE_DOMAIN?.toLowerCase();
+const isSchoolHost = (host = '') => {
+  const name = host.toLowerCase().replace(/:\d+$/, '');
+  return !!base && name.endsWith(`.${base}`) && name !== `www.${base}`;
+};
 const https = key && cert ? { key: readFileSync(key), cert: readFileSync(cert) } : undefined;
 
 /**
@@ -29,7 +35,7 @@ export default defineConfig({
     port: 4173,
     https,
     // The website's addresses come first, so its demo form is not taken for the API.
-    proxy: { ...(site ? { [WEBSITE_PATHS.source]: { target: site, changeOrigin: false, xfwd: true } } : {}), '/api': { target: api, changeOrigin: false, xfwd: true } },
+    proxy: { ...(site ? { [WEBSITE_PATHS.source]: { target: site, changeOrigin: false, xfwd: true, bypass: (req: { headers: { host?: string } }) => (isSchoolHost(req.headers.host) ? '/index.html' : undefined) } } : {}), '/api': { target: api, changeOrigin: false, xfwd: true } },
   },
   build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 900 },
   plugins: [
@@ -51,7 +57,7 @@ export default defineConfig({
       configurePreviewServer(server) {
         server.middlewares.use((req, res, next) => {
           // Website pages are passed on to the website, which has its own headers.
-          if (!site || !WEBSITE_PATHS.test(req.url ?? '')) res.setHeader('Content-Security-Policy', cspHeader);
+          if (!site || isSchoolHost(req.headers.host) || !WEBSITE_PATHS.test(req.url ?? '')) res.setHeader('Content-Security-Policy', cspHeader);
           next();
         });
       },

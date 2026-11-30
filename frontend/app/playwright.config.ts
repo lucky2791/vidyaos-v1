@@ -25,8 +25,8 @@ export default defineConfig({
     { name: 'mobile', use: { ...devices['Pixel 7'], launchOptions } },
   ],
   webServer: [
-    { command: 'npm run dev', cwd: '../../backend', env: { AUTH_RATE_LIMIT_PER_MIN: '1000', PORT: '4100', HOST: '127.0.0.1', SIGNUP_TEST_PAYMENTS: 'true', FEE_TEST_PAYMENTS: 'true' }, url: 'http://127.0.0.1:4100/api/health', reuseExistingServer: false, timeout: 60_000 },
+    { command: 'npm run dev', cwd: '../../backend', env: { AUTH_RATE_LIMIT_PER_MIN: '1000', PORT: '4100', HOST: '127.0.0.1', SIGNUP_TEST_PAYMENTS: 'true', FEE_TEST_PAYMENTS: 'true', BASE_DOMAIN: 'localhost', PUBLIC_APP_URL: 'http://localhost:4273' }, url: 'http://127.0.0.1:4100/api/health', reuseExistingServer: false, timeout: 60_000 },
     // NODE_ENV=production, otherwise the build has no service worker.
-    { command: 'npx vite build --outDir dist-e2e && npx vite preview --port 4273 --strictPort --outDir dist-e2e --bypass-lock', env: { NODE_ENV: 'production', VITE_API_PROXY: 'http://127.0.0.1:4100', VITE_DEMO_MODE: 'true', LAN_TLS_KEY: '', LAN_TLS_CERT: '' }, url: 'http://localhost:4273', reuseExistingServer: false, timeout: 180_000 },
+    { command: 'npx vite build --outDir dist-e2e && npx vite preview --port 4273 --strictPort --outDir dist-e2e --bypass-lock', env: { NODE_ENV: 'production', BASE_DOMAIN: 'localhost', VITE_API_PROXY: 'http://127.0.0.1:4100', VITE_DEMO_MODE: 'true', LAN_TLS_KEY: '', LAN_TLS_CERT: '' }, url: 'http://localhost:4273', reuseExistingServer: false, timeout: 180_000 },
   ],
 });

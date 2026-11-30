@@ -5,6 +5,7 @@ import { hashPassword, normalizePhone } from '../auth/auth.service.js';
 import { runtimeConfig } from '../integrations/integrations.service.js';
 import { gstPercent, provisionOrder, quote, signupGateway, type Plan } from './signup.service.js';
 import { FEE_COLLECTION } from '../schools/schools.service.js';
+import { schoolByHost } from '../schools/subdomain.js';
 
 /**
  * Used by the public website: no sign-in. Amounts come from the plans on the
@@ -41,6 +42,17 @@ export const signupRoutes: FastifyPluginAsyncZod = async (app) => {
     const plans = await tx<Plan[]>`select key, name, tagline, features, price_paise, min_yearly_paise, student_limit, trial_days, self_serve, popular, sort
       from plans where is_public order by sort, name`;
     return { plans, gstPercent: await gstPercent(tx) };
+  });
+
+  app.get('/public/school-brand', { schema: { tags, ...open, summary: 'Name, logo and colour of the school whose address was opened, or null' } }, async (req) => {
+    const school = await schoolByHost(db, config, req.headers.host);
+    return { school: school ? { name: school.name, subdomain: school.subdomain, color: school.brandColor, logo: school.logo } : null };
+  });
+
+  // Asked by the web server before it gets a certificate for an address (Caddy on-demand TLS).
+  app.get('/public/domain-allowed', { schema: { tags, ...open, summary: 'Is this a school address of this platform', querystring: z.object({ domain: z.string().max(253) }) } }, async (req) => {
+    if (!(await schoolByHost(db, config, req.query.domain))) throw notFound('Domain');
+    return { ok: true };
   });
 
   app.get('/public/plans', { schema: { tags, ...open, summary: 'Plans shown on the website' } }, async (_req, reply) => {

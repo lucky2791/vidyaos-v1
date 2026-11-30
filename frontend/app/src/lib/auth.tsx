@@ -8,7 +8,7 @@ export interface Me {
   user: { id: string; name: string; email: string | null; phone: string | null; designation: string | null; lastLoginAt: string | null; twoStep?: boolean };
   role: { key: string; name: string };
   permissions: string[];
-  school: { id: string; name: string; code: string; city: string | null; board: string; address?: string | null; phone?: string | null; email?: string | null } | null;
+  school: { id: string; name: string; code: string; city: string | null; board: string; address?: string | null; phone?: string | null; email?: string | null; subdomain?: string | null } | null;
   settings: Record<string, any> | null;
   /** Online fee payment was chosen but the school's Razorpay account is not connected yet. */
   paymentSetupPending?: boolean;

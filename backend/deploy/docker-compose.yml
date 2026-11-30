@@ -26,6 +26,7 @@ services:
       # Caddy reaches the app over Docker's private network.
       TRUST_PROXY: loopback,uniquelocal
       PUBLIC_APP_URL: https://${DOMAIN}
+      BASE_DOMAIN: ${DOMAIN}
       CORS_ORIGINS: https://${DOMAIN}
 
   worker:

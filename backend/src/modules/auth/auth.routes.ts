@@ -8,6 +8,7 @@ import {
   REFRESH_COOKIE, changePassword, createSession, loadMe, passwordLogin, requestOtp, revokeSession, rotateSession,
   verifyOtp, hashToken, resetPasswordByOtp, type LoginResult,
 } from './auth.service.js';
+import { schoolByHost } from '../schools/subdomain.js';
 import { checkSecondStep, hasTwoFactor, setTwoFactor, startSetup } from './twofactor.service.js';
 
 const profile = z.object({
@@ -23,6 +24,8 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db, config } = app.deps;
   const secure = config.NODE_ENV === 'production';
   const tags = ['Auth'];
+  /** On a school's own address, sign-in picks the account of that school. */
+  const schoolFor = async (req: FastifyRequest, asked?: string) => asked ?? (await schoolByHost(db, config, req.headers.host))?.id;
   const failures = new FailedLogins();
   const strict = { rateLimit: { max: config.NODE_ENV === 'test' ? 10_000 : config.AUTH_RATE_LIMIT_PER_MIN, timeWindow: '1 minute' } };
 
@@ -91,7 +94,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
       body: z.object({ identifier: z.string().min(3).max(120), password: z.string().min(1).max(200), schoolId: z.string().uuid().optional() }),
       response: { 200: loginResponse },
     },
-  }, async (req, reply) => finish(req, reply, await passwordLogin(db, failures, req.body.identifier, req.body.password, req.body.schoolId)));
+  }, async (req, reply) => finish(req, reply, await passwordLogin(db, failures, req.body.identifier, req.body.password, await schoolFor(req, req.body.schoolId))));
 
   app.post('/auth/otp/request', {
     config: strict,
@@ -109,7 +112,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
       body: z.object({ phone: z.string().min(10).max(16), code: z.string().regex(/^\d{4,6}$/), schoolId: z.string().uuid().optional() }),
       response: { 200: loginResponse },
     },
-  }, async (req, reply) => finish(req, reply, await verifyOtp(db, req.body.phone, req.body.code, req.body.schoolId)));
+  }, async (req, reply) => finish(req, reply, await verifyOtp(db, req.body.phone, req.body.code, await schoolFor(req, req.body.schoolId))));
 
   app.post('/auth/refresh', {
     schema: { tags, security: [], summary: 'Get a new access token (uses the httpOnly refresh cookie)', response: { 200: z.object({ accessToken: z.string(), tokenType: z.literal('Bearer') }) } },

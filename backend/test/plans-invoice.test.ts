@@ -90,9 +90,10 @@ describe('tax invoices for plan payments', () => {
     const pdf = await app.inject({ method: 'GET', url: `/api/subscription/invoices/${list[0].id}.pdf`, headers: { authorization: `Bearer ${admin}` } });
     expect(pdf.statusCode).toBe(200);
     expect(pdf.rawPayload.subarray(0, 4).toString()).toBe('%PDF');
-    // Another school cannot read it.
-    const otherAdmin = (await owner.sql<{ email: string }[]>`select u.email from users u join roles r on r.id = u.role_id join schools s on s.id = u.school_id where r.key = 'school_admin' and s.name like 'Gomti%' limit 1`)[0];
-    if (otherAdmin) expect((await call(await login(otherAdmin.email), 'GET', `/api/subscription/invoices/${list[0].id}.pdf`)).status).toBe(404);
+    // Another school cannot read it. (A token is made directly: other tests change passwords.)
+    const [other] = await owner.sql<{ id: string }[]>`select u.id from users u join roles r on r.id = u.role_id join schools s on s.id = u.school_id
+      where r.key = 'school_admin' and u.status = 'active' and s.status = 'active' and s.id <> ${kvp} limit 1`;
+    expect((await call((await getApp()).jwt.sign({ sub: other!.id }), 'GET', `/api/subscription/invoices/${list[0].id}.pdf`)).status).toBe(404);
     await app.close();
   });
 });

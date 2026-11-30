@@ -36,4 +36,4 @@ Plan states, from `schools.paid_until` (`src/core/subscription.ts`):
 
 ## Still missing
 
-Automatic renewal or mandates, reminders by SMS or email (in-app and push reminders are sent 7 days and 1 day before, the day after, and at read-only), GST tax invoices and credit notes (needs the company's GSTIN), refunds, per-feature plan gating, proration.
+Automatic renewal or mandates, reminders by SMS or email (in-app and push reminders are sent 7 days and 1 day before, the day after, and at read-only), credit notes, refunds, proration. Tax invoices are issued only once the company GSTIN is saved, and need an accountant's check. Plans can leave out modules (Plans & sales).

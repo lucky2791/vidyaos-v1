@@ -58,4 +58,11 @@
 
 - Late online payments are noted for review; plan reminders; daily clean-up of old data; API docs off in production (`API_DOCS`); school data download (Settings → School profile). No migration.
 
+## 30 Nov 2026 — quality, plan modules, invoices, school look and address
+
+- **Migrations:** 020 (plan modules, platform invoices), 021 (school logos), 022 (school subdomain).
+- **Quality:** lint in both folders; `backend/check.ps1` runs every check; `deploy/github-actions.yml` is ready but not switched on; Content Security Policy on production.
+- **Plans:** a plan can leave out modules (default: none). Tax invoices for plan payments once a GSTIN is saved under Plans & sales; have an accountant check the format.
+- **Schools:** own logo and colour on screens, fee documents, report cards and printed lists; own web address `<name>.BASE_DOMAIN` (needs wildcard DNS and certificates on a real server).
+
 Add an entry for each change: what changed, why, migration steps, and how it was verified.

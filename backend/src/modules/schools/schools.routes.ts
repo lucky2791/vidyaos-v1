@@ -1,10 +1,11 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { authOf, requirePerm, requirePlatform, schoolOf, withTenant } from '../../core/context.js';
-import { notFound } from '../../core/errors.js';
+import { notFound, badRequest, conflict } from '../../core/errors.js';
 import { audit, isoDate } from '../../core/util.js';
 import { FEE_COLLECTION, provisionSchool } from './schools.service.js';
 import { readLogo } from './branding.js';
+import { addressOf, suggest, usable } from './subdomain.js';
 
 const schoolBody = z.object({
   name: z.string().min(3).max(120),
@@ -109,6 +110,40 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'school.logo_removed', entity: 'school', entityId: schoolId });
     });
     return { ok: true };
+  });
+
+  // ── The school's own web address ────────────────────────────────────────
+  const addressView = async (schoolId: string) => db.system(async (tx) => {
+    const [s] = await tx<{ subdomain: string | null; name: string; city: string | null }[]>`select subdomain, name, city from schools where id = ${schoolId}`;
+    let suggestion = suggest(s!.name, s!.city);
+    if (suggestion && !s!.subdomain) {
+      const [taken] = await tx`select 1 from schools where subdomain = ${suggestion}`;
+      if (taken) suggestion = '';
+    }
+    return { subdomain: s!.subdomain, url: s!.subdomain ? addressOf(app.deps.config, s!.subdomain) : null, baseDomain: app.deps.config.BASE_DOMAIN ?? null, suggestion };
+  });
+
+  app.get('/school/web-address', { preHandler: requirePerm('settings.write'), schema: { tags: ['School'], summary: 'Own web address, if one was chosen' } },
+    async (req) => addressView(schoolOf(req)));
+
+  app.put('/school/web-address', {
+    preHandler: requirePerm('settings.write'),
+    config: { rateLimit: { max: app.deps.config.NODE_ENV === 'test' ? 10_000 : 20, timeWindow: '10 minutes' } },
+    schema: { tags: ['School'], summary: 'Create, change or remove the school\'s web address', body: z.object({ subdomain: z.string().trim().toLowerCase().max(30).nullable() }) },
+  }, async (req) => {
+    const schoolId = schoolOf(req);
+    const name = req.body.subdomain;
+    if (name !== null && !usable(name)) throw badRequest('Use 3 to 30 letters, digits or hyphens. Some names are reserved.');
+    await withTenant(req, async (tx) => {
+      try {
+        await tx`update schools set subdomain = ${name} where id = ${schoolId}`;
+      } catch (err: any) {
+        if (err?.code === '23505') throw conflict('Another school already uses this name. Try another.');
+        throw err;
+      }
+      await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'school.web_address', entity: 'school', entityId: schoolId, meta: { subdomain: name } });
+    });
+    return addressView(schoolId);
   });
 
   // ── School admin: own school profile ────────────────────────────────────

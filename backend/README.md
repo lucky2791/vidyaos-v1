@@ -162,6 +162,14 @@ It also includes about 140 days of attendance, monthly invoices since April, abo
 
 ---
 
+## Checking everything
+
+`powershell -ExecutionPolicy Bypass -File .\backend\check.ps1` runs lint, type checks, API tests and builds (add `-Browser` for the browser tests). Set `DATABASE_URL` and `DATABASE_URL_APP` to a local database first: the tests erase it.
+
+## School web addresses
+
+A school picks a short name under Settings → School profile and signs in at `<name>.BASE_DOMAIN`. With `start-local.ps1` that is `http://<name>.localhost:4173`, on this computer only.
+
 ## Project layout
 
 ```

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import { useEffect } from 'react';
 import { Check, Monitor, Moon, Sun } from 'lucide-react';
+import { useApi } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
 
 const POINTS = ['Attendance that works offline', 'Fees, online payment and receipts', 'Parent and teacher app'];
@@ -8,6 +10,11 @@ const POINTS = ['Attendance that works offline', 'Fees, online payment and recei
 export function AuthLayout({ headline, children, wide }: { headline: string; children: ReactNode; wide?: boolean }) {
   const theme = useTheme();
   const ThemeIcon = theme.theme === 'dark' ? Moon : theme.theme === 'light' ? Sun : Monitor;
+  // On a school's own address the sign-in page carries the school's name, logo and colour.
+  const school = useApi<{ school: { name: string; logo: string | null; color: string | null } | null }>(['school-brand', window.location.hostname], '/public/school-brand', undefined, { staleTime: 60_000 }).data?.school;
+  useEffect(() => {
+    if (school?.color) document.documentElement.style.setProperty('--brand', school.color);
+  }, [school?.color]);
   return (
     <div className={`auth ${wide ? 'auth-wide' : ''}`}>
       <button type="button" className="btn btn-ghost btn-icon auth-theme" onClick={theme.cycle} aria-label={`${theme.label}. Change theme`} title={theme.label}><ThemeIcon /></button>
@@ -29,7 +36,13 @@ export function AuthLayout({ headline, children, wide }: { headline: string; chi
 
         <main className="auth-form">
           <div className="auth-card">
-            <img className="logo" src="/icons/logo-full.png" alt="VidyaOS — Smart School Management System" />
+            {school ? (
+              <div className="auth-school">
+                {school.logo && <img src={school.logo} alt="" />}
+                <div className="n">{school.name}</div>
+                <div className="tiny muted">Powered by VidyaOS</div>
+              </div>
+            ) : <img className="logo" src="/icons/logo-full.png" alt="VidyaOS — Smart School Management System" />}
             {children}
           </div>
         </main>
