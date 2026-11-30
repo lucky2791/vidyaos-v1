@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 /**
  * "Watch demo": the 45-second introduction video in a popup. The video is fetched
  * only when asked for. Close with the button, the Escape key or a click outside.
- * Made by scripts/intro-video.mjs (captions, no sound).
+ * Made by scripts/intro-video.mjs (captions and background music).
  */
 export function WatchDemo({ className = 'btn-light' }: { className?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -36,8 +36,10 @@ export function WatchDemo({ className = 'btn-light' }: { className?: string }) {
           </div>
           <div className="aspect-video bg-slate-100">
             {open && (
-              <video className="h-full w-full" src="/screens/intro.webm" poster="/screens/intro-poster.jpg" controls autoPlay muted playsInline
-                aria-label="Introduction to VidyaOS: dashboard, attendance, fees, the parent app, circulars and exams, with captions">
+              <video className="h-full w-full" src="/screens/intro.webm" poster="/screens/intro-poster.jpg" controls autoPlay playsInline
+                // A browser that will not start with sound starts it silently; the sound button turns it on.
+                onCanPlay={(e) => { const v = e.currentTarget; if (v.paused && v.currentTime === 0) v.play().catch(() => { v.muted = true; void v.play().catch(() => {}); }); }}
+                aria-label="Introduction to VidyaOS: dashboard, attendance, fees, the parent app, circulars and exams, with captions and background music">
                 This browser cannot play the video.
               </video>
             )}
