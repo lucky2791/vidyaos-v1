@@ -3,6 +3,9 @@ import { badRequest, notFound } from '../../core/errors.js';
 import { addDays, enqueue, formatINR, todayIn } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
 import { balanceOf } from '../fees/fees.domain.js';
+import { eq } from 'drizzle-orm';
+import { orm } from '../../core/orm.js';
+import { guardians, invoices, paymentReversals, payments } from '../../db/schema.js';
 
 export interface ReversalInput {
   paymentId: string;
@@ -26,40 +29,42 @@ export function checkReversal(p: { gateway: string | null; method: string }, r: 
  * records it here.
  */
 export async function reversePayment(tx: Tx, schoolId: string, r: ReversalInput) {
-  const [found] = await tx<{ invoiceId: string }[]>`select invoice_id from payments where id = ${r.paymentId}`;
+  const q = orm(tx);
+  const [found] = await q.select({ invoiceId: payments.invoiceId }).from(payments).where(eq(payments.id, r.paymentId));
   if (!found) throw notFound('Payment');
   // The bill is locked first, in the same order as when a payment is recorded.
-  const [inv] = await tx<any[]>`select * from invoices where id = ${found.invoiceId} for update`;
-  const [p] = await tx<any[]>`select * from payments where id = ${r.paymentId} for update`;
+  const [bill] = await q.select().from(invoices).where(eq(invoices.id, found.invoiceId)).for('update');
+  const inv = bill!;
+  const [p] = await q.select().from(payments).where(eq(payments.id, r.paymentId)).for('update');
   if (!p) throw notFound('Payment');
 
   checkReversal(p, r);
 
   const s = await getSettings(tx, schoolId, ['school.timezone', 'fees.grace_days']);
   const today = todayIn(s['school.timezone']);
-  await tx`
-    insert into payment_reversals (school_id, payment_id, invoice_id, student_id, amount_paise, method, gateway, gateway_payment_id, reference,
-      receipt_no, received_by, paid_at, kind, reason, refund_method, refund_reference, reversed_by, reversed_on)
-    values (${schoolId}, ${p.id}, ${p.invoiceId}, ${p.studentId}, ${p.amountPaise}, ${p.method}, ${p.gateway}, ${p.gatewayPaymentId}, ${p.reference},
-      ${p.receiptNo}, ${p.receivedBy}, ${p.paidAt}, ${r.kind}, ${r.reason}, ${r.kind === 'refunded' ? r.refundMethod! : null},
-      ${r.kind === 'refunded' ? r.refundReference ?? null : null}, ${r.userId}, ${today})`;
-  await tx`delete from payments where id = ${p.id}`;
+  await q.insert(paymentReversals).values({
+    schoolId, paymentId: p.id, invoiceId: p.invoiceId, studentId: p.studentId, amountPaise: p.amountPaise, method: p.method, gateway: p.gateway,
+    gatewayPaymentId: p.gatewayPaymentId, reference: p.reference, receiptNo: p.receiptNo, receivedBy: p.receivedBy, paidAt: p.paidAt,
+    kind: r.kind, reason: r.reason, refundMethod: r.kind === 'refunded' ? r.refundMethod! : null,
+    refundReference: r.kind === 'refunded' ? r.refundReference ?? null : null, reversedBy: r.userId, reversedOn: today,
+  });
+  await q.delete(payments).where(eq(payments.id, p.id));
 
   const paid = Math.max(0, inv.paidPaise - p.amountPaise);
   const owed = balanceOf({ ...inv, paidPaise: paid });
   // A bill that never carried a late fee goes back to due: the daily job then applies the school's rule.
   const late = today > addDays(inv.dueDate, s['fees.grace_days']) && inv.lateFeePaise > 0;
   const status = owed === 0 ? 'paid' : late ? 'overdue' : paid > 0 ? 'partial' : 'due';
-  await tx`update invoices set paid_paise = ${paid}, status = ${status} where id = ${inv.id}`;
+  await q.update(invoices).set({ paidPaise: paid, status }).where(eq(invoices.id, inv.id));
 
-  const guardians = await tx<{ userId: string }[]>`select user_id from guardians where student_id = ${p.studentId}`;
-  if (guardians.length) {
+  const parents = await q.select({ userId: guardians.userId }).from(guardians).where(eq(guardians.studentId, p.studentId));
+  if (parents.length) {
     await enqueue(tx, schoolId, 'notify', {
-      userIds: guardians.map((g) => g.userId), kind: 'fee',
+      userIds: parents.map((g) => g.userId), kind: 'fee',
       title: `Receipt ${p.receiptNo} ${r.kind === 'refunded' ? 'refunded' : 'cancelled'}`,
       body: `${formatINR(p.amountPaise)} for ${inv.number}: ${r.kind === 'bounced' ? 'the cheque bounced' : r.kind === 'refunded' ? 'the amount was returned' : 'the entry was a mistake'}.`,
       link: '/fees',
     });
   }
-  return { invoiceId: inv.id as string, receiptNo: p.receiptNo as string, amountPaise: p.amountPaise as number };
+  return { invoiceId: inv.id, receiptNo: p.receiptNo, amountPaise: p.amountPaise };
 }

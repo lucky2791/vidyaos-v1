@@ -5,6 +5,9 @@ import { cashfreeGateway, mockGateway, razorpayGateway } from '../fees/gateways.
 import type { Runtime } from '../integrations/integrations.service.js';
 import { provisionSchool } from '../schools/schools.service.js';
 import { issueInvoice } from '../schools/taxinvoice.js';
+import { eq } from 'drizzle-orm';
+import { orm } from '../../core/orm.js';
+import { plans, platformSettings, schools, signupOrders } from '../../db/schema.js';
 
 export type Cycle = 'monthly' | 'yearly' | 'trial';
 
@@ -14,7 +17,7 @@ export interface Plan {
 }
 
 export const gstPercent = async (tx: Tx) => {
-  const [row] = await tx<{ value: string }[]>`select value from platform_settings where key = 'billing.gst_percent'`;
+  const [row] = await orm(tx).select({ value: platformSettings.value }).from(platformSettings).where(eq(platformSettings.key, 'billing.gst_percent'));
   const n = Number(row?.value ?? 18);
   return Number.isFinite(n) && n >= 0 && n <= 40 ? n : 18;
 };
@@ -52,7 +55,7 @@ export async function freeCode(tx: Tx, name: string, city: string) {
   const base = `${letters(name).map((w) => w[0]).join('').slice(0, 5) || 'SCH'}-${(letters(city).join('') || 'IN').slice(0, 3)}`.padEnd(4, 'X');
   for (let n = 0; n < 200; n++) {
     const code = n ? `${base}-${n + 1}` : base;
-    const [taken] = await tx`select 1 from schools where code = ${code}`;
+    const [taken] = await orm(tx).select({ id: schools.id }).from(schools).where(eq(schools.code, code));
     if (!taken) return code;
   }
   throw new AppError(409, 'CONFLICT', 'Could not choose a school code. Please contact us.');
@@ -75,10 +78,11 @@ export function academicYear(today = todayIn('Asia/Kolkata')) {
  * the browser and the payment webhook may both report the same payment.
  */
 export async function provisionOrder(tx: Tx, orderId: string, paymentId: string | null) {
-  const [order] = await tx<any[]>`select * from signup_orders where id = ${orderId} for update`;
+  const q = orm(tx);
+  const [order] = await q.select().from(signupOrders).where(eq(signupOrders.id, orderId)).for('update');
   if (!order) throw new AppError(404, 'NOT_FOUND', 'Order not found.');
   if (order.status === 'provisioned') {
-    const [school] = await tx<{ code: string; name: string }[]>`select code, name from schools where id = ${order.schoolId}`;
+    const [school] = await q.select({ code: schools.code, name: schools.name }).from(schools).where(eq(schools.id, order.schoolId!));
     return { schoolName: school?.name ?? order.school.name, schoolCode: school?.code ?? '', adminEmail: order.adminEmail };
   }
   const code = await freeCode(tx, order.school.name, order.school.city);
@@ -88,12 +92,13 @@ export async function provisionOrder(tx: Tx, orderId: string, paymentId: string 
     academicYear: academicYear(),
   });
   const today = todayIn('Asia/Kolkata');
-  const [plan] = await tx<{ trialDays: number }[]>`select trial_days from plans where key = ${order.planKey}`;
+  const [plan] = await q.select({ trialDays: plans.trialDays }).from(plans).where(eq(plans.key, order.planKey));
   const paidUntil = order.cycle === 'yearly' ? addMonths(today, 12) : order.cycle === 'monthly' ? addMonths(today, 1)
     : new Date(Date.parse(`${today}T00:00:00Z`) + plan!.trialDays * 86_400_000).toISOString().slice(0, 10);
-  await tx`update schools set paid_until = ${paidUntil} where id = ${created.schoolId}`;
-  await tx`update signup_orders set status = 'provisioned', school_id = ${created.schoolId}, gateway_payment_id = ${paymentId},
-    paid_at = ${order.amountPaise > 0 ? new Date() : null} where id = ${order.id}`;
+  await q.update(schools).set({ paidUntil }).where(eq(schools.id, created.schoolId));
+  await q.update(signupOrders)
+    .set({ status: 'provisioned', schoolId: created.schoolId, gatewayPaymentId: paymentId, paidAt: order.amountPaise > 0 ? new Date() : null })
+    .where(eq(signupOrders.id, order.id));
   if (order.amountPaise > 0 && paymentId) {
     await issueInvoice(tx, {
       schoolId: created.schoolId, source: 'signup', sourceId: order.id, basePaise: order.basePaise, gstPaise: order.gstPaise, paymentId, test: order.gateway === 'mock',
@@ -105,5 +110,5 @@ export async function provisionOrder(tx: Tx, orderId: string, paymentId: string 
     text: `Hello ${order.adminName},\n\n${order.school.name} has been created on VidyaOS.\nSchool code: ${code}\nSign in with this email address and the password you chose.\n\nEthersoftex Pvt Ltd\n+91 91707 04141`,
   });
   await audit(tx, null, { schoolId: created.schoolId, userId: created.adminUserId, action: 'platform.signup_completed', entity: 'school', entityId: created.schoolId, meta: { plan: order.planKey, cycle: order.cycle, amountPaise: order.amountPaise } });
-  return { schoolName: order.school.name as string, schoolCode: code, adminEmail: order.adminEmail as string };
+  return { schoolName: order.school.name as string, schoolCode: code, adminEmail: order.adminEmail };
 }
