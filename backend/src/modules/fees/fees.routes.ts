@@ -204,8 +204,8 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
   const paymentFilters = z.object({ from: isoDate.optional(), to: isoDate.optional(), method: z.string().optional(), q: z.string().max(80).optional() });
   const schoolZone = async (tx: any, req: any) => (await getSettings(tx, schoolOf(req), ['school.timezone']))['school.timezone'] as string;
   const paymentWhere = (tx: any, q: z.infer<typeof paymentFilters>, tz: string) => tx`true
-    ${q.from ? tx`and (p.paid_at at time zone ${tz})::date >= ${q.from}` : tx``}
-    ${q.to ? tx`and (p.paid_at at time zone ${tz})::date <= ${q.to}` : tx``}
+    ${q.from ? tx`and p.paid_at >= (${q.from}::date::timestamp at time zone ${tz})` : tx``}
+    ${q.to ? tx`and p.paid_at < ((${q.to}::date + 1)::timestamp at time zone ${tz})` : tx``}
     ${q.method ? tx`and p.method = ${q.method}` : tx``}
     ${q.q ? tx`and (p.receipt_no ilike ${'%' + q.q + '%'} or st.first_name || ' ' || st.last_name ilike ${'%' + q.q + '%'} or st.admission_no ilike ${'%' + q.q + '%'})` : tx``}`;
   const paymentCols = (tx: any) => tx`
