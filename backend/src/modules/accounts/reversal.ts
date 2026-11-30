@@ -13,6 +13,13 @@ export interface ReversalInput {
   userId: string;
 }
 
+export function checkReversal(p: { gateway: string | null; method: string }, r: { kind: string; refundMethod?: string }) {
+  // Money taken through a gateway did arrive, so it can only be given back.
+  if (p.gateway && r.kind !== 'refunded') throw badRequest('An online payment can only be marked as refunded.');
+  if (r.kind === 'bounced' && p.method !== 'cheque') throw badRequest('Only a cheque payment can bounce.');
+  if (r.kind === 'refunded' && !r.refundMethod) throw badRequest('Choose how the money was returned.');
+}
+
 /**
  * Takes a payment back: it moves to payment_reversals and the bill is owed again.
  * Nothing is sent to a payment gateway; the school returns the money itself and
@@ -26,10 +33,7 @@ export async function reversePayment(tx: Tx, schoolId: string, r: ReversalInput)
   const [p] = await tx<any[]>`select * from payments where id = ${r.paymentId} for update`;
   if (!p) throw notFound('Payment');
 
-  // Money taken through a gateway did arrive, so it can only be given back.
-  if (p.gateway && r.kind !== 'refunded') throw badRequest('An online payment can only be marked as refunded.');
-  if (r.kind === 'bounced' && p.method !== 'cheque') throw badRequest('Only a cheque payment can bounce.');
-  if (r.kind === 'refunded' && !r.refundMethod) throw badRequest('Choose how the money was returned.');
+  checkReversal(p, r);
 
   const s = await getSettings(tx, schoolId, ['school.timezone', 'fees.grace_days']);
   const today = todayIn(s['school.timezone']);

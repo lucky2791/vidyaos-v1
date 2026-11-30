@@ -78,7 +78,8 @@ function useInvoiceSaver(inv: any, onClose: () => void) {
       void qc.invalidateQueries({ queryKey: ['invoices'] });
       void qc.invalidateQueries({ queryKey: ['dashboard'] });
       void qc.invalidateQueries({ queryKey: ['payments'] });
-      toast.ok(success);
+      // The school may require an administrator's approval first.
+      toast.ok(r.pending ? 'Sent to an administrator for approval' : success);
       onClose();
       return r;
     } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }

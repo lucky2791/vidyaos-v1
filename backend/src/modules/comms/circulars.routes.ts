@@ -27,7 +27,8 @@ export const circularsRoutes: FastifyPluginAsyncZod = async (app) => {
     const items = await tx`
       select c.id, c.title, left(c.body, 220) as preview, c.audience, c.class_ids, c.priority, c.published_at, u.name as author, r.read_at,
         ${a.permissions.has('circulars.write') ? tx`(select count(*)::int from circular_reads cr where cr.circular_id = c.id)` : tx`null::int`} as read_count,
-        (select coalesce(array_agg(cl.name order by cl.grade), '{}') from classes cl where cl.id = any(c.class_ids)) as class_names
+        (select coalesce(array_agg(cl.name order by cl.grade), '{}') from classes cl where cl.id = any(c.class_ids))
+          || (select coalesce(array_agg(cl.name || '-' || se.name order by cl.grade, se.name), '{}') from sections se join classes cl on cl.id = se.class_id where se.id = any(c.section_ids)) as class_names
       from ${from} where ${where} order by c.published_at desc limit ${q.pageSize} offset ${offsetOf(q)}`;
     return { items, total, unread, page: q.page, pageSize: q.pageSize };
   }));
@@ -36,7 +37,8 @@ export const circularsRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req) => withTenant(req, async (tx) => {
       const a = authOf(req);
       const [c] = await tx<any[]>`
-        select c.*, u.name as author, (select coalesce(array_agg(cl.name order by cl.grade), '{}') from classes cl where cl.id = any(c.class_ids)) as class_names
+        select c.*, u.name as author, (select coalesce(array_agg(cl.name order by cl.grade), '{}') from classes cl where cl.id = any(c.class_ids))
+          || (select coalesce(array_agg(cl.name || '-' || se.name order by cl.grade, se.name), '{}') from sections se join classes cl on cl.id = se.class_id where se.id = any(c.section_ids)) as class_names
         from circulars c left join users u on u.id = c.created_by where c.id = ${req.params.id} and ${visibleTo(tx, a)}`;
       if (!c) throw notFound('Circular');
       await tx`insert into circular_reads (circular_id, user_id, school_id) values (${c.id}, ${a.userId}, ${c.schoolId}) on conflict do nothing`;

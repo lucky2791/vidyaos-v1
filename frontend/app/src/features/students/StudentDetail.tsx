@@ -11,6 +11,7 @@ import { Avatar, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Se
 import { Page } from '@/layout/Shell';
 import { StudentForm } from './StudentForm';
 import Certificates from './Certificates';
+import StudentNotes from './StudentNotes';
 import StudentFees from '../fees/StudentFees';
 import { MonthCalendar } from '../attendance/MonthCalendar';
 
@@ -62,6 +63,7 @@ export default function StudentDetail() {
             </Card>
             <Guardians student={s} />
             {can('students.write') && <Certificates student={s} />}
+            <StudentNotes studentId={s.id} />
             <Card title="This academic year">
               <div className="grid grid-4" style={{ gap: 10 }}>
                 {[['Present', a.present, 'ok'], ['Absent', a.absent, 'bad'], ['Late', a.late, 'warn'], ['Half day', a.halfDay, 'info']].map(([k, v, t]) => (

@@ -63,6 +63,8 @@ import { websiteRoutes } from './modules/platform/website.routes.js';
 import { accountsRoutes } from './modules/accounts/accounts.routes.js';
 import { studentFeesRoutes } from './modules/fees/studentfees.routes.js';
 import { lifecycleRoutes } from './modules/students/lifecycle.routes.js';
+import { controlsRoutes } from './modules/accounts/controls.routes.js';
+import { teacherRoutes } from './modules/teachers/teacher.routes.js';
 import { platformAccountsRoutes } from './modules/platform/accounts.routes.js';
 
 export const API_VERSION = '1.0.0';
@@ -203,7 +205,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   const modules = [
     authRoutes, schoolsRoutes, settingsRoutes, usersRoutes, academicsRoutes, studentsRoutes,
     attendanceRoutes, feesRoutes, paymentsRoutes, circularsRoutes, notificationsRoutes,
-    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes, dataExportRoutes, accountsRoutes, platformAccountsRoutes, studentFeesRoutes, lifecycleRoutes,
+    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes, dataExportRoutes, accountsRoutes, platformAccountsRoutes, studentFeesRoutes, lifecycleRoutes, controlsRoutes, teacherRoutes,
   ];
   for (const m of modules) await app.register(m, { prefix: '/api' });
 

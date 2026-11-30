@@ -20,7 +20,10 @@ export const visibleSections = (tx: Tx, a: AuthContext, section: 'se.id' | 'a.se
   teachesOnly(a)
     ? tx`${tx.unsafe(section)} in (
         select id from sections where class_teacher_id = ${a.userId}
-        union select section_id from timetable_entries where teacher_id = ${a.userId})`
+        union select section_id from timetable_entries where teacher_id = ${a.userId}
+        union select section_id from substitutions where teacher_id = ${a.userId}
+          -- Today by the school's clock, not the server's.
+          and on_date = (now() at time zone coalesce((select value #>> '{}' from settings where key = 'school.timezone'), 'Asia/Kolkata'))::date)`
     : tx`true`;
 
 const FEE_KEYS = ['duePaise', 'overduePaise', 'invoices'] as const;

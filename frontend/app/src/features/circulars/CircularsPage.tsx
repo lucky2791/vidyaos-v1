@@ -43,7 +43,7 @@ export default function CircularsPage() {
           <span className="row-wrap mt-4" style={{ gap: 6 }}>
             <span className="tiny muted">{mobile ? timeAgo(c.publishedAt) : fmtDateTime(c.publishedAt)}{c.author ? ` · ${c.author}` : ''}</span>
             {c.priority !== 'normal' && <Badge tone={PRIORITY_TONE[c.priority]}>{c.priority}</Badge>}
-            {writer && <Badge>{c.audience === 'classes' ? c.classNames.join(', ') : AUDIENCE_LABEL[c.audience]}</Badge>}
+            {writer && <Badge>{c.audience === 'classes' || c.audience === 'sections' ? c.classNames.join(', ') : AUDIENCE_LABEL[c.audience]}</Badge>}
             {writer && c.readCount !== null && <Badge tone="info">{c.readCount} read</Badge>}
           </span>
         </span>

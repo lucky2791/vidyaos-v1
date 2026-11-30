@@ -97,4 +97,10 @@
 - Section-wise promotion with students held back, passing out and undo; transfer, bonafide and character certificates; identity cards; admit cards.
 - Aadhaar numbers are not stored. Compare the transfer certificate with the board's required format. No student photographs yet: cards have a box for one.
 
+## 30 Nov 2026 — owner and teacher controls
+
+- **Migration:** 028 (approvals, cash closings, section notices, report card remarks, student notes, substitutions).
+- Optional administrator approval for concessions and reversals; daily cash closing; daily summary email; class teacher notices, remarks and notes; substitute teachers who can mark the covered section that day; optional parent messaging for subject teachers.
+- Not included: homework attachments or hand-in record, co-scholastic grades.
+
 Add an entry for each change: what changed, why, migration steps, and how it was verified.

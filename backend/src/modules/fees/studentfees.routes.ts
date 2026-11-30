@@ -3,7 +3,8 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js';
 import type { Tx } from '../../core/db.js';
-import { badRequest, notFound } from '../../core/errors.js';
+import { badRequest, forbidden, notFound } from '../../core/errors.js';
+import { needsApproval } from '../accounts/controls.js';
 import { assertOwned } from '../../core/ownership.js';
 import { audit, isoDate, parseCsv, todayIn } from '../../core/util.js';
 import { buildPdf, colourOf, dateTimeText, factBox, letterhead, line, money, MUTED, signatures, table } from '../../core/pdfdesign.js';
@@ -79,6 +80,7 @@ export const studentFeesRoutes: FastifyPluginAsyncZod = async (app) => {
     const b = req.body;
     if (b.kind === 'percent' && b.value > 100) throw badRequest('A percentage cannot be more than 100.');
     const row = await withTenant(req, async (tx) => {
+      if (await needsApproval(tx, req, 'discount')) throw forbidden('In your school only an administrator can give a standing concession.');
       await studentOf(tx, req.params.id);
       if (b.feeHeadId) await assertOwned(tx, 'fee_heads', [b.feeHeadId], 'Fee head');
       await tx`delete from student_concessions where student_id = ${req.params.id} and fee_head_id is not distinct from ${b.feeHeadId}`;

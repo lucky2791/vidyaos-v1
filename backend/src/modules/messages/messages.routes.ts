@@ -4,13 +4,19 @@ import { authOf, requirePerm, schoolOf, withTenant, type AuthContext } from '../
 import type { Tx } from '../../core/db.js';
 import { forbidden, notFound } from '../../core/errors.js';
 import { enqueue } from '../../core/util.js';
+import { getSettings } from '../settings/settings.service.js';
 
 const id = z.object({ id: z.string().uuid() });
 export const messageBody = z.object({ body: z.string().trim().min(1).max(2000) });
 
 /** Principals and admins see every thread; a class teacher only their own students. */
-const scopeOf = (tx: Tx, a: AuthContext) =>
-  a.permissions.has('attendance.mark_any') ? tx`true` : tx`se.class_teacher_id = ${a.userId}`;
+async function scopeOf(tx: Tx, a: AuthContext) {
+  if (a.permissions.has('attendance.mark_any')) return { where: tx`true` };
+  const s = await getSettings(tx, a.schoolId!, ['messages.subject_teachers']);
+  return { where: s['messages.subject_teachers']
+    ? tx`(se.class_teacher_id = ${a.userId} or se.id in (select section_id from timetable_entries where teacher_id = ${a.userId}))`
+    : tx`se.class_teacher_id = ${a.userId}` };
+}
 
 /** The latest 200 messages, oldest first, and marks the thread read. The caller must already have checked access. */
 export async function readThread(tx: Tx, a: AuthContext, schoolId: string, studentId: string) {
@@ -56,7 +62,7 @@ export const messagesRoutes: FastifyPluginAsyncZod = async (app) => {
     const [st] = await tx<{ id: string; name: string; sectionLabel: string }[]>`
       select st.id, trim(st.first_name || ' ' || st.last_name) as name, c.name || '-' || se.name as section_label
       from students st join sections se on se.id = st.section_id join classes c on c.id = se.class_id
-      where st.id = ${studentId} and ${scopeOf(tx, a)}`;
+      where st.id = ${studentId} and ${(await scopeOf(tx, a)).where}`;
     if (!st) throw notFound('Student');
     return st;
   }
@@ -67,6 +73,7 @@ export const messagesRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req) => withTenant(req, async (tx) => {
     const a = authOf(req);
     const q = req.query.q;
+    const scope = await scopeOf(tx, a);
     return tx`
       select st.id as student_id, trim(st.first_name || ' ' || st.last_name) as name, c.name || '-' || se.name as section_label,
         last.body as last_body, last.created_at as last_at,
@@ -74,7 +81,7 @@ export const messagesRoutes: FastifyPluginAsyncZod = async (app) => {
            and m.created_at > coalesce((select last_read_at from message_reads r where r.student_id = st.id and r.user_id = ${a.userId}), '-infinity')) as unread
       from students st join sections se on se.id = st.section_id join classes c on c.id = se.class_id
       left join lateral (select body, created_at from messages m where m.student_id = st.id order by created_at desc limit 1) last on true
-      where ${scopeOf(tx, a)} and st.status = 'active'
+      where ${scope.where} and st.status = 'active'
         and ${q ? tx`(st.first_name || ' ' || st.last_name) ilike ${'%' + q + '%'}` : tx`last.created_at is not null`}
       order by last.created_at desc nulls last, st.first_name limit 50`;
   }));

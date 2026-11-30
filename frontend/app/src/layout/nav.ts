@@ -65,6 +65,7 @@ function allNav(auth: Auth): NavItem[] {
       : { to: '/home', label: c('transport.drive') ? 'My bus trips' : 'Home', icon: c('transport.drive') ? Bus : Home, group: 'Overview' },
     c('reports.read') && { to: '/ask', label: 'Ask Vidya', icon: Sparkles, group: 'Overview' },
     { to: '/notifications', label: 'Notifications', icon: Bell, group: 'Overview', badge: 'notifications' },
+    c('attendance.mark') && !c('attendance.mark_any') && { to: '/my-class', label: 'My class', icon: Users, group: 'School' },
     c('students.read') && { to: '/students', label: 'Students', icon: GraduationCap, group: 'School' },
     c('attendance.read') && { to: '/attendance', label: 'Attendance', icon: CalendarCheck, group: 'School' },
     c('academics.read') && { to: '/timetable', label: 'Timetable', icon: CalendarClock, group: 'School' },

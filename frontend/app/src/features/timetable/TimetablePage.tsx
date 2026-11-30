@@ -9,6 +9,7 @@ import { Alert, Button, Card, Empty, ErrorState, Field, Input, Modal, Segmented,
 import { Page } from '@/layout/Shell';
 import { SectionSelect, useClasses } from '../shared';
 import { ChildSwitcher, useChild } from '../parent/common';
+import Substitutes from './Substitutes';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const todayDay = () => Math.min(6, Math.max(1, new Date().getDay() || 1)); // Sunday shows Monday
@@ -117,7 +118,8 @@ function StaffTimetable() {
   const q = useApi<Week>(['timetable', view, view === 'mine' ? '' : sectionId], path);
   const [slot, setSlot] = useState<Slot | null>(null);
   const [editingPeriods, setEditingPeriods] = useState(false);
-  const periodsButton = manage && <Button icon={<Clock />} onClick={() => setEditingPeriods(true)}>Bell timings</Button>;
+  const [covering, setCovering] = useState(false);
+  const periodsButton = manage && <div className="row"><Button onClick={() => setCovering(true)}>Substitutes</Button><Button icon={<Clock />} onClick={() => setEditingPeriods(true)}>Bell timings</Button></div>;
 
   return (
     <Page title="Timetable" sub={view === 'mine' ? 'My teaching week' : 'Class week'} actions={periodsButton}>
@@ -134,6 +136,7 @@ function StaffTimetable() {
       </div>
       {slot && <SlotForm sectionId={sectionId} slot={slot} onClose={() => setSlot(null)} />}
       {editingPeriods && <PeriodsForm onClose={() => setEditingPeriods(false)} />}
+      {covering && <Substitutes onClose={() => setCovering(false)} />}
     </Page>
   );
 }

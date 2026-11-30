@@ -11,8 +11,9 @@ import { Alert, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Sel
 import { DataTable, type Column } from '@/ui/DataTable';
 import { Page } from '@/layout/Shell';
 import { ClassSelect } from '../shared';
+import { Approvals, CashClosing } from './Controls';
 
-type Tab = 'daybook' | 'entries' | 'statement' | 'heads' | 'ageing' | 'registers';
+type Tab = 'daybook' | 'entries' | 'statement' | 'heads' | 'ageing' | 'registers' | 'cash' | 'approvals';
 type FP = { f: Record<string, string>; setF: (p: Record<string, string>) => void };
 type Row = Record<string, any>;
 
@@ -23,6 +24,8 @@ export default function AccountsPage() {
     ? [{ value: 'daybook', label: 'Day book' }, { value: 'entries', label: 'Income & expense' }, { value: 'statement', label: 'Fee statement' },
       { value: 'heads', label: 'Fee heads' }, { value: 'ageing', label: 'Dues by age' }, { value: 'registers', label: 'Registers' }]
     : [{ value: 'entries', label: 'Income & expense' }];
+  if (can('fees.collect') || can('reports.read')) tabs.push({ value: 'cash', label: 'Cash closing' });
+  if (can('fees.write') || can('settings.write')) tabs.push({ value: 'approvals', label: 'Approvals' });
   const tab = (tabs.find((t) => t.value === f.tab)?.value ?? tabs[0]!.value) as Tab;
   return (
     <Page title="Accounts" sub="Day book, expenses, statements and registers">
@@ -34,6 +37,8 @@ export default function AccountsPage() {
         {tab === 'heads' && <Heads f={f} setF={setF} />}
         {tab === 'ageing' && <Ageing f={f} setF={setF} />}
         {tab === 'registers' && <Registers f={f} setF={setF} />}
+        {tab === 'cash' && <CashClosing canClose={can('fees.collect')} />}
+        {tab === 'approvals' && <Approvals />}
       </div>
     </Page>
   );

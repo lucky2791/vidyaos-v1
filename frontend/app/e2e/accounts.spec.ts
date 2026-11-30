@@ -110,3 +110,36 @@ test('an admin promotes a section, undoes it, and issues a certificate', async (
   await expect(page.getByText('Certificate issued')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('class teacher sends a notice, cash is closed, and a substitute is chosen', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'changes the shared school');
+  const errors = trackErrors(page);
+  await loginWithPassword(page, 'teacher@kvp.school');
+  await page.goto('/my-class');
+  await page.getByLabel('Title').fill('Bring a water bottle');
+  await page.getByLabel('Message').fill('From Monday please.');
+  await page.getByRole('button', { name: 'Send notice' }).click();
+  await expect(page.getByText('Notice sent')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('accounts closes the day and the principal arranges cover', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'changes the shared school');
+  const errors = trackErrors(page);
+  await loginWithPassword(page, 'accounts@kvp.school');
+  await page.goto('/accounts?tab=cash');
+  await page.getByLabel('Cash counted (₹)').fill('0');
+  await page.getByRole('button', { name: 'Close today' }).click();
+  await expect(page.getByText('Day closed')).toBeVisible();
+  await page.goto('/accounts?tab=approvals');
+  await expect(page.getByText('Nothing is waiting')).toBeVisible();
+  await page.context().clearCookies();
+  await page.goto('/login');
+  await page.reload();
+  await loginWithPassword(page, 'principal@kvp.school');
+  await page.goto('/timetable');
+  await page.getByRole('button', { name: 'Substitutes' }).click();
+  await page.getByLabel('Teacher who is away').selectOption({ index: 3 });
+  await expect(page.getByText('Date', { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});

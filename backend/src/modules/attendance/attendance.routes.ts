@@ -12,11 +12,14 @@ import { visibleSections } from '../students/students.access.js';
 const status = z.enum(['P', 'A', 'L', 'H']);
 
 /** Sections the caller may mark: own sections, or all with attendance.mark_any. */
-async function assertSectionAccess(tx: Tx, req: FastifyRequest, sectionId: string) {
+const covers = async (tx: Tx, userId: string, sectionId: string, date: string) =>
+  (await tx`select 1 from substitutions where teacher_id = ${userId} and section_id = ${sectionId} and on_date = ${date}`).length > 0;
+
+async function assertSectionAccess(tx: Tx, req: FastifyRequest, sectionId: string, date: string) {
   const a = authOf(req);
   const [s] = await tx<{ classTeacherId: string | null }[]>`select class_teacher_id from sections where id = ${sectionId}`;
   if (!s) throw notFound('Section');
-  if (!can(a, 'attendance.mark_any') && s.classTeacherId !== a.userId) throw forbidden('You can only mark attendance for your own sections.');
+  if (!can(a, 'attendance.mark_any') && s.classTeacherId !== a.userId && !(await covers(tx, a.userId, sectionId, date))) throw forbidden('You can only mark attendance for your own sections.');
 }
 
 export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -40,7 +43,7 @@ export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
         (select count(*)::int from attendance at where at.section_id = se.id and at.date = ${date} and at.status in ('P','L','H')) as present,
         (select count(*)::int from attendance at where at.section_id = se.id and at.date = ${date} and at.status = 'A') as absent
       from sections se join classes c on c.id = se.class_id left join users u on u.id = se.class_teacher_id
-      where ${mineOnly ? tx`se.class_teacher_id = ${a.userId}` : tx`true`}
+      where ${mineOnly ? tx`(se.class_teacher_id = ${a.userId} or se.id in (select section_id from substitutions where teacher_id = ${a.userId} and on_date = ${date}))` : tx`true`}
       order by c.grade, se.name`;
     return { date, holiday: holiday?.name ?? null, sections };
   }));
@@ -56,7 +59,7 @@ export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
     const date = req.query.date ?? today;
     const [section] = await tx`select se.id, se.name, c.name as class_name, se.class_teacher_id from sections se join classes c on c.id = se.class_id where se.id = ${req.query.sectionId} and ${visibleSections(tx, a)}`;
     if (!section) throw notFound('Section');
-    const ownSection = section.classTeacherId === a.userId;
+    const ownSection = section.classTeacherId === a.userId || (await covers(tx, a.userId, section.id, date));
     const rule = editRule(date, today, s['attendance.edit_window_days'], can(a, 'attendance.mark_any'));
     const canEdit = rule.ok && (can(a, 'attendance.mark_any') || (ownSection && can(a, 'attendance.mark')));
     const [holiday] = await tx`select name from holidays where date = ${date}`;
@@ -93,7 +96,7 @@ export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
         const [done] = await tx`select 1 from attendance where client_op_id = ${opId} limit 1`;
         if (done) return { saved: entries.length, newlyAbsent: 0, duplicate: true };
       }
-      await assertSectionAccess(tx, req, sectionId);
+      await assertSectionAccess(tx, req, sectionId, date);
       const s = await getSettings(tx, schoolId, ['school.timezone', 'attendance.edit_window_days', 'attendance.notify_parent_on_absent']);
       const rule = editRule(date, todayIn(s['school.timezone']), s['attendance.edit_window_days'], can(a, 'attendance.mark_any'));
       if (!rule.ok) throw forbidden(rule.reason);

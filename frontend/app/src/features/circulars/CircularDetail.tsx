@@ -45,7 +45,7 @@ export default function CircularDetail() {
         <Card className="span-2">
           <div className="row-wrap" style={{ gap: 6 }}>
             {c.priority !== 'normal' && <Badge tone={PRIORITY_TONE[c.priority]}>{c.priority}</Badge>}
-            <Badge>{c.audience === 'classes' ? c.classNames.join(', ') : AUDIENCE_LABEL[c.audience]}</Badge>
+            <Badge>{c.audience === 'classes' || c.audience === 'sections' ? c.classNames.join(', ') : AUDIENCE_LABEL[c.audience]}</Badge>
           </div>
           <h2 className="mt-12" style={{ fontSize: 21 }}>{c.title}</h2>
           <div className="small muted mt-4">{fmtDateTime(c.publishedAt)}{c.author ? ` · ${c.author}` : ''}</div>

@@ -9,8 +9,7 @@ import { loadReceipt, renderReceiptPdf } from './receipt.js';
 import { withLogo } from '../schools/branding.js';
 import { loadInvoicePdf, renderInvoicePdf } from './invoicepdf.js';
 import { getSettings } from '../settings/settings.service.js';
-import { addDays, todayIn } from '../../core/util.js';
-import { statusOf } from './fees.domain.js';
+import { needsApproval, requestApproval, rupeeText, setDiscount } from '../accounts/controls.js';
 
 const id = z.object({ id: z.string().uuid() });
 const frequency = z.enum(['monthly', 'quarterly', 'annual', 'one_time']);
@@ -150,16 +149,18 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
     preHandler: write,
     schema: { tags, summary: 'Apply a discount / concession', params: id, body: z.object({ amountPaise: z.number().int().min(0), reason: z.string().min(3).max(200) }) },
   }, async (req) => withTenant(req, async (tx) => {
-    const [inv] = await tx<any[]>`select * from invoices where id = ${req.params.id} for update`;
-    if (!inv) throw notFound('Invoice');
-    if (inv.status === 'cancelled') throw conflict('This invoice is cancelled.');
-    if (req.body.amountPaise > inv.subtotalPaise + inv.lateFeePaise - inv.paidPaise) throw badRequest('Discount is more than the unpaid amount.');
-    // A smaller concession can leave money owed again on a bill that was paid.
-    const s = await getSettings(tx, schoolOf(req), ['school.timezone', 'fees.grace_days']);
-    const status = statusOf({ ...inv, discountPaise: req.body.amountPaise }, todayIn(s['school.timezone']), addDays(inv.dueDate, s['fees.grace_days']));
-    await tx`update invoices set discount_paise = ${req.body.amountPaise}, status = ${status} where id = ${inv.id}`;
-    await log(req, tx, 'invoice.discounted', 'invoice', inv.id, { amountPaise: req.body.amountPaise, reason: req.body.reason });
-    return getInvoice(tx, inv.id);
+    const { amountPaise, reason } = req.body;
+    if (await needsApproval(tx, req, 'discount')) {
+      const [inv] = await tx<any[]>`select i.*, trim(st.first_name || ' ' || st.last_name) as student from invoices i join students st on st.id = i.student_id where i.id = ${req.params.id}`;
+      if (!inv) throw notFound('Invoice');
+      if (inv.status === 'cancelled') throw conflict('This invoice is cancelled.');
+      if (amountPaise > inv.subtotalPaise + inv.lateFeePaise - inv.paidPaise) throw badRequest('Discount is more than the unpaid amount.');
+      await requestApproval(tx, req, 'discount', inv.id, req.body, `Concession ${rupeeText(amountPaise)} on ${inv.number} (${inv.student}): ${reason}`);
+      return { ...(await getInvoice(tx, inv.id)), pending: true };
+    }
+    await setDiscount(tx, schoolOf(req), req.params.id, amountPaise);
+    await log(req, tx, 'invoice.discounted', 'invoice', req.params.id, { amountPaise, reason });
+    return getInvoice(tx, req.params.id);
   }));
 
   app.post('/fees/invoices/:id/cancel', {

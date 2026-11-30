@@ -95,6 +95,22 @@ export const SETTINGS = [
     help: 'Days between an automatic bill and its due date.', schema: z.number().int().min(0).max(60), default: 10,
   }),
   def({
+    key: 'fees.concession_approval', group: 'Fees', label: 'Concessions need an administrator', input: 'boolean',
+    help: 'A concession asked for by other staff waits until an administrator approves it.', schema: z.boolean(), default: false,
+  }),
+  def({
+    key: 'fees.reversal_approval', group: 'Fees', label: 'Reversals and refunds need an administrator', input: 'boolean',
+    help: 'A payment is taken back only after an administrator approves it.', schema: z.boolean(), default: false,
+  }),
+  def({
+    key: 'reports.daily_summary_email', group: 'Notifications', label: 'Email administrators a daily summary', input: 'boolean',
+    help: 'Yesterday\'s fees, reversals, expenses and concessions, each morning. Needs email to be set up on the platform.', schema: z.boolean(), default: false,
+  }),
+  def({
+    key: 'messages.subject_teachers', group: 'General', label: 'Subject teachers can message parents', input: 'boolean',
+    help: 'Teachers with a period in a section see that section\'s parent conversations, as the class teacher does.', schema: z.boolean(), default: false,
+  }),
+  def({
     key: 'payments.online_enabled', group: 'Payments', label: 'Online payments', input: 'boolean',
     help: 'Show the Pay button in the parent app.',
     schema: z.boolean(), default: true,

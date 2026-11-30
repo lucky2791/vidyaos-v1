@@ -17,6 +17,7 @@ export async function loadReportCards(tx: Tx, examId: string, studentIds: string
       select st.first_name, st.last_name, st.admission_no, st.roll_no, c.name as class_name, se.name as section_name, u.name as class_teacher_name,
         s.name as school_name, s.address as school_address, s.city as school_city, s.phone as school_phone, s.email as school_email,
         s.id as school_id, y.name as year_name, e.grading, e.published_at,
+        (select remark from exam_remarks r where r.exam_id = e.id and r.student_id = st.id) as remark,
         (select round(100.0 * count(*) filter (where status in ('P','L','H')) / nullif(count(*), 0), 1) from attendance a
           where a.student_id = st.id and a.date between y.starts_on and y.ends_on) as attendance_percent
       from students st join classes c on c.id = st.class_id join sections se on se.id = st.section_id
@@ -131,7 +132,8 @@ function draw(doc: PDFKit.PDFDocument, r: Card) {
   if (remarksH > 34) {
     doc.roundedRect(M, y, W, remarksH, 6).lineWidth(0.8).strokeColor('#C9CED6').stroke().lineWidth(1);
     line(doc, "Class teacher's remarks", M + 10, y + 8, W - 20, { size: 8, bold: true, color: MUTED });
-    for (let ry = y + 38; ry < y + remarksH - 6; ry += 20) doc.moveTo(M + 10, ry).lineTo(M + W - 10, ry).lineWidth(0.5).dash(1, { space: 2 }).strokeColor('#9CA3AF').stroke().undash().lineWidth(1);
+    if (r.remark) line(doc, r.remark, M + 10, y + 22, W - 20, { size: 10 });
+    else for (let ry = y + 38; ry < y + remarksH - 6; ry += 20) doc.moveTo(M + 10, ry).lineTo(M + W - 10, ry).lineWidth(0.5).dash(1, { space: 2 }).strokeColor('#9CA3AF').stroke().undash().lineWidth(1);
   }
 
   signatures(doc, ['Class teacher', 'Principal', 'Parent / Guardian'], M, doc.page.height - 78);

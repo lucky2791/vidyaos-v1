@@ -7,7 +7,8 @@ import { badRequest, notFound } from '../../core/errors.js';
 import { addDays, audit, isoDate, todayIn, toCsv } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
 import { getInvoice } from '../fees/fees.service.js';
-import { reversePayment } from './reversal.js';
+import { checkReversal, reversePayment } from './reversal.js';
+import { needsApproval, requestApproval, rupeeText } from './controls.js';
 import { dayBook, totalsOf } from './books.js';
 
 const id = z.object({ id: z.string().uuid() });
@@ -52,6 +53,14 @@ export const accountsRoutes: FastifyPluginAsyncZod = async (app) => {
     const schoolId = schoolOf(req);
     const userId = authOf(req).userId;
     return withTenant(req, async (tx) => {
+      if (await needsApproval(tx, req, 'reversal')) {
+        const [p] = await tx<any[]>`select p.gateway, p.method, p.amount_paise, p.receipt_no, p.invoice_id, trim(st.first_name || ' ' || st.last_name) as student
+          from payments p join students st on st.id = p.student_id where p.id = ${req.params.id}`;
+        if (!p) throw notFound('Payment');
+        checkReversal(p, req.body);
+        await requestApproval(tx, req, 'reversal', req.params.id, req.body, `Reverse ${p.receiptNo} (${rupeeText(p.amountPaise)}, ${p.student}): ${req.body.reason}`);
+        return { pending: true, invoice: await getInvoice(tx, p.invoiceId) };
+      }
       const r = await reversePayment(tx, schoolId, { paymentId: req.params.id, userId, ...req.body });
       await audit(tx, req, { schoolId, userId, action: 'payment.reversed', entity: 'payment', entityId: req.params.id, meta: { ...req.body, receiptNo: r.receiptNo, amountPaise: r.amountPaise } });
       return { invoice: await getInvoice(tx, r.invoiceId) };
