@@ -86,6 +86,15 @@ export const SETTINGS = [
     schema: z.boolean(), default: true,
   }),
   def({
+    key: 'fees.auto_bill_day', group: 'Fees', label: 'Make bills automatically on day', input: 'number',
+    help: 'Day of the month (1-28) on which this month\'s bills are made from the fee structure. 0 = you make them yourself. One-time fees are never included.',
+    schema: z.number().int().min(0).max(28), default: 0,
+  }),
+  def({
+    key: 'fees.auto_bill_due_days', group: 'Fees', label: 'Automatic bills are due after (days)', input: 'number',
+    help: 'Days between an automatic bill and its due date.', schema: z.number().int().min(0).max(60), default: 10,
+  }),
+  def({
     key: 'payments.online_enabled', group: 'Payments', label: 'Online payments', input: 'boolean',
     help: 'Show the Pay button in the parent app.',
     schema: z.boolean(), default: true,

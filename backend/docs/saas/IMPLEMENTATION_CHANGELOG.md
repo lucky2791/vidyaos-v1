@@ -85,4 +85,10 @@
 
 - A teacher saw every student of the school with parents' phones, addresses and fee dues. Now: only sections they head or teach; parents' contacts to the class teacher only; fee figures only with the fees permission. Applies to the student list and profile, search, export, attendance roster, calendar, trend and report.
 
+## 30 Nov 2026 — fee options
+
+- **Migration:** 026 (student fees, standing concessions, payments taken together).
+- A fee for one student only; a concession applied to every new bill; a single extra bill; old dues from a CSV; one collection and receipt for a family; bills made automatically on a chosen day.
+- Not included: advance or wallet balance.
+
 Add an entry for each change: what changed, why, migration steps, and how it was verified.

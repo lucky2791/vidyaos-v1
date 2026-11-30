@@ -10,6 +10,7 @@ import { fmtDate, fullName, inr, INVOICE_TONE, pct, timeAgo, todayLocal } from '
 import { Avatar, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Select, Spinner, Tabs, useConfirm, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
 import { StudentForm } from './StudentForm';
+import StudentFees from '../fees/StudentFees';
 import { MonthCalendar } from '../attendance/MonthCalendar';
 
 export default function StudentDetail() {
@@ -77,6 +78,7 @@ export default function StudentDetail() {
           </div>
         )}
         {tab === 'attendance' && <StudentAttendance id={s.id} />}
+        {tab === 'fees' && <StudentFees studentId={s.id} />}
         {tab === 'fees' && (
           <Card pad={false}>
             {s.invoices.length === 0 ? <Empty title="No invoices yet" /> : mobile ? (

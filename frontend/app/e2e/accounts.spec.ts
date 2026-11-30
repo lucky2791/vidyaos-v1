@@ -60,3 +60,31 @@ test('platform sees money received and records an offline payment', async ({ pag
   await expect(page.getByRole('tab', { name: 'Renewals' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('a student gets their own fee, a concession, an extra bill and a family collection', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'changes the shared school');
+  const errors = trackErrors(page);
+  await loginWithPassword(page, 'accounts@kvp.school');
+  await page.goto('/students');
+  await page.locator('table tbody tr').nth(3).getByRole('cell').nth(2).click();
+  await page.getByRole('tab', { name: 'Fees' }).click();
+  await page.getByRole('button', { name: 'Add concession' }).click();
+  await page.getByLabel('Percent off').fill('10');
+  await page.getByLabel('Reason').fill('Sibling');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('10% off the whole bill')).toBeVisible();
+  await page.getByRole('button', { name: 'Add a bill' }).click();
+  await page.getByLabel('Title').fill('Library fine');
+  await page.getByLabel('Amount (₹)').fill('50');
+  await page.getByRole('button', { name: 'Create bill' }).click();
+  await expect(page.getByText('Bill created')).toBeVisible();
+  await page.getByRole('button', { name: /Collect for family/ }).click();
+  await page.getByRole('button', { name: 'Record & print receipt' }).click();
+  await expect(page.getByText('Payment recorded')).toBeVisible();
+  await page.goto('/fees');
+  await page.getByRole('button', { name: 'Old dues' }).click();
+  await page.getByLabel('Or paste here').fill('admission_no,amount\nNOPE,100');
+  await page.getByRole('button', { name: 'Check the file' }).click();
+  await expect(page.getByText(/not found/)).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -2,6 +2,7 @@ import type { Config } from '../config.js';
 import type { Db, Tx } from '../core/db.js';
 import { addDays, formatINR, todayIn } from '../core/util.js';
 import { applyOverdue } from '../modules/fees/fees.service.js';
+import { autoBill } from '../modules/fees/autobill.js';
 import { getSettings } from '../modules/settings/settings.service.js';
 import { audienceUserIds } from '../modules/comms/audience.js';
 import { guardiansOf, notifyUsers } from './notify.js';
@@ -114,6 +115,7 @@ export function createWorker(db: Db, base: Config, log: Logger) {
         if (!lock!.ok) return;
         const [ran] = await tx`select 1 from outbox where school_id = ${id} and kind = 'fees.daily' and payload->>'date' = ${today}`;
         if (ran) return;
+        await autoBill(tx, id, today);
         const overdue = await applyOverdue(tx, id);
         await planReminder(tx, config, id, today);
         let reminded = 0;

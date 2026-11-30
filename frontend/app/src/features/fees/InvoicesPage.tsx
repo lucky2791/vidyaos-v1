@@ -11,6 +11,7 @@ import { Alert, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Pag
 import { Page } from '@/layout/Shell';
 import { DataTable, allPages } from '@/ui/DataTable';
 import { ClassSelect, useClasses } from '../shared';
+import OldDues from './OldDues';
 
 const STATUSES = [
   { value: 'open', label: 'Unpaid' }, { value: 'overdue', label: 'Overdue' }, { value: 'partial', label: 'Part paid' },
@@ -28,6 +29,7 @@ export default function InvoicesPage() {
   const dq = useDebounced(q);
   useEffect(() => { if (dq !== f.q) setF({ q: dq, page: '1' }); }, [dq]); // eslint-disable-line react-hooks/exhaustive-deps
   const [generating, setGenerating] = useState(false);
+  const [oldDues, setOldDues] = useState(false);
   const page = Number(f.page) || 1;
   const pageSize = mobile ? 30 : 25;
   const params = { ...f, page, pageSize };
@@ -50,6 +52,7 @@ export default function InvoicesPage() {
       actions={<>
         <Link to="/fees/structure" className="btn"><Settings2 />Fee structure</Link>
         {can('fees.write') && <Button icon={<TimerReset />} onClick={runOverdue}>Apply late fees</Button>}
+        {can('fees.write') && <Button onClick={() => setOldDues(true)}>Old dues</Button>}
         {can('fees.write') && <Button variant="primary" icon={<FilePlus2 />} onClick={() => setGenerating(true)}>Generate invoices</Button>}
       </>}
       mobileActions={<Link to="/fees/structure" className="btn btn-ghost btn-icon" aria-label="Fee structure"><Settings2 /></Link>}>
@@ -116,6 +119,7 @@ export default function InvoicesPage() {
         </Card>
       </div>
       {generating && <GenerateInvoices onClose={() => setGenerating(false)} />}
+      {oldDues && <OldDues onClose={() => setOldDues(false)} />}
     </Page>
   );
 }
