@@ -188,7 +188,8 @@ export const transportRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.delete('/transport/riders/:id', { preHandler: manage, schema: { tags, summary: 'Take a student off the bus', params: id } },
     async (req) => withTenant(req, async (tx) => {
-      await orm(tx).delete(busRiders).where(eq(busRiders.studentId, req.params.id));
+      const [gone] = await orm(tx).delete(busRiders).where(eq(busRiders.studentId, req.params.id)).returning({ id: busRiders.studentId });
+      if (!gone) throw notFound('Student on a bus');
       return { ok: true };
     }));
 

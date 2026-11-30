@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { authOf, schoolOf, withTenant } from '../../core/context.js';
 import type { Tx } from '../../core/db.js';
 import { conflict, forbidden, notFound } from '../../core/errors.js';
-import { audit, todayIn } from '../../core/util.js';
+import { audit, isoMonth, todayIn } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
 import { onlinePaymentReady } from '../fees/schoolgateway.js';
 import { studentMonth } from '../attendance/attendance.routes.js';
@@ -80,7 +80,7 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
     }));
 
   app.get('/parent/children/:id/attendance', {
-    schema: { tags, summary: 'Month calendar for my child', params: child, querystring: z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }) },
+    schema: { tags, summary: 'Month calendar for my child', params: child, querystring: z.object({ month: isoMonth.optional() }) },
   }, async (req) => withTenant(req, async (tx) => {
     await assertChild(tx, req, req.params.id);
     const s = await getSettings(tx, schoolOf(req), ['school.timezone']);

@@ -17,7 +17,17 @@ export interface OutboxOp {
   createdAt: number;
   attempts: number;
   lastError?: string;
+  /** Who saved it: only their own session may send it. */
+  owner?: string;
 }
+
+let owner: string | null = null;
+/** The signed-in person, or null. Their waiting items are shown and sent; others stay for them. */
+export function setOutboxOwner(userId: string | null) {
+  owner = userId;
+  void notify();
+}
+const mine = (op: OutboxOp) => !op.owner || op.owner === owner;
 
 export const OUTBOX_DB = 'vidyaos-outbox';
 const store = createStore(OUTBOX_DB, 'ops');
@@ -25,7 +35,7 @@ const subscribers = new Set<(ops: OutboxOp[]) => void>();
 
 export async function listOutbox(): Promise<OutboxOp[]> {
   const all = await entries<string, OutboxOp>(store);
-  return all.map(([, v]) => v).sort((a, b) => a.createdAt - b.createdAt);
+  return all.map(([, v]) => v).filter(mine).sort((a, b) => a.createdAt - b.createdAt);
 }
 
 async function notify() {
@@ -48,13 +58,13 @@ async function registerBackgroundSync() {
 
 export type SendResult<T> = { status: 'sent'; data: T } | { status: 'queued'; op: OutboxOp };
 
-export async function sendOrQueue<T = unknown>(op: Omit<OutboxOp, 'createdAt' | 'attempts'>): Promise<SendResult<T>> {
+export async function sendOrQueue<T = unknown>(op: Omit<OutboxOp, 'createdAt' | 'attempts' | 'owner'>): Promise<SendResult<T>> {
   try {
     const data = await api<T>(op.path, { method: op.method, body: op.body });
     return { status: 'sent', data };
   } catch (err) {
     if (!(err instanceof OfflineError)) throw err;
-    const queued: OutboxOp = { ...op, createdAt: Date.now(), attempts: 0 };
+    const queued: OutboxOp = { ...op, createdAt: Date.now(), attempts: 0, owner: owner ?? undefined };
     await set(op.id, queued, store);
     await registerBackgroundSync();
     await notify();
@@ -67,6 +77,7 @@ let flushing: Promise<{ sent: number; failed: number }> | null = null;
 /** Replays queued ops in order. Stops at the first network failure; drops ops the server rejects. */
 export function flushOutbox(): Promise<{ sent: number; failed: number }> {
   if (flushing) return flushing;
+  if (!owner) return Promise.resolve({ sent: 0, failed: 0 });
   flushing = (async () => {
     let sent = 0;
     let failed = 0;

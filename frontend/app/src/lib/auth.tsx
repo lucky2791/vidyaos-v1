@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, OfflineError, refreshAccessToken, tokenStore } from './api';
 import { clearPersistedCache } from './query';
 import { unsubscribePush } from './push';
+import { setOutboxOwner } from './outbox';
 
 export interface Me {
   user: { id: string; name: string; email: string | null; phone: string | null; designation: string | null; lastLoginAt: string | null; twoStep?: boolean };
@@ -45,6 +46,18 @@ interface AuthState {
 
 const Ctx = createContext<AuthState | null>(null);
 const ME_KEY = 'vos.me';
+// Set when "Sign out" could not reach the server, which still holds the session.
+const SIGNOUT_KEY = 'vos.signout';
+
+/** Ends the session on the server; remembered for later when that is not possible now. */
+async function endServerSession() {
+  try {
+    await api('/auth/logout', { method: 'POST' });
+    localStorage.removeItem(SIGNOUT_KEY);
+  } catch {
+    localStorage.setItem(SIGNOUT_KEY, '1');
+  }
+}
 
 function applyBrand(me: Me | null) {
   const color = me?.settings?.['branding.primary_color'];
@@ -61,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loadMe = useCallback(async () => {
     const data = await api<Me>('/auth/me');
     localStorage.setItem(ME_KEY, JSON.stringify(data));
+    setOutboxOwner(data.user.id);
     setMe(data);
     applyBrand(data);
     setOfflineSession(false);
@@ -70,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const reset = useCallback(async () => {
     tokenStore.set(null);
     localStorage.removeItem(ME_KEY);
+    setOutboxOwner(null);
     qc.clear();
     await clearPersistedCache();
     setMe(null);
@@ -81,6 +96,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
+        // A sign-out that is still waiting comes first: never restore that session.
+        if (localStorage.getItem(SIGNOUT_KEY)) {
+          await endServerSession();
+          return reset();
+        }
         const token = await refreshAccessToken();
         if (!token) return reset();
         await loadMe();
@@ -88,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const cached = localStorage.getItem(ME_KEY);
         if (err instanceof OfflineError && cached) {
           const data = JSON.parse(cached) as Me;
+          setOutboxOwner(data.user.id);
           setMe(data);
           applyBrand(data);
           setOfflineSession(true);
@@ -109,11 +130,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => tokenStore.onExpired(() => { void reset(); }), [reset]);
 
+  useEffect(() => {
+    const finishSignOut = () => { if (localStorage.getItem(SIGNOUT_KEY)) void endServerSession(); };
+    window.addEventListener('online', finishSignOut);
+    return () => window.removeEventListener('online', finishSignOut);
+  }, []);
+
   const finish = useCallback(async (res: LoginResponse) => {
     if ('needsProfile' in res) return res.profiles;
     if ('needsCode' in res) { setCodeToken(res.codeToken); return null; }
     setCodeToken(null);
     tokenStore.set(res.accessToken);
+    // The new sign-in replaced the old session.
+    localStorage.removeItem(SIGNOUT_KEY);
     qc.clear();
     await loadMe();
     return null;
@@ -137,7 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resetPassword: async (phone, code, next, schoolId) => finish(await api<LoginResponse>('/auth/password/reset', { body: { phone, code, next, schoolId } })),
       logout: async () => {
         await unsubscribePush().catch(() => {});
-        await api('/auth/logout', { method: 'POST' }).catch(() => {});
+        await endServerSession();
         await reset();
       },
       reload: loadMe,

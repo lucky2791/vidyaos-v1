@@ -36,7 +36,9 @@ export function safeEqual(a: string, b: string) {
 
 const refused = async (res: Response) => {
   const text = await res.text().catch(() => '');
-  return new AppError(502, 'GATEWAY_ERROR', 'The payment gateway did not accept the request. Please try again.', { status: res.status, body: text.slice(0, 300) });
+  // The gateway's own words are for the server log, not for the person paying.
+  console.warn(`payment gateway refused a request: HTTP ${res.status} ${text.slice(0, 300)}`);
+  return new AppError(502, 'GATEWAY_ERROR', 'The payment gateway did not accept the request. Please try again.', { status: res.status });
 };
 
 const signed = (secret: string) => async (orderId: string, claim: Claim): Promise<Confirmed | null> =>

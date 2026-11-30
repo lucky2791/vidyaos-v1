@@ -23,7 +23,7 @@ import { orm } from './core/orm.js';
 import { plans, roles, schools, users } from './db/schema.js';
 import { SchoolCache } from './core/cache.js';
 import { ErrorLog } from './core/errorlog.js';
-import { AppError, fromPgError, unauthorized } from './core/errors.js';
+import { AppError, badRequest, fromPgError, unauthorized } from './core/errors.js';
 import { APP_CSP } from './core/csp.js';
 import { MODULES, moduleOf } from './core/modules.js';
 import { allowedWhenReadOnly, subscriptionState } from './core/subscription.js';
@@ -72,6 +72,12 @@ import { platformAccountsRoutes } from './modules/platform/accounts.routes.js';
 
 export const API_VERSION = '1.0.0';
 
+function hasNul(value: unknown, depth = 0): boolean {
+  if (typeof value === 'string') return value.includes('\u0000');
+  if (!value || typeof value !== 'object' || depth > 20 || Buffer.isBuffer(value)) return false;
+  return Object.values(value).some((v) => hasNul(v, depth + 1));
+}
+
 export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean } = {}): Promise<FastifyInstance> {
   // Believing the header from anyone would let a caller pick a new address for every try.
   const t = config.TRUST_PROXY;
@@ -92,6 +98,8 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   app.decorate('deps', { db, config, cache, errors });
   // A change made by anyone in a school makes that school's cached summaries stale.
   app.addHook('onSend', async (req, reply, payload) => {
+    // Answers hold pupils' and staff details: nothing keeps a copy unless the route says it may.
+    if (req.url.startsWith('/api/') && !reply.getHeader('cache-control')) reply.header('Cache-Control', 'no-store');
     // A running bus sends its position every few seconds; no cached summary depends on it.
     const changes = req.method !== 'GET' && !req.routeOptions.url?.endsWith('/location');
     if (changes && reply.statusCode < 400 && req.auth?.schoolId) cache.clear(req.auth.schoolId);
@@ -176,6 +184,8 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   app.addHook('preValidation', async (req) => {
     const q = req.query as Record<string, unknown> | undefined;
     if (q && typeof q === 'object') for (const k of Object.keys(q)) if (q[k] === '') delete q[k];
+    // The database cannot store a NUL character; say so instead of failing.
+    if (hasNul(req.query) || hasNul(req.body)) throw badRequest('The request contains a character that cannot be saved.');
   });
 
   // ── Errors: one JSON shape { error: { code, message, details? } } ─────────
@@ -219,11 +229,13 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
     await app.register(fastifyStatic, {
       root,
       wildcard: false,
-      setHeaders: (res, file) => {
+      cacheControl: false,
+      // The file server passes Fastify's reply here.
+      setHeaders: (reply, file) => {
         if (file.endsWith('sw.js') || file.endsWith('.webmanifest') || file.endsWith('index.html')) {
-          (res as any).setHeader('Cache-Control', 'no-cache');
+          reply.header('Cache-Control', 'no-cache');
         } else if (file.includes(`${path.sep}assets${path.sep}`)) {
-          (res as any).setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          reply.header('Cache-Control', 'public, max-age=31536000, immutable');
         }
       },
     });

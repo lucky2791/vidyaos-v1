@@ -2,7 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js';
 import { notFound } from '../../core/errors.js';
-import { audit, boolQuery, isoDate, offsetOf, pageQuery, parseCsv, toCsv } from '../../core/util.js';
+import { audit, boolQuery, isoDate, offsetOf, pageQuery, parseCsv, todayIn, toCsv } from '../../core/util.js';
 import {
   SORTS, createStudent, getStudent, linkGuardian, studentRows, studentWhere, updateStudent,
 } from './students.service.js';
@@ -12,7 +12,7 @@ import { orm } from '../../core/orm.js';
 import { classes, guardians, sections, students } from '../../db/schema.js';
 
 const guardian = z.object({
-  name: z.string().min(2).max(100),
+  name: z.string().trim().min(2).max(100),
   phone: z.string().min(10).max(16),
   email: z.string().email().optional().or(z.literal('').transform(() => undefined)),
   relation: z.enum(['Father', 'Mother', 'Guardian', 'Parent']).default('Parent'),
@@ -20,11 +20,12 @@ const guardian = z.object({
 });
 
 const studentBody = z.object({
-  admissionNo: z.string().min(1).max(30),
-  firstName: z.string().min(1).max(60),
-  lastName: z.string().max(60).optional().default(''),
+  admissionNo: z.string().trim().min(1).max(30),
+  firstName: z.string().trim().min(1).max(60),
+  lastName: z.string().trim().max(60).optional().default(''),
   gender: z.enum(['M', 'F', 'O']),
-  dob: isoDate.nullable().optional(),
+  // The latest possible "today" anywhere in India.
+  dob: isoDate.refine((d) => d <= todayIn('Asia/Kolkata'), 'Date of birth cannot be in the future').nullable().optional(),
   sectionId: z.string().uuid(),
   rollNo: z.number().int().min(1).max(999).nullable().optional(),
   bloodGroup: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).nullable().optional(),
@@ -124,7 +125,8 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
         else if (existing.has(r.admission_no) || seen.has(r.admission_no)) problems.push(`admission_no ${r.admission_no} already exists`);
         if (!r.first_name) problems.push('first_name is required');
         if (!['M', 'F', 'O'].includes((r.gender ?? '').toUpperCase())) problems.push('gender must be M, F or O');
-        if (r.dob && !/^\d{4}-\d{2}-\d{2}$/.test(r.dob)) problems.push('dob must be YYYY-MM-DD');
+        if (r.dob && !isoDate.safeParse(r.dob).success) problems.push('dob must be a real date, YYYY-MM-DD');
+        else if (r.dob && r.dob > todayIn('Asia/Kolkata')) problems.push('dob cannot be in the future');
         if (!sectionId) problems.push(`class "${r.class}" / section "${r.section}" not found`);
         if (r.guardian_phone && r.guardian_phone.replace(/\D/g, '').length < 10) problems.push('guardian_phone must have 10 digits');
         if (problems.length) { errors.push({ row: rowNo, message: problems.join('; ') }); return; }

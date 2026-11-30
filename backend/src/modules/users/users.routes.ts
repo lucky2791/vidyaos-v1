@@ -6,14 +6,14 @@ import { badRequest, conflict, forbidden, notFound } from '../../core/errors.js'
 import type { AuthContext } from '../../core/context.js';
 import type { Tx } from '../../core/db.js';
 import { ALL_PERMISSIONS, PERMISSIONS, PARENT_ROLE } from '../../core/permissions.js';
-import { audit, offsetOf, pageQuery } from '../../core/util.js';
+import { audit, newPassword, offsetOf, pageQuery } from '../../core/util.js';
 import { hashPassword, normalizePhone } from '../auth/auth.service.js';
 import { and, asc, count, desc, eq, ilike, isNull, ne, or, sql } from 'drizzle-orm';
 import { orm } from '../../core/orm.js';
 import { classes, refreshTokens, roles, sections, users } from '../../db/schema.js';
 
 const staffBody = z.object({
-  name: z.string().min(2).max(100),
+  name: z.string().trim().min(2).max(100),
   email: z.string().email().max(120),
   phone: z.string().min(10).max(16).optional().or(z.literal('').transform(() => undefined)),
   designation: z.string().max(80).optional(),
@@ -87,7 +87,7 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
     preHandler: requirePerm('users.write'),
     schema: {
       tags: ['Users'], summary: 'Add a staff member. Returns a one-time temporary password if none given.',
-      body: staffBody.extend({ password: z.string().min(8).max(200).optional() }),
+      body: staffBody.extend({ password: newPassword().optional() }),
     },
   }, async (req, reply) => {
     const schoolId = schoolOf(req);

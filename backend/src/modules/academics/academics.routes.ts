@@ -10,7 +10,7 @@ import { orm } from '../../core/orm.js';
 
 const id = z.object({ id: z.string().uuid() });
 const sectionBody = z.object({
-  name: z.string().min(1).max(10),
+  name: z.string().trim().min(1).max(10),
   room: z.string().max(20).optional(),
   capacity: z.number().int().min(1).max(200).default(40),
   classTeacherId: z.string().uuid().nullable().optional(),
@@ -75,7 +75,7 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/classes', {
     preHandler: write,
-    schema: { tags, summary: 'Add a class, optionally with sections', body: z.object({ name: z.string().min(1).max(30), grade: z.number().int().min(-2).max(12), sections: z.array(z.string().min(1).max(10)).default(['A']) }) },
+    schema: { tags, summary: 'Add a class, optionally with sections', body: z.object({ name: z.string().trim().min(1).max(30), grade: z.number().int().min(-2).max(12), sections: z.array(z.string().trim().min(1).max(10)).default(['A']) }) },
   }, async (req, reply) => {
     const schoolId = schoolOf(req);
     const row = await withTenant(req, async (tx) => {
@@ -93,7 +93,7 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.put('/classes/:id', {
     preHandler: write,
-    schema: { tags, summary: 'Rename a class', params: id, body: z.object({ name: z.string().min(1).max(30), grade: z.number().int().min(-2).max(12) }) },
+    schema: { tags, summary: 'Rename a class', params: id, body: z.object({ name: z.string().trim().min(1).max(30), grade: z.number().int().min(-2).max(12) }) },
   }, async (req) => withTenant(req, async (tx) => {
     const [c] = await orm(tx).update(classes).set({ name: req.body.name, grade: req.body.grade }).where(eq(classes.id, req.params.id)).returning();
     if (!c) throw notFound('Class');
@@ -144,7 +144,8 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
       const q = orm(tx);
       const n = await q.$count(students, eq(students.sectionId, req.params.id));
       if (n > 0) throw conflict('This section still has students. Move them first.');
-      await q.delete(sections).where(eq(sections.id, req.params.id));
+      const [gone] = await q.delete(sections).where(eq(sections.id, req.params.id)).returning({ id: sections.id });
+      if (!gone) throw notFound('Section');
       await log(req, tx, 'section.deleted', 'section', req.params.id);
       return { ok: true };
     }));
@@ -155,7 +156,7 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
       .where(and(req.query.from ? gte(holidays.date, req.query.from) : undefined, req.query.to ? lte(holidays.date, req.query.to) : undefined))
       .orderBy(asc(holidays.date))));
 
-  app.post('/holidays', { preHandler: write, schema: { tags, summary: 'Add a holiday', body: z.object({ date: isoDate, name: z.string().min(2).max(80) }) } },
+  app.post('/holidays', { preHandler: write, schema: { tags, summary: 'Add a holiday', body: z.object({ date: isoDate, name: z.string().trim().min(2).max(80) }) } },
     async (req, reply) => {
       const schoolId = schoolOf(req);
       const row = await withTenant(req, async (tx) => {
@@ -169,7 +170,8 @@ export const academicsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.delete('/holidays/:id', { preHandler: write, schema: { tags, summary: 'Remove a holiday', params: id } },
     async (req) => withTenant(req, async (tx) => {
-      await orm(tx).delete(holidays).where(eq(holidays.id, req.params.id));
+      const [gone] = await orm(tx).delete(holidays).where(eq(holidays.id, req.params.id)).returning({ id: holidays.id });
+      if (!gone) throw notFound('Holiday');
       await log(req, tx, 'holiday.deleted', 'holiday', req.params.id);
       return { ok: true };
     }));

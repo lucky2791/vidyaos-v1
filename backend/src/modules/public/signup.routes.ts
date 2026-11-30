@@ -9,6 +9,7 @@ import { schoolByHost } from '../schools/subdomain.js';
 import { and, asc, eq, gt, or, sql } from 'drizzle-orm';
 import { orm } from '../../core/orm.js';
 import { plans, schools, signupOrders } from '../../db/schema.js';
+import { newPassword } from '../../core/util.js';
 
 /**
  * Used by the public website: no sign-in. Amounts come from the plans on the
@@ -26,7 +27,7 @@ const signupBody = z.object({
   admin: z.object({
     name: line(80).min(2), email: z.string().trim().email().max(120),
     phone: z.string().trim().regex(/^(\+?91[ -]?)?[6-9]\d{9}$/, 'Enter a 10-digit Indian mobile number'),
-    password: z.string().min(10, 'Use at least 10 characters').max(100),
+    password: newPassword(10, 'Use at least 10 characters'),
   }),
   acceptTerms: z.literal(true, { message: 'Please accept the terms' }),
   /** Hidden field: people leave it empty, bots fill it. */

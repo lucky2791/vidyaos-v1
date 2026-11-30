@@ -10,6 +10,7 @@ import {
 } from './auth.service.js';
 import { schoolByHost } from '../schools/subdomain.js';
 import { checkSecondStep, hasTwoFactor, setTwoFactor, startSetup } from './twofactor.service.js';
+import { newPassword } from '../../core/util.js';
 
 const profile = z.object({
   userId: z.string(), schoolId: z.string().nullable(), schoolName: z.string().nullable(), role: z.string().nullable(), name: z.string(),
@@ -86,14 +87,14 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/auth/password/reset-email', {
     config: strict,
-    schema: { tags, security: [], summary: 'Set a new password with the emailed code', body: z.object({ email, code: z.string().regex(/^\d{6}$/), next: z.string().min(8).max(200), schoolId: z.string().uuid().optional() }), response: { 200: loginResponse } },
+    schema: { tags, security: [], summary: 'Set a new password with the emailed code', body: z.object({ email, code: z.string().regex(/^\d{6}$/), next: newPassword(), schoolId: z.string().uuid().optional() }), response: { 200: loginResponse } },
   }, async (req, reply) => finish(req, reply, await resetPasswordByEmail(db, failures, req.body.email, req.body.code, req.body.next, await schoolFor(req, req.body.schoolId))));
 
   app.post('/auth/password/reset', {
     config: strict,
     schema: {
       tags, security: [], summary: 'Forgot password: set a new one with an OTP sent to the account\'s mobile (ask for the OTP with /auth/otp/request)',
-      body: z.object({ phone: z.string().min(10).max(16), code: z.string().regex(/^\d{4,6}$/), next: z.string().min(8).max(200), schoolId: z.string().uuid().optional() }),
+      body: z.object({ phone: z.string().min(10).max(16), code: z.string().regex(/^\d{4,6}$/), next: newPassword(), schoolId: z.string().uuid().optional() }),
       response: { 200: loginResponse },
     },
   }, async (req, reply) => finish(req, reply, await resetPasswordByOtp(db, failures, req.body.phone, req.body.code, req.body.next, req.body.schoolId)));
@@ -158,8 +159,8 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
     onRequest: [app.authenticate],
     config: strict,
     schema: {
-      tags, summary: 'Change own password (signs out other devices)',
-      body: z.object({ current: z.string().max(200).default(''), next: z.string().min(8).max(200) }),
+      tags, summary: 'Change own password (signs out every device, this one too)',
+      body: z.object({ current: z.string().max(200).default(''), next: newPassword() }),
       response: { 200: z.object({ ok: z.boolean() }) },
     },
   }, async (req) => {

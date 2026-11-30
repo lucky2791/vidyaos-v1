@@ -18,6 +18,10 @@ const OTP_TTL_SECONDS = 300;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_MAX_PER_WINDOW = 3;
 const OTP_WINDOW_MINUTES = 10;
+/** Wrong codes allowed for one number or address in 24 hours, across all codes sent to it. */
+const OTP_MAX_WRONG_PER_DAY = 15;
+/** Compared against when there is no account, so the answer takes the same time. */
+const NO_ACCOUNT_HASH = bcrypt.hashSync(randomBytes(24).toString('hex'), 10);
 
 export const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
 export const hashPassword = (p: string) => bcrypt.hash(p, 10);
@@ -45,6 +49,14 @@ const latestCode = async (tx: Tx, key: string) => (await orm(tx)
   .orderBy(desc(otpCodes.createdAt)).limit(1).for('update'))[0];
 const countWrongGuess = (tx: Tx, id: string) => orm(tx).update(otpCodes).set({ attempts: sql`${otpCodes.attempts} + 1` }).where(eq(otpCodes.id, id));
 const consume = (tx: Tx, id: string) => orm(tx).update(otpCodes).set({ consumedAt: sql`now()` }).where(eq(otpCodes.id, id));
+/** Guessing must stop even when the guesser keeps asking for new codes. Passwords still work. */
+async function assertNotGuessing(tx: Tx, key: string) {
+  const [r] = await orm(tx).select({ wrong: sql<number>`coalesce(sum(${otpCodes.attempts}), 0)::int` }).from(otpCodes)
+    .where(and(eq(otpCodes.phone, key), gt(otpCodes.createdAt, sql`now() - interval '24 hours'`)));
+  if (r!.wrong >= OTP_MAX_WRONG_PER_DAY) throw tooMany('Too many wrong codes today. Sign in with your password, or try again tomorrow.');
+}
+/** For a number with no account: counted like a real one (nobody receives it, and it matches nothing). */
+const storeNothing = (tx: Tx, key: string) => storeCode(tx, key, randomBytes(12).toString('hex'));
 
 const revokeAll = (tx: Tx, userId: string) =>
   orm(tx).update(refreshTokens).set({ revokedAt: sql`now()` }).where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
@@ -100,6 +112,7 @@ export async function passwordLogin(db: Db, failures: FailedLogins, identifier: 
   failures.check(account);
   const candidates = await db.system((tx) => findAccounts(tx, identifier));
   const valid: LoginCandidate[] = [];
+  if (!candidates.some((c) => c.passwordHash)) await bcrypt.compare(password, NO_ACCOUNT_HASH);
   for (const c of candidates) {
     if (c.passwordHash && (await bcrypt.compare(password, c.passwordHash))) valid.push(c);
   }
@@ -115,10 +128,14 @@ export async function passwordLogin(db: Db, failures: FailedLogins, identifier: 
 export async function requestOtp(db: Db, phoneRaw: string, devEcho: boolean): Promise<{ sent: true; devCode?: string; expiresIn: number }> {
   const phone = normalizePhone(phoneRaw);
   return db.system(async (tx) => {
+    await assertNotGuessing(tx, phone);
     if (await recentCodes(tx, phone) >= OTP_MAX_PER_WINDOW) throw tooMany(`Too many OTP requests. Try again in ${OTP_WINDOW_MINUTES} minutes.`);
 
     const accounts = await findAccounts(tx, phone);
-    if (!accounts.length) return { sent: true as const, expiresIn: OTP_TTL_SECONDS }; // do not reveal unknown numbers
+    if (!accounts.length) { // do not reveal unknown numbers
+      await storeNothing(tx, phone);
+      return { sent: true as const, expiresIn: OTP_TTL_SECONDS };
+    }
 
     const firstSchool = accounts.find((a) => a.schoolId)?.schoolId;
     const length = firstSchool ? Number(await getSetting(tx, firstSchool, 'auth.otp_length')) : 6;
@@ -132,6 +149,7 @@ export async function requestOtp(db: Db, phoneRaw: string, devEcho: boolean): Pr
 export async function verifyOtp(db: Db, phoneRaw: string, code: string, schoolId?: string): Promise<LoginResult> {
   const phone = normalizePhone(phoneRaw);
   const result = await db.system(async (tx) => {
+    await assertNotGuessing(tx, phone);
     const otp = await latestCode(tx, phone);
     if (!otp) throw unauthorized('OTP expired. Please request a new one.');
     if (otp.attempts >= OTP_MAX_ATTEMPTS) throw tooMany('Too many wrong attempts. Please request a new OTP.');
@@ -229,9 +247,13 @@ const emailKey = (email: string) => `email:${email.trim().toLowerCase()}`;
 export async function requestEmailCode(db: Db, email: string, devEcho: boolean): Promise<{ sent: true; devCode?: string; expiresIn: number }> {
   const key = emailKey(email);
   return db.system(async (tx) => {
+    await assertNotGuessing(tx, key);
     if (await recentCodes(tx, key) >= OTP_MAX_PER_WINDOW) throw tooMany(`Too many requests. Try again in ${OTP_WINDOW_MINUTES} minutes.`);
     const accounts = await findAccounts(tx, email.trim());
-    if (!accounts.length) return { sent: true as const, expiresIn: OTP_TTL_SECONDS };
+    if (!accounts.length) {
+      await storeNothing(tx, key);
+      return { sent: true as const, expiresIn: OTP_TTL_SECONDS };
+    }
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await storeCode(tx, key, code);
     await enqueue(tx, accounts.find((a) => a.schoolId)?.schoolId ?? null, 'mail.otp', {
@@ -246,6 +268,7 @@ export async function requestEmailCode(db: Db, email: string, devEcho: boolean):
 export async function resetPasswordByEmail(db: Db, failures: FailedLogins, email: string, code: string, next: string, schoolId?: string): Promise<LoginResult> {
   const key = emailKey(email);
   const result = await db.system(async (tx) => {
+    await assertNotGuessing(tx, key);
     const otp = await latestCode(tx, key);
     if (!otp) throw unauthorized('The code has expired. Please ask for a new one.');
     if (otp.attempts >= OTP_MAX_ATTEMPTS) throw tooMany('Too many wrong attempts. Please ask for a new code.');

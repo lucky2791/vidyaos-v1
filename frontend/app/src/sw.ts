@@ -77,11 +77,17 @@ async function replayOutbox() {
     clients.forEach((c) => c.postMessage({ type: 'OUTBOX_FLUSH' }));
     return;
   }
-  const ops = (await entries<string, any>(outbox)).map(([, v]) => v).sort((a, b) => a.createdAt - b.createdAt);
-  if (!ops.length) return;
+  const waiting = (await entries<string, any>(outbox)).map(([, v]) => v).sort((a, b) => a.createdAt - b.createdAt);
+  if (!waiting.length) return;
   const refresh = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' });
   if (!refresh.ok) return; // signed out: keep ops for the next sign-in
   const { accessToken } = await refresh.json();
+  // Only what the signed-in person saved: someone else's work waits for them.
+  const me = await fetch('/api/auth/me', { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!me.ok) throw new Error(`Replay failed: ${me.status}`);
+  const userId = (await me.json()).user.id;
+  const ops = waiting.filter((op) => !op.owner || op.owner === userId);
+  if (!ops.length) return;
   for (const op of ops) {
     const res = await fetch(`/api${op.path}`, {
       method: op.method,

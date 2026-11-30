@@ -37,7 +37,19 @@ export function daysBetween(from: string, to: string): number {
 /** Query-string boolean: only "true"/"1" are true (z.coerce.boolean would treat "false" as true). */
 export const boolQuery = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');
 
-export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+/** A date that exists: 2026-02-31 has the right shape but is not a day. */
+const realDate = (s: string) => {
+  const t = Date.parse(`${s}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s;
+};
+export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').refine(realDate, 'There is no such date');
+export const isoMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM');
+
+// ── Passwords ─────────────────────────────────────────────────────────────────
+const COMMON = new Set(['password', 'password1', 'password123', 'passw0rd', '12345678', '123456789', '1234567890', 'qwerty123', 'qwertyuiop', 'iloveyou', 'abc12345', 'abcd1234', 'admin123', 'school123', 'welcome123', 'vidyaos123']);
+/** A new password: refuses the ones tried first by anyone guessing. */
+export const newPassword = (min = 8, message?: string) => z.string().min(min, message).max(200)
+  .refine((p) => !COMMON.has(p.toLowerCase()) && !/^(.)\1*$/.test(p), 'This password is too easy to guess');
 
 // ── Money ─────────────────────────────────────────────────────────────────────
 export const rupeesToPaise = (r: number) => Math.round(r * 100);

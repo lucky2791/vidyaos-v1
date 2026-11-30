@@ -26,7 +26,9 @@ afterAll(async () => {
 
 const parentsOf = async () => (await owner.sql<{ studentId: string; userId: string }[]>`
   select g.student_id, g.user_id from guardians g join users u on u.id = g.user_id
-  where g.school_id = ${kvp} and u.phone = '+919876500001' limit 1`)[0]!;
+  where g.school_id = ${kvp} and u.phone = '+919876500001'
+  -- A child with a bill still to pay, whichever order the database gives them in.
+  order by exists (select 1 from invoices i where i.student_id = g.student_id and i.status in ('due', 'partial', 'overdue')) desc, g.student_id limit 1`)[0]!;
 
 describe('SMS to parents', () => {
   it('words the message from its template, within DLT limits', () => {

@@ -37,7 +37,8 @@ export default defineConfig({
     // The website's addresses come first, so its demo form is not taken for the API.
     proxy: { ...(site ? { [WEBSITE_PATHS.source]: { target: site, changeOrigin: false, xfwd: true, bypass: (req: { headers: { host?: string } }) => (isSchoolHost(req.headers.host) ? '/index.html' : undefined) } } : {}), '/api': { target: api, changeOrigin: false, xfwd: true } },
   },
-  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 900 },
+  // Source maps would publish the original code to anyone.
+  build: { target: 'es2022', sourcemap: false, chunkSizeWarningLimit: 900 },
   plugins: [
     react(),
     {

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { authOf, can, requirePerm, schoolOf, withTenant } from '../../core/context.js';
 import type { Tx } from '../../core/db.js';
 import { badRequest, forbidden, notFound } from '../../core/errors.js';
-import { addDays, audit, enqueue, isoDate, todayIn } from '../../core/util.js';
+import { addDays, audit, enqueue, isoDate, isoMonth, todayIn } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
 import { attendancePercent, editRule } from './attendance.domain.js';
 import { visibleSections } from '../students/students.access.js';
@@ -174,7 +174,7 @@ export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/attendance/students/:id', {
     preHandler: requirePerm('attendance.read'),
-    schema: { tags, summary: 'Calendar of one student for a month', params: z.object({ id: z.string().uuid() }), querystring: z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }) },
+    schema: { tags, summary: 'Calendar of one student for a month', params: z.object({ id: z.string().uuid() }), querystring: z.object({ month: isoMonth }) },
   }, async (req) => withTenant(req, async (tx) => {
     const [seen] = await orm(tx).select({ id: students.id }).from(students).innerJoin(sections, eq(sections.id, students.sectionId))
       .where(and(eq(students.id, req.params.id), visibleSections(tx, authOf(req))));

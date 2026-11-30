@@ -12,6 +12,7 @@ import { and, count, desc, eq, gt, ilike, ne, or, sql } from 'drizzle-orm';
 import type { Tx } from '../../core/db.js';
 import { orm, pgCode } from '../../core/orm.js';
 import { payments, plans, roles, schoolLogos, schools, students, users } from '../../db/schema.js';
+import { newPassword } from '../../core/util.js';
 
 const schoolBody = z.object({
   name: z.string().min(3).max(120),
@@ -64,7 +65,7 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
       body: schoolBody.extend({
         code: z.string().regex(/^[A-Za-z0-9-]{3,20}$/),
         plan: z.string().regex(/^[a-z0-9_]{2,30}$/).default('trial'),
-        admin: z.object({ name: z.string().min(2), email: z.string().email(), phone: z.string().optional(), password: z.string().min(8) }),
+        admin: z.object({ name: z.string().min(2), email: z.string().email(), phone: z.string().optional(), password: newPassword() }),
         academicYear: z.object({ name: z.string().min(4), startsOn: isoDate, endsOn: isoDate }),
         feeCollection: z.enum(FEE_COLLECTION).default('later'),
       }),

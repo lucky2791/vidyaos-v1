@@ -40,6 +40,23 @@ test('two-step sign-in: switch on, sign in with the code, switch off', async ({ 
   await expect(page.getByRole('button', { name: 'Set up' })).toBeVisible();
 });
 
+test('signing out while offline stays signed out when the connection returns', async ({ page, context }) => {
+  await loginWithPassword(page, 'accounts@kvp.school');
+  await page.goto('/account');
+  // The side menu has its own button, hidden on a phone. Wait for the screen before cutting the network.
+  const signOut = page.getByRole('button', { name: 'Sign out' }).filter({ visible: true }).first();
+  await expect(signOut).toBeVisible();
+  await context.setOffline(true);
+  await signOut.click();
+  await expect(page.locator('.auth')).toBeVisible();
+  await context.setOffline(false);
+  await page.goto('/home');
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  // Also after another reload: the server's session was ended, not only hidden.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+});
+
 test('forgot password opens the OTP reset form', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Forgot password?' }).click();
