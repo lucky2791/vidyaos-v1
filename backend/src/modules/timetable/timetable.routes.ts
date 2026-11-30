@@ -4,21 +4,26 @@ import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js
 import type { Tx } from '../../core/db.js';
 import { badRequest, forbidden, notFound } from '../../core/errors.js';
 import { audit } from '../../core/util.js';
+import { and, asc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
+import { orm } from '../../core/orm.js';
+import { classes, roles, sections, timetableEntries, timetablePeriods, users } from '../../db/schema.js';
 
 const id = z.object({ id: z.string().uuid() });
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
 
-const periodsOf = (tx: Tx) => tx`
-  select id, number, label, to_char(starts_at, 'HH24:MI') as starts_at, to_char(ends_at, 'HH24:MI') as ends_at, is_break
-  from timetable_periods order by number`;
+const periodsOf = (tx: Tx) => orm(tx).select({
+  id: timetablePeriods.id, number: timetablePeriods.number, label: timetablePeriods.label,
+  startsAt: sql<string>`to_char(${timetablePeriods.startsAt}, 'HH24:MI')`, endsAt: sql<string>`to_char(${timetablePeriods.endsAt}, 'HH24:MI')`,
+  isBreak: timetablePeriods.isBreak,
+}).from(timetablePeriods).orderBy(asc(timetablePeriods.number));
 
 /** Periods plus the weekly slots of one section. Also used by the parent app. */
 export async function sectionTimetable(tx: Tx, sectionId: string) {
   const periods = await periodsOf(tx);
-  const entries = await tx`
-    select e.id, e.day, e.period_id, e.subject, e.teacher_id, u.name as teacher_name
-    from timetable_entries e left join users u on u.id = e.teacher_id
-    where e.section_id = ${sectionId}`;
+  const entries = await orm(tx).select({
+    id: timetableEntries.id, day: timetableEntries.day, periodId: timetableEntries.periodId, subject: timetableEntries.subject,
+    teacherId: timetableEntries.teacherId, teacherName: users.name,
+  }).from(timetableEntries).leftJoin(users, eq(users.id, timetableEntries.teacherId)).where(eq(timetableEntries.sectionId, sectionId));
   return { periods, entries };
 }
 
@@ -49,15 +54,16 @@ export const timetableRoutes: FastifyPluginAsyncZod = async (app) => {
       if (i > 0 && p.startsAt < list[i - 1].endsAt) throw badRequest(`${p.label} starts before the previous period ends.`);
     });
     return withTenant(req, async (tx) => {
+      const q = orm(tx);
       for (const [i, p] of list.entries()) {
-        await tx`insert into timetable_periods (school_id, number, label, starts_at, ends_at, is_break)
-          values (${schoolId}, ${i + 1}, ${p.label}, ${p.startsAt}, ${p.endsAt}, ${p.isBreak})
-          on conflict (school_id, number) do update set label = excluded.label, starts_at = excluded.starts_at,
-            ends_at = excluded.ends_at, is_break = excluded.is_break`;
+        const period = { label: p.label, startsAt: p.startsAt, endsAt: p.endsAt, isBreak: p.isBreak };
+        await q.insert(timetablePeriods).values({ schoolId, number: i + 1, ...period })
+          .onConflictDoUpdate({ target: [timetablePeriods.schoolId, timetablePeriods.number], set: period });
       }
-      await tx`delete from timetable_periods where number > ${list.length}`;
+      await q.delete(timetablePeriods).where(gt(timetablePeriods.number, list.length));
       // A period turned into a break cannot keep classes.
-      await tx`delete from timetable_entries e using timetable_periods p where p.id = e.period_id and p.is_break`;
+      await q.delete(timetableEntries).where(inArray(timetableEntries.periodId,
+        q.select({ id: timetablePeriods.id }).from(timetablePeriods).where(eq(timetablePeriods.isBreak, true))));
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'timetable.periods_updated', entity: 'timetable', meta: { count: list.length } });
       return periodsOf(tx);
     });
@@ -69,16 +75,19 @@ export const timetableRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/timetable/mine', { preHandler: read, schema: { tags, summary: 'My own teaching week' } },
     async (req) => withTenant(req, async (tx) => ({
       periods: await periodsOf(tx),
-      entries: await tx`
-        select e.id, e.day, e.period_id, e.subject, e.section_id, c.name || '-' || se.name as section_label, se.room
-        from timetable_entries e join sections se on se.id = e.section_id join classes c on c.id = se.class_id
-        where e.teacher_id = ${authOf(req).userId}`,
+      entries: await orm(tx).select({
+        id: timetableEntries.id, day: timetableEntries.day, periodId: timetableEntries.periodId, subject: timetableEntries.subject,
+        sectionId: timetableEntries.sectionId, sectionLabel: sql<string>`${classes.name} || '-' || ${sections.name}`, room: sections.room,
+      }).from(timetableEntries)
+        .innerJoin(sections, eq(sections.id, timetableEntries.sectionId))
+        .innerJoin(classes, eq(classes.id, sections.classId))
+        .where(eq(timetableEntries.teacherId, authOf(req).userId)),
     })));
 
   app.get('/timetable/teachers', { preHandler: manage, schema: { tags, summary: 'Staff who can be given a period' } },
-    async (req) => withTenant(req, async (tx) => tx`
-      select u.id, u.name from users u join roles r on r.id = u.role_id
-      where r.key <> 'parent' and u.status = 'active' order by u.name`));
+    async (req) => withTenant(req, async (tx) => orm(tx).select({ id: users.id, name: users.name }).from(users)
+      .innerJoin(roles, eq(roles.id, users.roleId))
+      .where(and(ne(roles.key, 'parent'), eq(users.status, 'active'))).orderBy(asc(users.name))));
 
   app.put('/timetable/sections/:id/slots', {
     preHandler: manage,
@@ -96,21 +105,23 @@ export const timetableRoutes: FastifyPluginAsyncZod = async (app) => {
     const b = req.body;
     return withTenant(req, async (tx) => {
       // Foreign keys are not subject to row-level security, so check each id belongs to this school.
-      const [section] = await tx<{ id: string }[]>`select id from sections where id = ${req.params.id}`;
+      const q = orm(tx);
+      const [section] = await q.select({ id: sections.id }).from(sections).where(eq(sections.id, req.params.id));
       if (!section) throw notFound('Section');
-      const [period] = await tx<{ isBreak: boolean }[]>`select is_break from timetable_periods where id = ${b.periodId}`;
+      const [period] = await q.select({ isBreak: timetablePeriods.isBreak }).from(timetablePeriods).where(eq(timetablePeriods.id, b.periodId));
       if (!period) throw notFound('Period');
       if (period.isBreak) throw badRequest('A break cannot have a class.');
       if (b.teacherId) {
-        const [t] = await tx`select 1 from users u join roles r on r.id = u.role_id where u.id = ${b.teacherId} and r.key <> 'parent'`;
+        const [t] = await q.select({ id: users.id }).from(users).innerJoin(roles, eq(roles.id, users.roleId))
+          .where(and(eq(users.id, b.teacherId), ne(roles.key, 'parent')));
         if (!t) throw notFound('Teacher');
       }
       if (!b.subject) {
-        await tx`delete from timetable_entries where section_id = ${section.id} and day = ${b.day} and period_id = ${b.periodId}`;
+        await q.delete(timetableEntries).where(and(eq(timetableEntries.sectionId, section.id), eq(timetableEntries.day, b.day), eq(timetableEntries.periodId, b.periodId)));
       } else {
-        await tx`insert into timetable_entries (school_id, section_id, period_id, day, subject, teacher_id)
-          values (${schoolId}, ${section.id}, ${b.periodId}, ${b.day}, ${b.subject}, ${b.teacherId})
-          on conflict (section_id, day, period_id) do update set subject = excluded.subject, teacher_id = excluded.teacher_id`;
+        const slot = { subject: b.subject, teacherId: b.teacherId };
+        await q.insert(timetableEntries).values({ schoolId, sectionId: section.id, periodId: b.periodId, day: b.day, ...slot })
+          .onConflictDoUpdate({ target: [timetableEntries.sectionId, timetableEntries.day, timetableEntries.periodId], set: slot });
       }
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'timetable.slot_updated', entity: 'section', entityId: section.id, meta: { day: b.day, subject: b.subject } });
       return { ok: true };
