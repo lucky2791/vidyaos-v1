@@ -6,7 +6,7 @@ import type { Tx } from '../../core/db.js';
 import { badRequest, forbidden, notFound } from '../../core/errors.js';
 import { needsApproval } from '../accounts/controls.js';
 import { assertOwned } from '../../core/ownership.js';
-import { feeHeads as feeHeadsTable } from '../../db/schema.js';
+import { feeHeads, guardians, invoices, payments, studentConcessions, studentFees, students, users } from '../../db/schema.js';
 import { audit, isoDate, parseCsv, todayIn } from '../../core/util.js';
 import { buildPdf, colourOf, dateTimeText, factBox, letterhead, line, money, MUTED, signatures, table } from '../../core/pdfdesign.js';
 import { getSettings } from '../settings/settings.service.js';
@@ -14,21 +14,29 @@ import { withLogo } from '../schools/branding.js';
 import { chargeStudent, recordPayment } from './fees.service.js';
 import { balanceOf, rupeesInWords } from './fees.domain.js';
 import { loadReceipt, METHOD_NAME } from './receipt.js';
+import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { orm } from '../../core/orm.js';
 
 const id = z.object({ id: z.string().uuid() });
 const MAX = 10_000_000;
 
 async function studentOf(tx: Tx, studentId: string) {
-  const [s] = await tx<{ id: string; firstName: string }[]>`select id, first_name from students where id = ${studentId}`;
+  const [s] = await orm(tx).select({ id: students.id, firstName: students.firstName }).from(students).where(eq(students.id, studentId));
   if (!s) throw notFound('Student');
   return s;
 }
 
 /** The student and every brother or sister: students sharing a parent. */
-const family = (tx: Tx, studentId: string) => tx<{ id: string; name: string }[]>`
-  select st.id, trim(st.first_name || ' ' || st.last_name) as name from students st
-  where st.id = ${studentId} or st.id in (select g2.student_id from guardians g1 join guardians g2 on g2.user_id = g1.user_id where g1.student_id = ${studentId})
-  order by (st.id = ${studentId}) desc, st.first_name`;
+const family = (tx: Tx, studentId: string) => {
+  const q = orm(tx);
+  const theirs = alias(guardians, 'theirs');
+  const mine = alias(guardians, 'mine');
+  const siblings = q.select({ id: theirs.studentId }).from(mine).innerJoin(theirs, eq(theirs.userId, mine.userId)).where(eq(mine.studentId, studentId));
+  return q.select({ id: students.id, name: sql<string>`trim(${students.firstName} || ' ' || ${students.lastName})` }).from(students)
+    .where(or(eq(students.id, studentId), inArray(students.id, siblings)))
+    .orderBy(desc(sql`${students.id} = ${studentId}`), asc(students.firstName));
+};
 
 export const studentFeesRoutes: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', app.authenticate);
@@ -42,14 +50,26 @@ export const studentFeesRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/fees/students/:id', { preHandler: read, schema: { tags, summary: 'A student\'s own fees, standing concessions and the family\'s unpaid bills', params: id } },
     async (req) => withTenant(req, async (tx) => {
       await studentOf(tx, req.params.id);
-      const extras = await tx`select sf.fee_head_id, h.name, h.frequency, sf.amount_paise from student_fees sf join fee_heads h on h.id = sf.fee_head_id where sf.student_id = ${req.params.id} order by h.name`;
-      const concessions = await tx`select c.id, c.fee_head_id, h.name as head_name, c.kind, c.value, c.reason, u.name as by
-        from student_concessions c left join fee_heads h on h.id = c.fee_head_id left join users u on u.id = c.created_by where c.student_id = ${req.params.id} order by c.created_at`;
+      const q = orm(tx);
+      const extras = await q.select({ feeHeadId: studentFees.feeHeadId, name: feeHeads.name, frequency: feeHeads.frequency, amountPaise: studentFees.amountPaise })
+        .from(studentFees).innerJoin(feeHeads, eq(feeHeads.id, studentFees.feeHeadId))
+        .where(eq(studentFees.studentId, req.params.id)).orderBy(asc(feeHeads.name));
+      const concessions = await q.select({
+        id: studentConcessions.id, feeHeadId: studentConcessions.feeHeadId, headName: feeHeads.name, kind: studentConcessions.kind,
+        value: studentConcessions.value, reason: studentConcessions.reason, by: users.name,
+      }).from(studentConcessions)
+        .leftJoin(feeHeads, eq(feeHeads.id, studentConcessions.feeHeadId))
+        .leftJoin(users, eq(users.id, studentConcessions.createdBy))
+        .where(eq(studentConcessions.studentId, req.params.id)).orderBy(asc(studentConcessions.createdAt));
       const members = await family(tx, req.params.id);
-      const open = await tx<any[]>`
-        select i.id, i.number, i.period_label, i.due_date, i.status, i.student_id, i.subtotal_paise + i.late_fee_paise - i.discount_paise - i.paid_paise as balance_paise
-        from invoices i where i.student_id in ${tx(members.map((m) => m.id))} and i.status in ('due', 'partial', 'overdue') order by i.due_date, i.number`;
-      const heads = await tx`select id, name, frequency from fee_heads where is_active order by name`;
+      const open = await q.select({
+        id: invoices.id, number: invoices.number, periodLabel: invoices.periodLabel, dueDate: invoices.dueDate, status: invoices.status, studentId: invoices.studentId,
+        balancePaise: sql<number>`${invoices.subtotalPaise} + ${invoices.lateFeePaise} - ${invoices.discountPaise} - ${invoices.paidPaise}`.mapWith(Number),
+      }).from(invoices)
+        .where(and(inArray(invoices.studentId, members.map((m) => m.id)), inArray(invoices.status, ['due', 'partial', 'overdue'])))
+        .orderBy(asc(invoices.dueDate), asc(invoices.number));
+      const heads = await q.select({ id: feeHeads.id, name: feeHeads.name, frequency: feeHeads.frequency }).from(feeHeads)
+        .where(eq(feeHeads.isActive, true)).orderBy(asc(feeHeads.name));
       return { extras, concessions, heads, family: members, open };
     }));
 
@@ -61,10 +81,11 @@ export const studentFeesRoutes: FastifyPluginAsyncZod = async (app) => {
     const { feeHeadId, amountPaise } = req.body;
     return withTenant(req, async (tx) => {
       await studentOf(tx, req.params.id);
-      await assertOwned(tx, feeHeadsTable, [feeHeadId], 'Fee head');
-      if (!amountPaise) await tx`delete from student_fees where student_id = ${req.params.id} and fee_head_id = ${feeHeadId}`;
-      else await tx`insert into student_fees (school_id, student_id, fee_head_id, amount_paise) values (${schoolId}, ${req.params.id}, ${feeHeadId}, ${amountPaise})
-        on conflict (student_id, fee_head_id) do update set amount_paise = excluded.amount_paise`;
+      await assertOwned(tx, feeHeads, [feeHeadId], 'Fee head');
+      const q = orm(tx);
+      if (!amountPaise) await q.delete(studentFees).where(and(eq(studentFees.studentId, req.params.id), eq(studentFees.feeHeadId, feeHeadId)));
+      else await q.insert(studentFees).values({ schoolId, studentId: req.params.id, feeHeadId, amountPaise })
+        .onConflictDoUpdate({ target: [studentFees.studentId, studentFees.feeHeadId], set: { amountPaise } });
       await log(tx, req, 'student_fee.saved', req.params.id, req.body);
       return { ok: true };
     });
@@ -83,10 +104,12 @@ export const studentFeesRoutes: FastifyPluginAsyncZod = async (app) => {
     const row = await withTenant(req, async (tx) => {
       if (await needsApproval(tx, req, 'discount')) throw forbidden('In your school only an administrator can give a standing concession.');
       await studentOf(tx, req.params.id);
-      if (b.feeHeadId) await assertOwned(tx, feeHeadsTable, [b.feeHeadId], 'Fee head');
-      await tx`delete from student_concessions where student_id = ${req.params.id} and fee_head_id is not distinct from ${b.feeHeadId}`;
-      const [c] = await tx<{ id: string }[]>`insert into student_concessions (school_id, student_id, fee_head_id, kind, value, reason, created_by)
-        values (${schoolId}, ${req.params.id}, ${b.feeHeadId}, ${b.kind}, ${b.value}, ${b.reason}, ${authOf(req).userId}) returning id`;
+      if (b.feeHeadId) await assertOwned(tx, feeHeads, [b.feeHeadId], 'Fee head');
+      const q = orm(tx);
+      await q.delete(studentConcessions).where(and(eq(studentConcessions.studentId, req.params.id), sql`${studentConcessions.feeHeadId} is not distinct from ${b.feeHeadId}`));
+      const [c] = await q.insert(studentConcessions)
+        .values({ schoolId, studentId: req.params.id, feeHeadId: b.feeHeadId, kind: b.kind, value: b.value, reason: b.reason, createdBy: authOf(req).userId })
+        .returning({ id: studentConcessions.id });
       await log(tx, req, 'concession.added', req.params.id, b);
       return c!;
     });
@@ -97,7 +120,8 @@ export const studentFeesRoutes: FastifyPluginAsyncZod = async (app) => {
     preHandler: write,
     schema: { tags, summary: 'Stop a standing concession (bills already made keep it)', params: z.object({ id: z.string().uuid(), concessionId: z.string().uuid() }) },
   }, async (req) => withTenant(req, async (tx) => {
-    const [gone] = await tx`delete from student_concessions where id = ${req.params.concessionId} and student_id = ${req.params.id} returning id`;
+    const [gone] = await orm(tx).delete(studentConcessions)
+      .where(and(eq(studentConcessions.id, req.params.concessionId), eq(studentConcessions.studentId, req.params.id))).returning({ id: studentConcessions.id });
     if (!gone) throw notFound('Concession');
     await log(tx, req, 'concession.removed', req.params.id, { concessionId: req.params.concessionId });
     return { ok: true };
@@ -136,12 +160,14 @@ export const studentFeesRoutes: FastifyPluginAsyncZod = async (app) => {
       const s = await getSettings(tx, schoolId, ['school.timezone']);
       const today = todayIn(s['school.timezone']);
       const issueDate = today < req.body.dueDate ? today : req.body.dueDate;
-      const students = new Map((await tx<{ id: string; admissionNo: string }[]>`select id, admission_no from students`).map((r) => [r.admissionNo.toLowerCase(), r.id]));
-      const billed = new Set((await tx<{ studentId: string }[]>`select student_id from invoices where period_label = 'Previous dues' and status <> 'cancelled'`).map((r) => r.studentId));
+      const q = orm(tx);
+      const known = new Map((await q.select({ id: students.id, admissionNo: students.admissionNo }).from(students)).map((r) => [r.admissionNo.toLowerCase(), r.id]));
+      const billed = new Set((await q.select({ studentId: invoices.studentId }).from(invoices)
+        .where(and(eq(invoices.periodLabel, 'Previous dues'), ne(invoices.status, 'cancelled')))).map((r) => r.studentId));
       const errors: { row: number; message: string }[] = [];
       const valid: { studentId: string; amountPaise: number }[] = [];
       rows.forEach((r, i) => {
-        const studentId = students.get((r.admission_no ?? '').toLowerCase());
+        const studentId = known.get((r.admission_no ?? '').toLowerCase());
         const amount = Math.round(Number((r.amount ?? '').replace(/,/g, '')) * 100);
         const problem = !studentId ? `admission_no "${r.admission_no}" not found`
           : billed.has(studentId) ? `${r.admission_no} already has previous dues`
@@ -174,26 +200,26 @@ export const studentFeesRoutes: FastifyPluginAsyncZod = async (app) => {
     const result = await withTenant(req, async (tx) => {
       const ids = [...new Set(b.invoiceIds)];
       // Locked in one order, so two counters cannot wait on each other.
-      const bills = await tx<any[]>`select * from invoices where id in ${tx(ids)} order by id for update`;
+      const bills = await orm(tx).select().from(invoices).where(inArray(invoices.id, ids)).orderBy(asc(invoices.id)).for('update');
       if (bills.length !== ids.length) throw notFound('Invoice');
       if (bills.some((i) => i.status === 'cancelled' || balanceOf(i) === 0)) throw badRequest('Choose only unpaid bills.');
-      const members = new Set((await family(tx, bills[0].studentId)).map((m) => m.id));
+      const members = new Set((await family(tx, bills[0]!.studentId)).map((m) => m.id));
       if (bills.some((i) => !members.has(i.studentId))) throw badRequest('These bills are not of one family.');
       const due = bills.reduce((t, i) => t + balanceOf(i), 0);
       if (b.amountPaise > due) throw badRequest(`Amount is more than the balance of the chosen bills (₹${(due / 100).toFixed(2)}).`);
 
       const batchId = randomUUID();
       let left = b.amountPaise;
-      const payments: { paymentId: string; receiptNo: string; invoiceId: string; amountPaise: number }[] = [];
+      const parts: { paymentId: string; receiptNo: string; invoiceId: string; amountPaise: number }[] = [];
       for (const inv of [...bills].sort((x, y) => x.dueDate.localeCompare(y.dueDate) || x.number.localeCompare(y.number))) {
         if (!left) break;
         const part = Math.min(left, balanceOf(inv));
         const r = await recordPayment(tx, schoolId, { invoiceId: inv.id, amountPaise: part, method: b.method, reference: b.reference, receivedBy: authOf(req).userId, batchId });
-        payments.push({ paymentId: r.paymentId, receiptNo: r.receiptNo, invoiceId: inv.id, amountPaise: part });
+        parts.push({ paymentId: r.paymentId, receiptNo: r.receiptNo, invoiceId: inv.id, amountPaise: part });
         left -= part;
       }
-      await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'payment.collected_together', entity: 'payment', entityId: batchId, meta: { amountPaise: b.amountPaise, method: b.method, bills: payments.length } });
-      return { batchId, payments };
+      await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'payment.collected_together', entity: 'payment', entityId: batchId, meta: { amountPaise: b.amountPaise, method: b.method, bills: parts.length } });
+      return { batchId, payments: parts };
     });
     return reply.status(201).send(result);
   });
@@ -201,7 +227,7 @@ export const studentFeesRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/fees/batches/:id/receipt.pdf', { preHandler: read, schema: { tags, summary: 'One receipt for bills paid together', params: id } },
     async (req, reply) => {
       const parts = await withTenant(req, async (tx) => {
-        const rows = await tx<{ id: string }[]>`select id from payments where batch_id = ${req.params.id} order by receipt_no`;
+        const rows = await orm(tx).select({ id: payments.id }).from(payments).where(eq(payments.batchId, req.params.id)).orderBy(asc(payments.receiptNo));
         if (!rows.length) throw notFound('Receipt');
         const out = [];
         for (const r of rows) out.push(await loadReceipt(tx, r.id));

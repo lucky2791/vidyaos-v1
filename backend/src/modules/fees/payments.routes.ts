@@ -14,6 +14,9 @@ import { noteUnmatched } from './unmatched.js';
 import { applySubscriptionPayment } from '../schools/subscription.service.js';
 import { runtimeConfig } from '../integrations/integrations.service.js';
 import { provisionOrder } from '../public/signup.service.js';
+import { and, eq } from 'drizzle-orm';
+import { orm } from '../../core/orm.js';
+import { paymentOrders, schools, signupOrders, subscriptionPayments, users } from '../../db/schema.js';
 
 /**
  * Online fee payment:
@@ -53,19 +56,18 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
         if (amount < balance && !s['fees.allow_partial_payment']) throw badRequest('Part payment is not allowed. Please pay the full balance.');
 
         const gateway = await schoolGateway(tx, config, schoolId, s['payments.gateway']);
-        const [payer] = await tx<{ name: string; phone: string | null; email: string | null; schoolPhone: string | null }[]>`
-          select u.name, u.phone, u.email, (select phone from schools where id = ${schoolId}) as school_phone from users u where u.id = ${a.userId}`;
+        const q = orm(tx);
+        const [school] = await q.select({ name: schools.name, phone: schools.phone }).from(schools).where(eq(schools.id, schoolId));
+        const [payer] = await q.select({ name: users.name, phone: users.phone, email: users.email }).from(users).where(eq(users.id, a.userId));
         const order = await gateway.createOrder({
           amountPaise: amount, receipt: inv.number, notes: { invoiceId: inv.id, schoolId },
-          customer: { id: a.userId, name: payer!.name, email: payer!.email, phone: payer!.phone ?? payer!.schoolPhone },
+          customer: { id: a.userId, name: payer!.name, email: payer!.email, phone: payer!.phone ?? school!.phone },
         });
-        await tx`insert into payment_orders (school_id, invoice_id, amount_paise, gateway, gateway_order_id, created_by)
-                 values (${schoolId}, ${inv.id}, ${amount}, ${gateway.name}, ${order.id}, ${a.userId})`;
-        const [school] = await tx`select name from schools where id = ${schoolId}`;
+        await q.insert(paymentOrders).values({ schoolId, invoiceId: inv.id, amountPaise: amount, gateway: gateway.name, gatewayOrderId: order.id, createdBy: a.userId });
         return {
           orderId: order.id, gateway: gateway.name, keyId: gateway.keyId, sessionId: order.sessionId, mode: gateway.mode, amountPaise: amount, currency: 'INR',
           invoice: { id: inv.id, number: inv.number, period: inv.periodLabel },
-          student: `${inv.firstName} ${inv.lastName}`.trim(), schoolName: school.name,
+          student: `${inv.firstName} ${inv.lastName}`.trim(), schoolName: school!.name,
         };
       });
     });
@@ -80,14 +82,15 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
     }, async (req) => {
       if (!testPaymentsAllowed(config)) throw notFound('Route');
       const result = await withTenant(req, async (tx) => {
-        const [order] = await tx`select * from payment_orders where gateway_order_id = ${req.params.orderId}`;
+        const q = orm(tx);
+        const [order] = await q.select().from(paymentOrders).where(eq(paymentOrders.gatewayOrderId, req.params.orderId));
         if (!order || order.gateway !== 'mock') throw notFound('Order');
         if (req.body.outcome === 'failure') {
-          await tx`update payment_orders set status = 'failed' where id = ${order.id}`;
+          await q.update(paymentOrders).set({ status: 'failed' }).where(eq(paymentOrders.id, order.id));
           return null; // committed, then reported below
         }
         const paymentId = `pay_mock_${req.body.method}_${randomBytes(8).toString('hex')}`;
-        return { orderId: order.gatewayOrderId as string, paymentId, signature: mockGateway(config.MOCK_GATEWAY_SECRET).sign(order.gatewayOrderId, paymentId) };
+        return { orderId: order.gatewayOrderId, paymentId, signature: mockGateway(config.MOCK_GATEWAY_SECRET).sign(order.gatewayOrderId, paymentId) };
       });
       if (!result) throw new AppError(402, 'PAYMENT_FAILED', 'The payment was declined by the bank (test). No money was taken.');
       return result;
@@ -102,7 +105,7 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
       const a = authOf(req);
       const schoolId = schoolOf(req);
       const { order, gateway } = await withTenant(req, async (tx) => {
-        const [order] = await tx<any[]>`select * from payment_orders where gateway_order_id = ${req.body.orderId}`;
+        const [order] = await orm(tx).select().from(paymentOrders).where(eq(paymentOrders.gatewayOrderId, req.body.orderId));
         if (!order) throw notFound('Order');
         await assertInvoiceAccess(tx, a, order.invoiceId);
         // Also refuses an order left over from testing.
@@ -115,11 +118,12 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
       }
       const method: PayMethod = paid.method ?? (/_card_/.test(paid.paymentId) ? 'card' : /_netbanking_/.test(paid.paymentId) ? 'netbanking' : 'upi');
       return withTenant(req, async (tx) => {
-        await tx`select 1 from payment_orders where id = ${order.id} for update`;
+        const q = orm(tx);
+        await q.select({ id: paymentOrders.id }).from(paymentOrders).where(eq(paymentOrders.id, order.id)).for('update');
         const r = await recordPayment(tx, schoolId, {
           invoiceId: order.invoiceId, amountPaise: order.amountPaise, method, gateway: order.gateway, gatewayPaymentId: paid.paymentId,
         });
-        await tx`update payment_orders set status = 'paid' where id = ${order.id}`;
+        await q.update(paymentOrders).set({ status: 'paid' }).where(eq(paymentOrders.id, order.id));
         if (!r.duplicate) await audit(tx, req, { schoolId, userId: a.userId, action: 'payment.online', entity: 'payment', entityId: r.paymentId, meta: { amountPaise: order.amountPaise, gateway: order.gateway } });
         return { ...r, invoice: await getInvoice(tx, order.invoiceId) };
       });
@@ -163,9 +167,10 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
         const p = read[provider](req.body as string);
         if (!p) return { ok: true, ignored: true };
         await db.system(async (tx) => {
-          const [signup] = await tx<{ id: string; amountPaise: number }[]>`select id, amount_paise from signup_orders where gateway_order_id = ${p.orderId}`;
+          const q = orm(tx);
+          const [signup] = await q.select({ id: signupOrders.id, amountPaise: signupOrders.amountPaise }).from(signupOrders).where(eq(signupOrders.gatewayOrderId, p.orderId));
           if (signup) { if (p.amountPaise === signup.amountPaise) await provisionOrder(tx, signup.id, p.paymentId); return; }
-          const [renewal] = await tx<{ amountPaise: number }[]>`select amount_paise from subscription_payments where gateway_order_id = ${p.orderId}`;
+          const [renewal] = await q.select({ amountPaise: subscriptionPayments.amountPaise }).from(subscriptionPayments).where(eq(subscriptionPayments.gatewayOrderId, p.orderId));
           if (renewal && p.amountPaise === renewal.amountPaise) await applySubscriptionPayment(tx, p.orderId, p.paymentId);
         });
         return { ok: true };
@@ -181,11 +186,12 @@ export const paymentsRoutes: FastifyPluginAsyncZod = async (app) => {
         const p = read[provider](req.body as string);
         if (!p) return { ok: true, ignored: true };
         await db.tenant({ schoolId, userId: null }, async (tx) => {
-          const [order] = await tx<any[]>`select * from payment_orders where gateway_order_id = ${p.orderId} and gateway = ${provider} for update`;
+          const q = orm(tx);
+          const [order] = await q.select().from(paymentOrders).where(and(eq(paymentOrders.gatewayOrderId, p.orderId), eq(paymentOrders.gateway, provider))).for('update');
           if (!order) return;
           if (await noteUnmatched(tx, config, schoolId, { invoiceId: order.invoiceId, amountPaise: p.amountPaise, gatewayPaymentId: p.paymentId })) return;
           await recordPayment(tx, schoolId, { invoiceId: order.invoiceId, amountPaise: p.amountPaise, method: p.method, gateway: provider, gatewayPaymentId: p.paymentId });
-          await tx`update payment_orders set status = 'paid' where id = ${order.id}`;
+          await q.update(paymentOrders).set({ status: 'paid' }).where(eq(paymentOrders.id, order.id));
         });
         return { ok: true };
       });

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { authOf, requirePerm, schoolOf, withTenant } from '../../core/context.js';
 import { badRequest, conflict, notFound } from '../../core/errors.js';
 import { assertOwned } from '../../core/ownership.js';
-import { classes as classesTable, feeHeads as feeHeadsTable } from '../../db/schema.js';
+import { academicYears, classes, feeHeads, feeStructures, invoices, payments, sections, students, users } from '../../db/schema.js';
 import { audit, isoDate, offsetOf, pageQuery, toCsv } from '../../core/util.js';
 import { applyOverdue, assertInvoiceAccess, generateInvoices, getInvoice, recordPayment } from './fees.service.js';
 import { loadReceipt, renderReceiptPdf } from './receipt.js';
@@ -11,6 +11,9 @@ import { withLogo } from '../schools/branding.js';
 import { loadInvoicePdf, renderInvoicePdf } from './invoicepdf.js';
 import { getSettings } from '../settings/settings.service.js';
 import { needsApproval, requestApproval, rupeeText, setDiscount } from '../accounts/controls.js';
+import { and, asc, desc, eq, getTableColumns, gte, ilike, inArray, lt, or, sql } from 'drizzle-orm';
+import type { Tx } from '../../core/db.js';
+import { orm } from '../../core/orm.js';
 
 const id = z.object({ id: z.string().uuid() });
 const frequency = z.enum(['monthly', 'quarterly', 'annual', 'one_time']);
@@ -34,13 +37,14 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
 
   // ── Fee heads ─────────────────────────────────────────────────────────
   app.get('/fees/heads', { preHandler: read, schema: { tags, summary: 'Fee heads' } },
-    async (req) => withTenant(req, (tx) => tx`select * from fee_heads order by is_active desc, name`));
+    async (req) => withTenant(req, (tx) => orm(tx).select().from(feeHeads).orderBy(desc(feeHeads.isActive), asc(feeHeads.name))));
 
   app.post('/fees/heads', { preHandler: write, schema: { tags, summary: 'Add a fee head', body: headBody } }, async (req, reply) => {
     const schoolId = schoolOf(req);
     const row = await withTenant(req, async (tx) => {
-      const [h] = await tx`insert into fee_heads (school_id, name, code, frequency, is_active)
-        values (${schoolId}, ${req.body.name}, ${req.body.code}, ${req.body.frequency}, ${req.body.isActive}) returning *`;
+      const [created] = await orm(tx).insert(feeHeads)
+        .values({ schoolId, name: req.body.name, code: req.body.code, frequency: req.body.frequency, isActive: req.body.isActive }).returning();
+      const h = created!;
       await log(req, tx, 'fee_head.created', 'fee_head', h.id);
       return h;
     });
@@ -49,8 +53,9 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.put('/fees/heads/:id', { preHandler: write, schema: { tags, summary: 'Edit a fee head', params: id, body: headBody } },
     async (req) => withTenant(req, async (tx) => {
-      const [h] = await tx`update fee_heads set name = ${req.body.name}, code = ${req.body.code}, frequency = ${req.body.frequency},
-        is_active = ${req.body.isActive} where id = ${req.params.id} returning *`;
+      const [h] = await orm(tx).update(feeHeads)
+        .set({ name: req.body.name, code: req.body.code, frequency: req.body.frequency, isActive: req.body.isActive })
+        .where(eq(feeHeads.id, req.params.id)).returning();
       if (!h) throw notFound('Fee head');
       await log(req, tx, 'fee_head.updated', 'fee_head', h.id);
       return h;
@@ -59,12 +64,15 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
   // ── Fee structure (class × head matrix for the current year) ─────────────
   app.get('/fees/structure', { preHandler: read, schema: { tags, summary: 'Fee structure matrix for the current academic year' } },
     async (req) => withTenant(req, async (tx) => {
-      const [year] = await tx`select id, name from academic_years where is_current`;
+      const q = orm(tx);
+      const [year] = await q.select({ id: academicYears.id, name: academicYears.name }).from(academicYears).where(eq(academicYears.isCurrent, true));
       if (!year) throw badRequest('Set a current academic year first.');
-      const classes = await tx`select id, name, grade from classes order by grade, name`;
-      const heads = await tx`select id, name, code, frequency from fee_heads where is_active order by name`;
-      const amounts = await tx`select class_id, fee_head_id, amount_paise from fee_structures where academic_year_id = ${year.id}`;
-      return { year, classes, heads, amounts };
+      const classList = await q.select({ id: classes.id, name: classes.name, grade: classes.grade }).from(classes).orderBy(asc(classes.grade), asc(classes.name));
+      const heads = await q.select({ id: feeHeads.id, name: feeHeads.name, code: feeHeads.code, frequency: feeHeads.frequency })
+        .from(feeHeads).where(eq(feeHeads.isActive, true)).orderBy(asc(feeHeads.name));
+      const amounts = await q.select({ classId: feeStructures.classId, feeHeadId: feeStructures.feeHeadId, amountPaise: feeStructures.amountPaise })
+        .from(feeStructures).where(eq(feeStructures.academicYearId, year.id));
+      return { year, classes: classList, heads, amounts };
     }));
 
   app.put('/fees/structure', {
@@ -76,17 +84,17 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req) => {
     const schoolId = schoolOf(req);
     return withTenant(req, async (tx) => {
-      const [year] = await tx`select id from academic_years where is_current`;
+      const q = orm(tx);
+      const [year] = await q.select({ id: academicYears.id }).from(academicYears).where(eq(academicYears.isCurrent, true));
       if (!year) throw badRequest('Set a current academic year first.');
-      await assertOwned(tx, classesTable, req.body.items.map((i) => i.classId), 'Class');
-      await assertOwned(tx, feeHeadsTable, req.body.items.map((i) => i.feeHeadId), 'Fee head');
+      await assertOwned(tx, classes, req.body.items.map((i) => i.classId), 'Class');
+      await assertOwned(tx, feeHeads, req.body.items.map((i) => i.feeHeadId), 'Fee head');
       for (const it of req.body.items) {
         if (it.amountPaise === 0) {
-          await tx`delete from fee_structures where academic_year_id = ${year.id} and class_id = ${it.classId} and fee_head_id = ${it.feeHeadId}`;
+          await q.delete(feeStructures).where(and(eq(feeStructures.academicYearId, year.id), eq(feeStructures.classId, it.classId), eq(feeStructures.feeHeadId, it.feeHeadId)));
         } else {
-          await tx`insert into fee_structures (school_id, academic_year_id, class_id, fee_head_id, amount_paise)
-            values (${schoolId}, ${year.id}, ${it.classId}, ${it.feeHeadId}, ${it.amountPaise})
-            on conflict (academic_year_id, class_id, fee_head_id) do update set amount_paise = excluded.amount_paise`;
+          await q.insert(feeStructures).values({ schoolId, academicYearId: year.id, classId: it.classId, feeHeadId: it.feeHeadId, amountPaise: it.amountPaise })
+            .onConflictDoUpdate({ target: [feeStructures.academicYearId, feeStructures.classId, feeStructures.feeHeadId], set: { amountPaise: it.amountPaise } });
         }
       }
       await log(req, tx, 'fee_structure.saved', 'fee_structure', year.id, { items: req.body.items.length });
@@ -101,28 +109,39 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req) => withTenant(req, async (tx) => {
     const q = req.query;
     const like = q.q ? `%${q.q}%` : null;
-    const where = tx`true
-      ${q.status === 'open' ? tx`and i.status in ('due','partial','overdue')` : q.status ? tx`and i.status = ${q.status}` : tx``}
-      ${q.classId ? tx`and st.class_id = ${q.classId}` : tx``}
-      ${q.sectionId ? tx`and st.section_id = ${q.sectionId}` : tx``}
-      ${q.period ? tx`and i.period_label = ${q.period}` : tx``}
-      ${like ? tx`and (i.number ilike ${like} or st.first_name || ' ' || st.last_name ilike ${like} or st.admission_no ilike ${like})` : tx``}`;
-    const [agg] = await tx<any[]>`
-      select count(*)::int as total,
-        coalesce(sum(i.subtotal_paise + i.late_fee_paise - i.discount_paise) ${q.status === 'cancelled' ? tx`` : tx`filter (where i.status <> 'cancelled')`}, 0) as billed_paise,
-        coalesce(sum(i.paid_paise), 0) as paid_paise
-      from invoices i join students st on st.id = i.student_id where ${where}`;
-    const items = await tx`
-      select i.id, i.number, i.period_label, i.issue_date, i.due_date, i.status, i.paid_paise,
-             i.subtotal_paise + i.late_fee_paise - i.discount_paise as total_paise,
-             st.id as student_id, st.first_name, st.last_name, st.admission_no, c.name as class_name, se.name as section_name
-      from invoices i join students st on st.id = i.student_id join classes c on c.id = st.class_id join sections se on se.id = st.section_id
-      where ${where} order by i.due_date desc, c.grade, se.name, st.roll_no limit ${q.pageSize} offset ${offsetOf(q)}`;
-    return { items, total: agg.total, page: q.page, pageSize: q.pageSize, totals: { billedPaise: agg.billedPaise, paidPaise: agg.paidPaise } };
+    const where = and(
+      q.status === 'open' ? inArray(invoices.status, ['due', 'partial', 'overdue']) : q.status ? eq(invoices.status, q.status) : undefined,
+      q.classId ? eq(students.classId, q.classId) : undefined,
+      q.sectionId ? eq(students.sectionId, q.sectionId) : undefined,
+      q.period ? eq(invoices.periodLabel, q.period) : undefined,
+      like ? or(ilike(invoices.number, like), sql`${students.firstName} || ' ' || ${students.lastName} ilike ${like}`, ilike(students.admissionNo, like)) : undefined,
+    );
+    const total = sql<number>`${invoices.subtotalPaise} + ${invoices.lateFeePaise} - ${invoices.discountPaise}`;
+    const counted = q.status === 'cancelled' ? sql`` : sql`filter (where ${invoices.status} <> 'cancelled')`;
+    const db = orm(tx);
+    const [agg] = await db.select({
+      total: sql<number>`count(*)::int`,
+      billedPaise: sql<number>`coalesce(sum(${total}) ${counted}, 0)`.mapWith(Number),
+      paidPaise: sql<number>`coalesce(sum(${invoices.paidPaise}), 0)`.mapWith(Number),
+    }).from(invoices).innerJoin(students, eq(students.id, invoices.studentId)).where(where);
+    const items = await db.select({
+      id: invoices.id, number: invoices.number, periodLabel: invoices.periodLabel, issueDate: invoices.issueDate, dueDate: invoices.dueDate,
+      status: invoices.status, paidPaise: invoices.paidPaise, totalPaise: total.mapWith(Number),
+      studentId: students.id, firstName: students.firstName, lastName: students.lastName, admissionNo: students.admissionNo,
+      className: classes.name, sectionName: sections.name,
+    }).from(invoices)
+      .innerJoin(students, eq(students.id, invoices.studentId))
+      .innerJoin(classes, eq(classes.id, students.classId))
+      .innerJoin(sections, eq(sections.id, students.sectionId))
+      .where(where)
+      .orderBy(desc(invoices.dueDate), asc(classes.grade), asc(sections.name), asc(students.rollNo))
+      .limit(q.pageSize).offset(offsetOf(q));
+    return { items, total: agg!.total, page: q.page, pageSize: q.pageSize, totals: { billedPaise: agg!.billedPaise, paidPaise: agg!.paidPaise } };
   }));
 
   app.get('/fees/periods', { preHandler: read, schema: { tags, summary: 'Distinct billing periods (for filters)' } },
-    async (req) => withTenant(req, async (tx) => (await tx`select period_label, min(issue_date) as d from invoices group by period_label order by d desc`).map((r: any) => r.periodLabel)));
+    async (req) => withTenant(req, async (tx) => (await orm(tx).select({ periodLabel: invoices.periodLabel }).from(invoices)
+      .groupBy(invoices.periodLabel).orderBy(sql`min(${invoices.issueDate}) desc`)).map((r) => r.periodLabel)));
 
   app.get('/fees/invoices/:id', { schema: { tags, summary: 'Invoice with lines and payments (parents: own children only)', params: id } },
     async (req) => withTenant(req, async (tx) => {
@@ -152,7 +171,8 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
   }, async (req) => withTenant(req, async (tx) => {
     const { amountPaise, reason } = req.body;
     if (await needsApproval(tx, req, 'discount')) {
-      const [inv] = await tx<any[]>`select i.*, trim(st.first_name || ' ' || st.last_name) as student from invoices i join students st on st.id = i.student_id where i.id = ${req.params.id}`;
+      const [inv] = await orm(tx).select({ ...getTableColumns(invoices), student: sql<string>`trim(${students.firstName} || ' ' || ${students.lastName})` })
+        .from(invoices).innerJoin(students, eq(students.id, invoices.studentId)).where(eq(invoices.id, req.params.id));
       if (!inv) throw notFound('Invoice');
       if (inv.status === 'cancelled') throw conflict('This invoice is cancelled.');
       if (amountPaise > inv.subtotalPaise + inv.lateFeePaise - inv.paidPaise) throw badRequest('Discount is more than the unpaid amount.');
@@ -168,10 +188,11 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
     preHandler: write,
     schema: { tags, summary: 'Cancel an unpaid invoice', params: id, body: z.object({ reason: z.string().min(3).max(200) }) },
   }, async (req) => withTenant(req, async (tx) => {
-    const [inv] = await tx<any[]>`select * from invoices where id = ${req.params.id} for update`;
+    const q = orm(tx);
+    const [inv] = await q.select().from(invoices).where(eq(invoices.id, req.params.id)).for('update');
     if (!inv) throw notFound('Invoice');
     if (inv.paidPaise > 0) throw conflict('Invoices with payments cannot be cancelled. Apply a discount instead.');
-    await tx`update invoices set status = 'cancelled' where id = ${inv.id}`;
+    await q.update(invoices).set({ status: 'cancelled' }).where(eq(invoices.id, inv.id));
     await log(req, tx, 'invoice.cancelled', 'invoice', inv.id, { reason: req.body.reason });
     return getInvoice(tx, inv.id);
   }));
@@ -205,32 +226,40 @@ export const feesRoutes: FastifyPluginAsyncZod = async (app) => {
   // ── Payments ──────────────────────────────────────────────────────────
   const paymentFilters = z.object({ from: isoDate.optional(), to: isoDate.optional(), method: z.string().optional(), q: z.string().max(80).optional() });
   const schoolZone = async (tx: any, req: any) => (await getSettings(tx, schoolOf(req), ['school.timezone']))['school.timezone'] as string;
-  const paymentWhere = (tx: any, q: z.infer<typeof paymentFilters>, tz: string) => tx`true
-    ${q.from ? tx`and p.paid_at >= (${q.from}::date::timestamp at time zone ${tz})` : tx``}
-    ${q.to ? tx`and p.paid_at < ((${q.to}::date + 1)::timestamp at time zone ${tz})` : tx``}
-    ${q.method ? tx`and p.method = ${q.method}` : tx``}
-    ${q.q ? tx`and (p.receipt_no ilike ${'%' + q.q + '%'} or st.first_name || ' ' || st.last_name ilike ${'%' + q.q + '%'} or st.admission_no ilike ${'%' + q.q + '%'})` : tx``}`;
-  const paymentCols = (tx: any) => tx`
-    p.id, p.receipt_no, p.amount_paise, p.method, p.gateway, p.reference, p.paid_at, p.invoice_id, i.number as invoice_number,
-    i.period_label, st.id as student_id, st.first_name, st.last_name, st.admission_no, c.name as class_name, se.name as section_name,
-    u.name as received_by_name`;
-  const paymentFrom = (tx: any) => tx`payments p join invoices i on i.id = p.invoice_id join students st on st.id = p.student_id
-    join classes c on c.id = st.class_id join sections se on se.id = st.section_id left join users u on u.id = p.received_by`;
+  const paymentWhere = (q: z.infer<typeof paymentFilters>, tz: string) => and(
+    q.from ? gte(payments.paidAt, sql`(${q.from}::date::timestamp at time zone ${tz})`) : undefined,
+    q.to ? lt(payments.paidAt, sql`((${q.to}::date + 1)::timestamp at time zone ${tz})`) : undefined,
+    q.method ? eq(payments.method, q.method) : undefined,
+    q.q ? or(ilike(payments.receiptNo, `%${q.q}%`), sql`${students.firstName} || ' ' || ${students.lastName} ilike ${`%${q.q}%`}`, ilike(students.admissionNo, `%${q.q}%`)) : undefined,
+  );
+  const paymentRows = (tx: Tx) => orm(tx).select({
+    id: payments.id, receiptNo: payments.receiptNo, amountPaise: payments.amountPaise, method: payments.method, gateway: payments.gateway,
+    reference: payments.reference, paidAt: payments.paidAt, invoiceId: payments.invoiceId, invoiceNumber: sql<string>`${invoices.number}`,
+    periodLabel: invoices.periodLabel, studentId: students.id, firstName: students.firstName, lastName: students.lastName,
+    admissionNo: students.admissionNo, className: classes.name, sectionName: sections.name, receivedByName: users.name,
+  }).from(payments)
+    .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
+    .innerJoin(students, eq(students.id, payments.studentId))
+    .innerJoin(classes, eq(classes.id, students.classId))
+    .innerJoin(sections, eq(sections.id, students.sectionId))
+    .leftJoin(users, eq(users.id, payments.receivedBy))
+    .$dynamic();
 
   app.get('/fees/payments', { preHandler: read, schema: { tags, summary: 'Payments (paged)', querystring: pageQuery.merge(paymentFilters) } },
     async (req) => withTenant(req, async (tx) => {
       const q = req.query;
       const tz = await schoolZone(tx, req);
-      const [agg] = await tx<any[]>`select count(*)::int as total, coalesce(sum(p.amount_paise), 0) as amount_paise from ${paymentFrom(tx)} where ${paymentWhere(tx, q, tz)}`;
-      const items = await tx`select ${paymentCols(tx)} from ${paymentFrom(tx)} where ${paymentWhere(tx, q, tz)} order by p.paid_at desc limit ${q.pageSize} offset ${offsetOf(q)}`;
-      return { items, total: agg.total, page: q.page, pageSize: q.pageSize, totals: { amountPaise: agg.amountPaise } };
+      const [agg] = await orm(tx).select({ total: sql<number>`count(*)::int`, amountPaise: sql<number>`coalesce(sum(${payments.amountPaise}), 0)`.mapWith(Number) })
+        .from(payments).innerJoin(students, eq(students.id, payments.studentId)).where(paymentWhere(q, tz));
+      const items = await paymentRows(tx).where(paymentWhere(q, tz)).orderBy(desc(payments.paidAt)).limit(q.pageSize).offset(offsetOf(q));
+      return { items, total: agg!.total, page: q.page, pageSize: q.pageSize, totals: { amountPaise: agg!.amountPaise } };
     }));
 
   app.get('/fees/payments/export.csv', { preHandler: requirePerm('reports.read'), schema: { tags, summary: 'Export payments as CSV', querystring: paymentFilters } },
     async (req, reply) => {
       const rows = await withTenant(req, async (tx) => {
         const tz = await schoolZone(tx, req);
-        return tx<any[]>`select ${paymentCols(tx)} from ${paymentFrom(tx)} where ${paymentWhere(tx, req.query, tz)} order by p.paid_at`;
+        return paymentRows(tx).where(paymentWhere(req.query, tz)).orderBy(asc(payments.paidAt));
       });
       const csv = toCsv(rows.map((r) => ({ ...r, amount: r.amountPaise / 100, student: `${r.firstName} ${r.lastName}`.trim(), paidAt: new Date(r.paidAt).toISOString() })), [
         { key: 'receiptNo', label: 'receipt_no' }, { key: 'paidAt', label: 'paid_at' }, { key: 'student', label: 'student' },

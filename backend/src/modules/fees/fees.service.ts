@@ -4,13 +4,17 @@ import { badRequest, conflict, forbidden, notFound } from '../../core/errors.js'
 import { addDays, audit, enqueue, todayIn } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
 import { balanceOf, lateFeeFor, statusOf, totalOf } from './fees.domain.js';
+import { and, asc, desc, eq, getTableColumns, gt, inArray, lt, ne, sql } from 'drizzle-orm';
+import { orm, report } from '../../core/orm.js';
+import { academicYears, classes, feeHeads, feeStructures, guardians, invoiceLines, invoices, paymentReversals, payments, sections, studentConcessions, studentFees, students, users } from '../../db/schema.js';
 
 type Frequency = 'monthly' | 'quarterly' | 'annual' | 'one_time';
 
 /** Formats a gap-free number like INV-2026-00042 from a per-school counter. */
 async function nextDocNumber(tx: Tx, schoolId: string, prefix: string, kind: 'invoice' | 'receipt') {
   const year = new Date().getFullYear();
-  const [{ n }] = await tx<{ n: number }[]>`select next_number(${schoolId}, ${`${kind}:${year}`}) as n`;
+  const [next] = await report<{ n: number }>(tx, sql`select next_number(${schoolId}, ${`${kind}:${year}`}) as n`);
+  const n = next!.n;
   return `${prefix}-${year}-${String(n).padStart(5, '0')}`;
 }
 
@@ -39,25 +43,28 @@ export async function generateInvoices(
   tx: Tx, schoolId: string,
   input: { periodLabel: string; issueDate: string; dueDate: string; frequencies: Frequency[]; classIds?: string[] },
 ) {
-  const [year] = await tx<{ id: string }[]>`select id from academic_years where is_current`;
+  const q = orm(tx);
+  const [year] = await q.select({ id: academicYears.id }).from(academicYears).where(eq(academicYears.isCurrent, true));
   if (!year) throw badRequest('Set a current academic year first.');
   const { 'fees.invoice_prefix': prefix } = await getSettings(tx, schoolId, ['fees.invoice_prefix']);
 
-  const classLines = await tx<(BillLine & { classId: string })[]>`
-    select fs.class_id, fs.fee_head_id, fh.name, fs.amount_paise
-    from fee_structures fs join fee_heads fh on fh.id = fs.fee_head_id
-    where fs.academic_year_id = ${year.id} and fh.is_active and fh.frequency in ${tx(input.frequencies)} and fs.amount_paise > 0`;
-  const ownLines = await tx<(BillLine & { studentId: string })[]>`
-    select sf.student_id, sf.fee_head_id, fh.name, sf.amount_paise
-    from student_fees sf join fee_heads fh on fh.id = sf.fee_head_id
-    where fh.is_active and fh.frequency in ${tx(input.frequencies)}`;
+  const billable = and(eq(feeHeads.isActive, true), inArray(feeHeads.frequency, input.frequencies));
+  const classLines = await q.select({ classId: feeStructures.classId, feeHeadId: feeStructures.feeHeadId, name: feeHeads.name, amountPaise: feeStructures.amountPaise })
+    .from(feeStructures).innerJoin(feeHeads, eq(feeHeads.id, feeStructures.feeHeadId))
+    .where(and(eq(feeStructures.academicYearId, year.id), billable, gt(feeStructures.amountPaise, 0)));
+  const ownLines = await q.select({ studentId: studentFees.studentId, feeHeadId: studentFees.feeHeadId, name: feeHeads.name, amountPaise: studentFees.amountPaise })
+    .from(studentFees).innerJoin(feeHeads, eq(feeHeads.id, studentFees.feeHeadId)).where(billable);
   if (!classLines.length && !ownLines.length) throw badRequest('No fee amounts found for the selected classes and fee types.');
 
-  const students = await tx<{ id: string; classId: string; billed: boolean }[]>`
-    select st.id, st.class_id, exists (select 1 from invoices i where i.student_id = st.id and i.period_label = ${input.periodLabel} and i.status <> 'cancelled') as billed
-    from students st where st.status = 'active' ${input.classIds?.length ? tx`and st.class_id in ${tx(input.classIds)}` : tx``}
-    order by st.class_id, st.roll_no`;
-  const rules = await tx<Concession[]>`select student_id, fee_head_id, kind, value, reason from student_concessions`;
+  const billedAlready = q.select({ one: sql`1` }).from(invoices)
+    .where(and(eq(invoices.studentId, students.id), eq(invoices.periodLabel, input.periodLabel), ne(invoices.status, 'cancelled')));
+  const pupils = await q.select({ id: students.id, classId: students.classId, billed: sql<boolean>`exists ${billedAlready}` })
+    .from(students)
+    .where(and(eq(students.status, 'active'), input.classIds?.length ? inArray(students.classId, input.classIds) : undefined))
+    .orderBy(asc(students.classId), asc(students.rollNo));
+  const rules = await q.select({
+    studentId: studentConcessions.studentId, feeHeadId: studentConcessions.feeHeadId, kind: studentConcessions.kind, value: studentConcessions.value, reason: studentConcessions.reason,
+  }).from(studentConcessions) as Concession[];
 
   const group = <T,>(rows: T[], key: (r: T) => string) => rows.reduce((m, r) => m.set(key(r), [...(m.get(key(r)) ?? []), r]), new Map<string, T[]>());
   const byClass = group([...classLines], (l) => l.classId);
@@ -66,20 +73,18 @@ export async function generateInvoices(
 
   let created = 0;
   let skipped = 0;
-  for (const st of students) {
+  for (const st of pupils) {
     const items: BillLine[] = [...(byClass.get(st.classId) ?? []), ...(byStudent.get(st.id) ?? [])];
     if (!items.length) continue;
     if (st.billed) { skipped++; continue; }
     const subtotal = items.reduce((t, l) => t + l.amountPaise, 0);
     const off = concessionFor(items, rulesOf.get(st.id) ?? []);
     const number = await nextDocNumber(tx, schoolId, prefix, 'invoice');
-    const [inv] = await tx<{ id: string }[]>`
-      insert into invoices (school_id, student_id, number, period_label, issue_date, due_date, subtotal_paise, discount_paise, status)
-      values (${schoolId}, ${st.id}, ${number}, ${input.periodLabel}, ${input.issueDate}, ${input.dueDate}, ${subtotal}, ${off.paise},
-        ${off.paise >= subtotal ? 'paid' : 'due'}) returning id`;
-    await tx`insert into invoice_lines ${tx(items.map((l) => ({
-      school_id: schoolId, invoice_id: inv!.id, fee_head_id: l.feeHeadId, description: l.name, amount_paise: l.amountPaise,
-    })) as any)}`;
+    const [inv] = await q.insert(invoices).values({
+      schoolId, studentId: st.id, number, periodLabel: input.periodLabel, issueDate: input.issueDate, dueDate: input.dueDate,
+      subtotalPaise: subtotal, discountPaise: off.paise, status: off.paise >= subtotal ? 'paid' : 'due',
+    }).returning({ id: invoices.id });
+    await q.insert(invoiceLines).values(items.map((l) => ({ schoolId, invoiceId: inv!.id, feeHeadId: l.feeHeadId, description: l.name, amountPaise: l.amountPaise })));
     // So the concession register can say why.
     if (off.paise) await audit(tx, null, { schoolId, userId: null, action: 'invoice.discounted', entity: 'invoice', entityId: inv!.id, meta: { amountPaise: off.paise, reason: off.reason } });
     created++;
@@ -93,28 +98,37 @@ export async function chargeStudent(
   tx: Tx, schoolId: string,
   c: { studentId: string; periodLabel: string; description: string; amountPaise: number; issueDate: string; dueDate: string },
 ) {
-  const [same] = await tx`select 1 from invoices where student_id = ${c.studentId} and period_label = ${c.periodLabel} and status <> 'cancelled'`;
+  const q = orm(tx);
+  const [same] = await q.select({ id: invoices.id }).from(invoices)
+    .where(and(eq(invoices.studentId, c.studentId), eq(invoices.periodLabel, c.periodLabel), ne(invoices.status, 'cancelled')));
   if (same) throw conflict(`This student already has a bill called "${c.periodLabel}". Give this one a different title.`);
   const { 'fees.invoice_prefix': prefix } = await getSettings(tx, schoolId, ['fees.invoice_prefix']);
   const number = await nextDocNumber(tx, schoolId, prefix, 'invoice');
-  const [inv] = await tx<{ id: string }[]>`
-    insert into invoices (school_id, student_id, number, period_label, issue_date, due_date, subtotal_paise)
-    values (${schoolId}, ${c.studentId}, ${number}, ${c.periodLabel}, ${c.issueDate}, ${c.dueDate}, ${c.amountPaise}) returning id`;
-  await tx`insert into invoice_lines (school_id, invoice_id, description, amount_paise) values (${schoolId}, ${inv!.id}, ${c.description}, ${c.amountPaise})`;
+  const [inv] = await q.insert(invoices)
+    .values({ schoolId, studentId: c.studentId, number, periodLabel: c.periodLabel, issueDate: c.issueDate, dueDate: c.dueDate, subtotalPaise: c.amountPaise })
+    .returning({ id: invoices.id });
+  await q.insert(invoiceLines).values({ schoolId, invoiceId: inv!.id, description: c.description, amountPaise: c.amountPaise });
   return { id: inv!.id, number };
 }
 
 export async function getInvoice(tx: Tx, id: string) {
-  const [inv] = await tx<any[]>`
-    select i.*, st.first_name, st.last_name, st.admission_no, st.id as student_id, c.name as class_name, se.name as section_name
-    from invoices i join students st on st.id = i.student_id join classes c on c.id = st.class_id join sections se on se.id = st.section_id
-    where i.id = ${id}`;
+  const q = orm(tx);
+  const [inv] = await q.select({
+    ...getTableColumns(invoices), firstName: students.firstName, lastName: students.lastName, admissionNo: students.admissionNo,
+    className: classes.name, sectionName: sections.name,
+  }).from(invoices)
+    .innerJoin(students, eq(students.id, invoices.studentId))
+    .innerJoin(classes, eq(classes.id, students.classId))
+    .innerJoin(sections, eq(sections.id, students.sectionId))
+    .where(eq(invoices.id, id));
   if (!inv) throw notFound('Invoice');
-  const lines = await tx`select id, description, amount_paise from invoice_lines where invoice_id = ${id} order by amount_paise desc`;
-  const payments = await tx`
-    select p.id, p.amount_paise, p.method, p.gateway, p.reference, p.receipt_no, p.paid_at, u.name as received_by_name
-    from payments p left join users u on u.id = p.received_by where p.invoice_id = ${id} order by p.paid_at`;
-  return { ...inv, totalPaise: totalOf(inv), balancePaise: balanceOf(inv), lines, payments };
+  const lines = await q.select({ id: invoiceLines.id, description: invoiceLines.description, amountPaise: invoiceLines.amountPaise })
+    .from(invoiceLines).where(eq(invoiceLines.invoiceId, id)).orderBy(desc(invoiceLines.amountPaise));
+  const paid = await q.select({
+    id: payments.id, amountPaise: payments.amountPaise, method: payments.method, gateway: payments.gateway, reference: payments.reference,
+    receiptNo: payments.receiptNo, paidAt: payments.paidAt, receivedByName: users.name,
+  }).from(payments).leftJoin(users, eq(users.id, payments.receivedBy)).where(eq(payments.invoiceId, id)).orderBy(asc(payments.paidAt));
+  return { ...inv, totalPaise: totalOf(inv), balancePaise: balanceOf(inv), lines, payments: paid };
 }
 
 /** Parents may only touch invoices of their own children. */
@@ -123,8 +137,9 @@ export async function assertInvoiceAccess(tx: Tx, a: AuthContext, invoiceId: str
     if (!a.permissions.has('fees.read')) throw forbidden();
     return;
   }
-  const [ok] = await tx`
-    select 1 from invoices i join guardians g on g.student_id = i.student_id where i.id = ${invoiceId} and g.user_id = ${a.userId}`;
+  const [ok] = await orm(tx).select({ id: invoices.id }).from(invoices)
+    .innerJoin(guardians, eq(guardians.studentId, invoices.studentId))
+    .where(and(eq(invoices.id, invoiceId), eq(guardians.userId, a.userId)));
   if (!ok) throw notFound('Invoice');
 }
 
@@ -143,13 +158,15 @@ export interface PaymentInput {
 
 /** Records a payment against an invoice (locks the invoice row), issues a receipt number, notifies guardians. */
 export async function recordPayment(tx: Tx, schoolId: string, p: PaymentInput) {
+  const q = orm(tx);
   if (p.gatewayPaymentId) {
     // A payment taken back is still a payment already seen: a repeated webhook must not add it again.
-    const [dup] = await tx`select id, receipt_no from payments where gateway_payment_id = ${p.gatewayPaymentId}
-      union all select payment_id, receipt_no from payment_reversals where gateway_payment_id = ${p.gatewayPaymentId}`;
-    if (dup) return { paymentId: dup.id as string, receiptNo: dup.receiptNo as string, duplicate: true };
+    const [dup] = await q.select({ id: payments.id, receiptNo: payments.receiptNo }).from(payments).where(eq(payments.gatewayPaymentId, p.gatewayPaymentId))
+      .unionAll(q.select({ id: paymentReversals.paymentId, receiptNo: paymentReversals.receiptNo }).from(paymentReversals)
+        .where(eq(paymentReversals.gatewayPaymentId, p.gatewayPaymentId)));
+    if (dup) return { paymentId: dup.id, receiptNo: dup.receiptNo, duplicate: true };
   }
-  const [inv] = await tx<any[]>`select * from invoices where id = ${p.invoiceId} for update`;
+  const [inv] = await q.select().from(invoices).where(eq(invoices.id, p.invoiceId)).for('update');
   if (!inv) throw notFound('Invoice');
   if (inv.status === 'cancelled') throw conflict('This invoice is cancelled.');
   const balance = balanceOf(inv);
@@ -158,17 +175,18 @@ export async function recordPayment(tx: Tx, schoolId: string, p: PaymentInput) {
 
   const s = await getSettings(tx, schoolId, ['fees.receipt_prefix', 'fees.grace_days', 'school.timezone']);
   const receiptNo = await nextDocNumber(tx, schoolId, s['fees.receipt_prefix'], 'receipt');
-  const [pay] = await tx<{ id: string }[]>`
-    insert into payments (school_id, invoice_id, student_id, amount_paise, method, gateway, gateway_payment_id, reference, receipt_no, received_by, paid_at, batch_id)
-    values (${schoolId}, ${inv.id}, ${inv.studentId}, ${p.amountPaise}, ${p.method}, ${p.gateway ?? null}, ${p.gatewayPaymentId ?? null},
-            ${p.reference ?? null}, ${receiptNo}, ${p.receivedBy ?? null}, ${p.paidAt ?? tx`now()`}, ${p.batchId ?? null})
-    returning id`;
+  const [pay] = await q.insert(payments).values({
+    schoolId, invoiceId: inv.id, studentId: inv.studentId, amountPaise: p.amountPaise, method: p.method, gateway: p.gateway ?? null,
+    gatewayPaymentId: p.gatewayPaymentId ?? null, reference: p.reference ?? null, receiptNo, receivedBy: p.receivedBy ?? null,
+    // The database reads the date given as text.
+    paidAt: p.paidAt ? sql`${p.paidAt}` : sql`now()`, batchId: p.batchId ?? null,
+  }).returning({ id: payments.id });
   const paid = inv.paidPaise + p.amountPaise;
   const today = todayIn(s['school.timezone']);
   const status = statusOf({ ...inv, paidPaise: paid }, today, addDays(inv.dueDate, s['fees.grace_days']));
-  await tx`update invoices set paid_paise = ${paid}, status = ${status} where id = ${inv.id}`;
-  await enqueue(tx, schoolId, 'payment.received', { paymentId: pay.id });
-  return { paymentId: pay.id, receiptNo, duplicate: false, invoiceStatus: status };
+  await q.update(invoices).set({ paidPaise: paid, status }).where(eq(invoices.id, inv.id));
+  await enqueue(tx, schoolId, 'payment.received', { paymentId: pay!.id });
+  return { paymentId: pay!.id, receiptNo, duplicate: false, invoiceStatus: status };
 }
 
 /**
@@ -179,12 +197,12 @@ export async function applyOverdue(tx: Tx, schoolId: string) {
   const s = await getSettings(tx, schoolId, ['school.timezone', 'fees.grace_days', 'fees.late_fee_type', 'fees.late_fee_value']);
   const today = todayIn(s['school.timezone']);
   const cutoff = addDays(today, -s['fees.grace_days']);
-  const due = await tx<any[]>`
-    select id, subtotal_paise, late_fee_paise from invoices
-    where school_id = ${schoolId} and status in ('due', 'partial') and due_date < ${cutoff}`;
+  const q = orm(tx);
+  const due = await q.select({ id: invoices.id, subtotalPaise: invoices.subtotalPaise, lateFeePaise: invoices.lateFeePaise }).from(invoices)
+    .where(and(eq(invoices.schoolId, schoolId), inArray(invoices.status, ['due', 'partial']), lt(invoices.dueDate, cutoff)));
   for (const inv of due) {
     const late = inv.lateFeePaise > 0 ? inv.lateFeePaise : lateFeeFor(inv.subtotalPaise, s['fees.late_fee_type'] as any, s['fees.late_fee_value']);
-    await tx`update invoices set status = 'overdue', late_fee_paise = ${late} where id = ${inv.id}`;
+    await q.update(invoices).set({ status: 'overdue', lateFeePaise: late }).where(eq(invoices.id, inv.id));
   }
   return { updated: due.length };
 }
