@@ -181,18 +181,64 @@ export async function revokeSession(db: Db, raw: string) {
  */
 export async function resetPasswordByOtp(db: Db, failures: FailedLogins, phone: string, code: string, next: string, schoolId?: string): Promise<LoginResult> {
   const result = await verifyOtp(db, phone, code, schoolId);
-  if (result.kind !== 'ok') return result;
+  if (result.kind === 'ok') await setPasswordAfterCode(db, failures, result.userId, next);
+  return result;
+}
+
+/** Sets the password of someone who proved a code. Refused for platform admins and two-step accounts. */
+async function setPasswordAfterCode(db: Db, failures: FailedLogins, userId: string, next: string) {
   await db.system(async (tx) => {
-    const [u] = await tx<{ schoolId: string | null; email: string | null; phone: string; isPlatformAdmin: boolean; totpEnabledAt: Date | null }[]>`
-      select school_id, email, phone, is_platform_admin, totp_enabled_at from users where id = ${result.userId}`;
-    if (!u || u.isPlatformAdmin || u.totpEnabledAt) throw forbidden('This account cannot be reset by SMS. Ask another administrator to reset it.');
-    await tx`update users set password_hash = ${await hashPassword(next)} where id = ${result.userId}`;
-    await tx`update refresh_tokens set revoked_at = now() where user_id = ${result.userId} and revoked_at is null`;
-    await audit(tx, null, { schoolId: u.schoolId, userId: result.userId, action: 'auth.password_reset_otp', entity: 'user', entityId: result.userId });
+    const [u] = await tx<{ schoolId: string | null; email: string | null; phone: string | null; isPlatformAdmin: boolean; totpEnabledAt: Date | null }[]>`
+      select school_id, email, phone, is_platform_admin, totp_enabled_at from users where id = ${userId}`;
+    if (!u || u.isPlatformAdmin || u.totpEnabledAt) throw forbidden('This account cannot be reset with a code. Ask another administrator to reset it.');
+    await tx`update users set password_hash = ${await hashPassword(next)} where id = ${userId}`;
+    await tx`update refresh_tokens set revoked_at = now() where user_id = ${userId} and revoked_at is null`;
+    await audit(tx, null, { schoolId: u.schoolId, userId, action: 'auth.password_reset_otp', entity: 'user', entityId: userId });
     // A lock from wrong guesses is lifted: the owner has set a new password.
-    failures.succeed(u.phone);
+    if (u.phone) failures.succeed(u.phone);
     if (u.email) failures.succeed(u.email.toLowerCase());
   });
+}
+
+const emailKey = (email: string) => `email:${email.trim().toLowerCase()}`;
+
+/** Sends a reset code to an email address. The answer is the same whether or not an account exists. */
+export async function requestEmailCode(db: Db, email: string, devEcho: boolean): Promise<{ sent: true; devCode?: string; expiresIn: number }> {
+  const key = emailKey(email);
+  return db.system(async (tx) => {
+    const [{ count }] = await tx<{ count: number }[]>`
+      select count(*)::int as count from otp_codes where phone = ${key} and created_at > now() - make_interval(mins => ${OTP_WINDOW_MINUTES})`;
+    if (count >= OTP_MAX_PER_WINDOW) throw tooMany(`Too many requests. Try again in ${OTP_WINDOW_MINUTES} minutes.`);
+    const accounts = await findAccounts(tx, email.trim());
+    if (!accounts.length) return { sent: true as const, expiresIn: OTP_TTL_SECONDS };
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    await tx`insert into otp_codes (phone, code_hash, expires_at) values (${key}, ${hashToken(code)}, now() + make_interval(secs => ${OTP_TTL_SECONDS}))`;
+    await enqueue(tx, accounts.find((a) => a.schoolId)?.schoolId ?? null, 'mail.otp', {
+      to: email.trim().toLowerCase(), subject: `${code} is your VidyaOS password reset code`,
+      text: `Your VidyaOS password reset code is ${code}. It is valid for 5 minutes.\n\nIf you did not ask for it, ignore this email: your password is unchanged.`,
+    });
+    return { sent: true as const, expiresIn: OTP_TTL_SECONDS, ...(devEcho ? { devCode: code } : {}) };
+  });
+}
+
+/** Like resetPasswordByOtp, with the code from the email. Same accounts are refused. */
+export async function resetPasswordByEmail(db: Db, failures: FailedLogins, email: string, code: string, next: string, schoolId?: string): Promise<LoginResult> {
+  const key = emailKey(email);
+  const result = await db.system(async (tx) => {
+    const [otp] = await tx<{ id: string; codeHash: string; attempts: number }[]>`
+      select id, code_hash, attempts from otp_codes where phone = ${key} and consumed_at is null and expires_at > now() order by created_at desc limit 1 for update`;
+    if (!otp) throw unauthorized('The code has expired. Please ask for a new one.');
+    if (otp.attempts >= OTP_MAX_ATTEMPTS) throw tooMany('Too many wrong attempts. Please ask for a new code.');
+    if (otp.codeHash !== hashToken(code.trim())) {
+      await tx`update otp_codes set attempts = attempts + 1 where id = ${otp.id}`;
+      return null;
+    }
+    const picked = pickProfile(await findAccounts(tx, email.trim()), schoolId);
+    if (picked.kind === 'ok') await tx`update otp_codes set consumed_at = now() where id = ${otp.id}`;
+    return picked;
+  });
+  if (!result) throw unauthorized('Incorrect code.');
+  if (result.kind === 'ok') await setPasswordAfterCode(db, failures, result.userId, next);
   return result;
 }
 

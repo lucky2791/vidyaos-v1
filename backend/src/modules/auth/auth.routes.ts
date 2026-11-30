@@ -6,7 +6,7 @@ import { FailedLogins } from '../../core/attempts.js';
 import { authOf } from '../../core/context.js';
 import {
   REFRESH_COOKIE, changePassword, createSession, loadMe, passwordLogin, requestOtp, revokeSession, rotateSession,
-  verifyOtp, hashToken, resetPasswordByOtp, type LoginResult,
+  verifyOtp, hashToken, resetPasswordByOtp, requestEmailCode, resetPasswordByEmail, type LoginResult,
 } from './auth.service.js';
 import { schoolByHost } from '../schools/subdomain.js';
 import { checkSecondStep, hasTwoFactor, setTwoFactor, startSetup } from './twofactor.service.js';
@@ -77,6 +77,17 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
         return { ok: true };
       });
   }
+
+  const email = z.string().trim().email().max(120);
+  app.post('/auth/password/email-code', {
+    config: strict,
+    schema: { tags, security: [], summary: 'Forgot password: send a reset code to the account\'s email', body: z.object({ email }), response: { 200: z.object({ sent: z.literal(true), expiresIn: z.number(), devCode: z.string().optional() }) } },
+  }, async (req) => requestEmailCode(db, req.body.email, config.OTP_DEV_ECHO));
+
+  app.post('/auth/password/reset-email', {
+    config: strict,
+    schema: { tags, security: [], summary: 'Set a new password with the emailed code', body: z.object({ email, code: z.string().regex(/^\d{6}$/), next: z.string().min(8).max(200), schoolId: z.string().uuid().optional() }), response: { 200: loginResponse } },
+  }, async (req, reply) => finish(req, reply, await resetPasswordByEmail(db, failures, req.body.email, req.body.code, req.body.next, await schoolFor(req, req.body.schoolId))));
 
   app.post('/auth/password/reset', {
     config: strict,

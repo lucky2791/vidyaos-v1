@@ -37,6 +37,8 @@ interface AuthState {
   enterCode: (code: string) => Promise<void>;
   cancelCode: () => void;
   resetPassword: (phone: string, code: string, next: string, schoolId?: string) => Promise<Profile[] | null>;
+  requestEmailCode: (email: string) => Promise<{ devCode?: string; expiresIn: number }>;
+  resetPasswordByEmail: (email: string, code: string, next: string, schoolId?: string) => Promise<Profile[] | null>;
   logout: () => Promise<void>;
   reload: () => Promise<void>;
 }
@@ -130,6 +132,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       codeToken,
       cancelCode: () => setCodeToken(null),
       enterCode: async (code) => { await finish(await api<LoginResponse>('/auth/two-step', { body: { codeToken, code } })); },
+      requestEmailCode: (email) => api('/auth/password/email-code', { body: { email } }),
+      resetPasswordByEmail: async (email, code, next, schoolId) => finish(await api<LoginResponse>('/auth/password/reset-email', { body: { email, code, next, schoolId } })),
       resetPassword: async (phone, code, next, schoolId) => finish(await api<LoginResponse>('/auth/password/reset', { body: { phone, code, next, schoolId } })),
       logout: async () => {
         await unsubscribePush().catch(() => {});

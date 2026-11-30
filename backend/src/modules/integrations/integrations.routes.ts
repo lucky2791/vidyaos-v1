@@ -6,6 +6,7 @@ import type { Tx } from '../../core/db.js';
 import { AppError, badRequest } from '../../core/errors.js';
 import { audit } from '../../core/util.js';
 import { sendSms } from '../../jobs/sms.js';
+import { mailReady, sendMail } from '../../jobs/mail.js';
 import { checkAiKey } from '../ai/ai.service.js';
 import { FIELDS, encrypt, runtimeConfig, savedValues, type Field } from './integrations.service.js';
 
@@ -13,7 +14,9 @@ import { FIELDS, encrypt, runtimeConfig, savedValues, type Field } from './integ
 function problem(f: Field, v: string): string | null {
   if (f.options && !f.options.some((o) => o.value === v)) return 'Pick one of the listed values.';
   if (f.type === 'number' && !(/^\d{1,6}$/.test(v) && Number(v) <= 100_000)) return 'Enter a whole number from 0 to 100000.';
-  if (f.key === 'sms.webhook_url' && !/^https:\/\/\S+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/.test(v)) return 'Use an https:// address.';
+  if (f.check === 'url' && !/^https:\/\/\S+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/.test(v)) return 'Use an https:// address.';
+  if (f.check === 'email' && !/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(v)) return 'Enter an email address.';
+  if (f.key === 'sms.otp_template' && !v.includes('{#var#}')) return 'The message must contain {#var#} where the code goes.';
   if (f.key === 'push.subject' && !/^(mailto:|https:\/\/)\S+$/.test(v)) return 'Start with mailto: or https://';
   if (f.key === 'push.public_key' && !/^[A-Za-z0-9_-]{87}$/.test(v)) return 'This does not look like a VAPID public key.';
   if (f.key === 'push.private_key' && !/^[A-Za-z0-9_-]{43}$/.test(v)) return 'This does not look like a VAPID private key.';
@@ -90,7 +93,7 @@ export const integrationsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/platform/integrations/test', {
     config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
-    schema: { tags, summary: 'Check a saved key by calling the service', body: z.object({ target: z.enum(['ai', 'razorpay', 'sms']), phone: z.string().regex(/^\+?\d{10,15}$/).optional() }) },
+    schema: { tags, summary: 'Check a saved key by calling the service', body: z.object({ target: z.enum(['ai', 'razorpay', 'sms', 'mail']), phone: z.string().regex(/^\+?\d{10,15}$/).optional(), email: z.string().email().max(120).optional() }) },
   }, async (req) => {
     const rc = await runtimeConfig(db, config);
     const { target, phone } = req.body;
@@ -108,13 +111,24 @@ export const integrationsRoutes: FastifyPluginAsyncZod = async (app) => {
       if (!res?.ok) throw new AppError(502, 'TEST_FAILED', res ? `Razorpay answered with HTTP ${res.status}.` : 'Razorpay could not be reached.');
       return { message: 'Razorpay accepted the keys.' };
     }
-    if (rc.SMS_PROVIDER !== 'webhook' || !rc.SMS_WEBHOOK_URL) throw badRequest('Set delivery to webhook and save the URL first.');
+    if (target === 'mail') {
+      if (!mailReady(rc)) throw badRequest('Choose a provider, enter the From address and save first.');
+      if (!req.body.email) throw badRequest('Enter an email address for the test message.');
+      try {
+        await sendMail(rc, () => {}, { to: req.body.email, subject: 'VidyaOS test email', text: 'This is a test email from VidyaOS.' });
+      } catch (err: any) {
+        throw new AppError(502, 'TEST_FAILED', String(err?.message).slice(0, 160));
+      }
+      return { message: 'The provider accepted the email.' };
+    }
+    if (rc.SMS_PROVIDER === 'log') throw badRequest('Choose an SMS provider and save first.');
     if (!phone) throw badRequest('Enter a mobile number for the test message.');
     try {
-      await sendSms(rc, () => {}, phone, 'VidyaOS test message.', 'test', {});
+      // A made-up code, so providers that only accept the OTP template can be tested too.
+      await sendSms(rc, () => {}, phone, '123456 is a VidyaOS test code.', 'otp', { code: '123456' });
     } catch (err: any) {
-      throw new AppError(502, 'TEST_FAILED', `The SMS webhook did not accept the message (${String(err?.message).slice(0, 80)}).`);
+      throw new AppError(502, 'TEST_FAILED', String(err?.message).slice(0, 160));
     }
-    return { message: 'The webhook accepted the message.' };
+    return { message: 'The provider accepted the message.' };
   });
 };

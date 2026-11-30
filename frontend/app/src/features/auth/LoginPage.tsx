@@ -93,7 +93,8 @@ export function LoginPage() {
   const sendOtp = (e?: FormEvent) => {
     e?.preventDefault();
     return run(async () => {
-      const r = await auth.requestOtp(phone);
+      // With "Forgot password" the code can go to the email on the account instead.
+      const r = forgot && phone.includes('@') ? await auth.requestEmailCode(phone) : await auth.requestOtp(phone);
       setOtpSent({ devCode: r.devCode, length: r.devCode?.length ?? 6 });
       setCode(''); setCooldown(30);
     });
@@ -101,13 +102,14 @@ export function LoginPage() {
   const verify = (e?: FormEvent, schoolId?: string) => {
     e?.preventDefault();
     return run(async () => {
-      const p = forgot ? await auth.resetPassword(phone, code, newPassword, schoolId) : await auth.verifyOtp(phone, code, schoolId);
+      const p = !forgot ? await auth.verifyOtp(phone, code, schoolId)
+        : phone.includes('@') ? await auth.resetPasswordByEmail(phone, code, newPassword, schoolId) : await auth.resetPassword(phone, code, newPassword, schoolId);
       if (p) setProfiles(p);
     });
   };
   const startForgot = () => {
     setForgot(true); setMode('otp'); setError(null); setOtpSent(null); setNewPassword('');
-    if (/^[+\d\s-]{10,}$/.test(identifier)) setPhone(identifier);
+    if (identifier.includes('@') || /^[+\d\s-]{10,}$/.test(identifier)) setPhone(identifier);
   };
   const endForgot = () => { setForgot(false); setMode('password'); setError(null); setOtpSent(null); };
   const submitSecond = (e: FormEvent) => {
@@ -143,7 +145,7 @@ export function LoginPage() {
           ) : (
             <>
               <h1>{forgot ? 'Reset your password' : 'Welcome back'}</h1>
-              <p className="muted mt-4">{forgot ? 'We send a code to the mobile number on your account, then you choose a new password.' : 'Staff use email and password. Parents can sign in with an OTP on their mobile.'}</p>
+              <p className="muted mt-4">{forgot ? 'We send a code to your email or mobile number, then you choose a new password.' : 'Staff use email and password. Parents can sign in with an OTP on their mobile.'}</p>
               {!forgot && <div className="mt-16"><Segmented ariaLabel="Sign-in method" value={mode} onChange={(m) => { setMode(m); setError(null); }}
                 items={[{ value: 'password', label: <span className="row gap-4"><KeyRound size={14} />Password</span> }, { value: 'otp', label: <span className="row gap-4"><Smartphone size={14} />Mobile OTP</span> }]} /></div>}
               {error && <div className="mt-16"><Alert tone="bad">{error}</Alert></div>}
@@ -161,8 +163,8 @@ export function LoginPage() {
                 </form>
               ) : !otpSent ? (
                 <form className="col gap-12 mt-16" onSubmit={sendOtp}>
-                  <Field label="Mobile number" htmlFor="phone" hint="We will send a one-time code by SMS.">
-                    <div className="input-icon"><Phone /><Input id="phone" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required placeholder="98765 43210" /></div>
+                  <Field label={forgot ? 'Email or mobile number' : 'Mobile number'} htmlFor="phone" hint={forgot ? 'Use the one on your account.' : 'We will send a one-time code by SMS.'}>
+                    <div className="input-icon"><Phone /><Input id="phone" inputMode={forgot ? 'text' : 'tel'} autoComplete={forgot ? 'username' : 'tel'} value={phone} onChange={(e) => setPhone(e.target.value)} required placeholder={forgot ? 'you@school.edu.in or 98765 43210' : '98765 43210'} /></div>
                   </Field>
                   <Button type="submit" variant="primary" size="lg" block loading={busy}>Send OTP</Button>
                 </form>
@@ -183,7 +185,7 @@ export function LoginPage() {
 
               {forgot && (
                 <div className="col gap-4 mt-12">
-                  <div className="tiny muted center">No mobile on your account? Ask your school office to reset the password.</div>
+                  <div className="tiny muted center">No code arriving? Ask your school office to reset the password.</div>
                   <Button variant="ghost" size="sm" onClick={endForgot}>Back to sign in</Button>
                 </div>
               )}

@@ -1,7 +1,7 @@
 import type { Config } from '../../config.js';
 import type { Tx } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
-import { audit, todayIn } from '../../core/util.js';
+import { audit, enqueue, todayIn } from '../../core/util.js';
 import { gatewayFor } from '../fees/gateways.js';
 import { provisionSchool } from '../schools/schools.service.js';
 import { issueInvoice } from '../schools/taxinvoice.js';
@@ -96,6 +96,10 @@ export async function provisionOrder(tx: Tx, orderId: string, paymentId: string 
       description: `VidyaOS ${order.planKey} plan, ${order.students} students, ${today} to ${paidUntil}`,
     });
   }
+  await enqueue(tx, created.schoolId, 'mail', {
+    to: order.adminEmail, subject: `${order.school.name} is ready on VidyaOS`,
+    text: `Hello ${order.adminName},\n\n${order.school.name} has been created on VidyaOS.\nSchool code: ${code}\nSign in with this email address and the password you chose.\n\nEthersoftex Pvt Ltd\n+91 91707 04141`,
+  });
   await audit(tx, null, { schoolId: created.schoolId, userId: created.adminUserId, action: 'platform.signup_completed', entity: 'school', entityId: created.schoolId, meta: { plan: order.planKey, cycle: order.cycle, amountPaise: order.amountPaise } });
   return { schoolName: order.school.name as string, schoolCode: code, adminEmail: order.adminEmail as string };
 }

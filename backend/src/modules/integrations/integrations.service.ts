@@ -5,41 +5,11 @@ import type { Db, Tx } from '../../core/db.js';
 /**
  * Keys of outside services, editable by the platform admin. A saved value takes priority
  * over the server environment; secrets are encrypted at rest and never sent back.
+ * The list of services and their fields is in fields.ts.
  */
-export type Group = 'sms' | 'razorpay' | 'push' | 'ai';
+import { AI_MODELS, DEFAULT_AI_LIMIT, FIELDS } from './fields.js';
 
-export interface Field {
-  key: string;
-  group: Group;
-  label: string;
-  type: 'text' | 'secret' | 'select' | 'number';
-  /** Environment variable this field overrides. */
-  env?: keyof Config;
-  options?: { value: string; label: string }[];
-  help?: string;
-}
-
-export const AI_MODELS = [
-  { value: 'claude-opus-5-5', label: 'Claude Opus 5.5 (best quality)' },
-  { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (cheaper)' },
-  { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (cheapest)' },
-];
-export const DEFAULT_AI_LIMIT = 100;
-
-export const FIELDS: Field[] = [
-  { key: 'sms.provider', group: 'sms', label: 'Delivery', type: 'select', env: 'SMS_PROVIDER', options: [{ value: 'log', label: 'Off (write to server log)' }, { value: 'webhook', label: 'Send through webhook' }] },
-  { key: 'sms.webhook_url', group: 'sms', label: 'Webhook URL', type: 'text', env: 'SMS_WEBHOOK_URL', help: 'Your DLT-registered SMS provider or bridge.' },
-  { key: 'sms.webhook_token', group: 'sms', label: 'Webhook token', type: 'secret', env: 'SMS_WEBHOOK_TOKEN' },
-  { key: 'razorpay.key_id', group: 'razorpay', label: 'Key ID', type: 'text', env: 'RAZORPAY_KEY_ID', help: 'Your own account, for VidyaOS plan payments only. Each school adds its own keys for fees.' },
-  { key: 'razorpay.key_secret', group: 'razorpay', label: 'Key secret', type: 'secret', env: 'RAZORPAY_KEY_SECRET' },
-  { key: 'razorpay.webhook_secret', group: 'razorpay', label: 'Webhook secret', type: 'secret', env: 'RAZORPAY_WEBHOOK_SECRET' },
-  { key: 'push.public_key', group: 'push', label: 'VAPID public key', type: 'text', env: 'VAPID_PUBLIC_KEY' },
-  { key: 'push.private_key', group: 'push', label: 'VAPID private key', type: 'secret', env: 'VAPID_PRIVATE_KEY' },
-  { key: 'push.subject', group: 'push', label: 'Contact (mailto: or https:)', type: 'text', env: 'VAPID_SUBJECT' },
-  { key: 'ai.api_key', group: 'ai', label: 'Anthropic API key', type: 'secret', help: 'AI features stay hidden until a key is saved.' },
-  { key: 'ai.model', group: 'ai', label: 'Model', type: 'select', options: AI_MODELS },
-  { key: 'ai.monthly_limit', group: 'ai', label: 'AI requests per school per month', type: 'number', help: `0 turns AI off. Default ${DEFAULT_AI_LIMIT}.` },
-];
+export * from './fields.js';
 
 const keyFrom = (config: Config) => Buffer.from(hkdfSync('sha256', config.SECRETS_KEY ?? config.JWT_SECRET, 'vidyaos', 'platform-settings', 32));
 
@@ -76,6 +46,8 @@ export async function savedValues(tx: Tx, config: Config) {
 }
 
 export interface Runtime extends Config {
+  /** Every saved value by field key (secrets decrypted). */
+  keys: Record<string, string | undefined>;
   AI_API_KEY?: string;
   AI_MODEL: string;
   AI_MONTHLY_LIMIT: number;
@@ -87,7 +59,7 @@ export interface Runtime extends Config {
  */
 export async function runtimeConfig(db: Db, config: Config): Promise<Runtime> {
   const saved = await db.system((tx) => savedValues(tx, config));
-  const merged: any = { ...config };
+  const merged: any = { ...config, keys: Object.fromEntries(saved) };
   for (const f of FIELDS) if (f.env && saved.has(f.key)) merged[f.env] = saved.get(f.key);
   merged.AI_API_KEY = saved.get('ai.api_key');
   merged.AI_MODEL = saved.get('ai.model') ?? AI_MODELS[0].value;

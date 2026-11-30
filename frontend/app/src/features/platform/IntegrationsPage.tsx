@@ -5,10 +5,11 @@ import { api } from '@/lib/api';
 import { Alert, Badge, Button, Card, ErrorState, Field, Input, Select, SkeletonList, errorMessage, useConfirm, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
 
-interface FieldView { key: string; group: string; label: string; type: 'text' | 'secret' | 'select' | 'number'; options?: { value: string; label: string }[]; help?: string; source: 'saved' | 'server' | 'none'; value: string; hint: string | null }
+interface FieldView { key: string; group: string; label: string; type: 'text' | 'secret' | 'select' | 'number'; options?: { value: string; label: string }[]; help?: string; showWhen?: { key: string; in: string[] }; source: 'saved' | 'server' | 'none'; value: string; hint: string | null }
 
 const GROUPS = [
-  { id: 'sms', title: 'SMS (login OTP)', about: 'Without it, OTP codes are only written to the server log.', test: true },
+  { id: 'sms', title: 'SMS (login OTP)', about: 'Choose a provider. Until then OTP codes are only written to the server log.', test: true },
+  { id: 'mail', title: 'Email', about: 'Password reset codes and welcome emails. Until a provider is chosen they are only written to the server log.', test: true },
   { id: 'razorpay', title: 'Razorpay (online fee payment)', about: 'Each school also has to pick Razorpay in its own Settings. In Razorpay, point the webhook to /api/payments/webhook/razorpay on your domain.', test: true },
   { id: 'push', title: 'Push notifications', about: 'New keys mean every device has to turn notifications on again.', test: false },
   { id: 'ai', title: 'AI (circular drafts and Ask Vidya)', about: 'Sent to Anthropic: what staff type, the school name for drafts, and class-wise totals (no names) for Ask Vidya. Usage is billed to this key.', test: true },
@@ -34,6 +35,13 @@ function GroupCard({ group, fields }: { group: (typeof GROUPS)[number]; fields: 
   const { ask, dialog } = useConfirm();
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  /** A provider's own fields show only while that provider is chosen. */
+  const current = (key: string) => {
+    const f = fields.find((x) => x.key === key);
+    return edits[key] ?? (f?.value || f?.options?.[0]?.value || '');
+  };
+  const visible = fields.filter((f) => !f.showWhen || f.showWhen.in.includes(current(f.showWhen.key)));
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const changed = Object.keys(edits).length > 0;
@@ -69,7 +77,7 @@ function GroupCard({ group, fields }: { group: (typeof GROUPS)[number]; fields: 
       <form className="col gap-12" onSubmit={save} autoComplete="off">
         <div className="small muted">{group.about}</div>
         {err && <Alert tone="bad">{err}</Alert>}
-        {fields.map((f) => {
+        {visible.map((f) => {
           const id = `i-${f.key}`;
           const value = edits[f.key] ?? f.value;
           const set = (v: string) => setEdits((x) => ({ ...x, [f.key]: v }));
@@ -92,9 +100,10 @@ function GroupCard({ group, fields }: { group: (typeof GROUPS)[number]; fields: 
           );
         })}
         {group.id === 'sms' && <Field label="Mobile number for a test message" htmlFor="i-phone"><Input id="i-phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d+]/g, ''))} /></Field>}
+        {group.id === 'mail' && <Field label="Email address for a test message" htmlFor="i-email"><Input id="i-email" type="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} /></Field>}
         <div className="row-wrap">
           <Button type="submit" variant="primary" disabled={!changed} loading={busy === 'save'}>Save</Button>
-          {group.test && <Button disabled={changed} loading={busy === 'test'} onClick={() => run('test', () => api('/platform/integrations/test', { body: { target: group.id, ...(phone ? { phone } : {}) } }))}>Test</Button>}
+          {group.test && <Button disabled={changed} loading={busy === 'test'} onClick={() => run('test', () => api('/platform/integrations/test', { body: { target: group.id, ...(phone ? { phone } : {}), ...(email ? { email } : {}) } }))}>Test</Button>}
           {group.id === 'push' && <Button loading={busy === 'generate'} onClick={generate}>Create new keys</Button>}
           {saved && <Button variant="ghost" loading={busy === 'remove'} onClick={remove}>Remove saved</Button>}
         </div>

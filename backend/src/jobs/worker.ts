@@ -6,12 +6,13 @@ import { getSettings } from '../modules/settings/settings.service.js';
 import { audienceUserIds } from '../modules/comms/audience.js';
 import { guardiansOf, notifyUsers } from './notify.js';
 import { sendSms } from './sms.js';
+import { sendMail } from './mail.js';
 import { cleanUp, planReminder } from './housekeeping.js';
-import { runtimeConfig } from '../modules/integrations/integrations.service.js';
+import { runtimeConfig, type Runtime } from '../modules/integrations/integrations.service.js';
 
 type Logger = { info: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
 type Job = { id: number; schoolId: string | null; kind: string; payload: any; attempts: number };
-type Handler = (tx: Tx, job: Job, config: Config) => Promise<void>;
+type Handler = (tx: Tx, job: Job, config: Runtime) => Promise<void>;
 
 const MAX_ATTEMPTS = 5;
 
@@ -22,6 +23,10 @@ const MAX_ATTEMPTS = 5;
  */
 export function createWorker(db: Db, base: Config, log: Logger) {
   const handlers: Record<string, Handler> = {
+    // Email by the chosen provider; 'mail.otp' carries a login code and is never retried by hand.
+    mail: async (_tx, job, config) => sendMail(config, (m) => log.info({ job: job.id }, m), job.payload),
+    'mail.otp': async (_tx, job, config) => sendMail(config, (m) => log.info({ job: job.id }, m), job.payload),
+
     'sms.otp': async (_tx, job, config) => {
       const { phone, code } = job.payload;
       await sendSms(config, (m) => log.info({ job: job.id }, m), phone, `${code} is your VidyaOS login OTP. It is valid for 5 minutes. Do not share it.`, 'otp', { code });

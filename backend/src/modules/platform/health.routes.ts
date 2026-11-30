@@ -49,7 +49,7 @@ export const healthRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post('/platform/health/retry-jobs', { schema: { tags, summary: 'Try failed background jobs again (login codes are not resent)' } },
     async (req) => db.system(async (tx) => {
       const rows = await tx`update outbox set status = 'pending', attempts = 0, run_after = now()
-        where status = 'failed' and kind <> 'sms.otp' returning id`;
+        where status = 'failed' and kind not in ('sms.otp', 'mail.otp') returning id`;
       await audit(tx, req, { schoolId: null, userId: authOf(req).userId, action: 'platform.jobs_retried', entity: 'outbox', meta: { count: rows.length } });
       return { retried: rows.length };
     }));

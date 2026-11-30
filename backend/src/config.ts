@@ -60,7 +60,7 @@ const schema = z.object({
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
 
-  SMS_PROVIDER: z.enum(['log', 'webhook']).default('log'),
+  SMS_PROVIDER: z.enum(['log', 'webhook', 'smsfortius', 'fast2sms', 'twilio']).default('log'),
   SMS_WEBHOOK_URL: z.string().url().optional(),
   SMS_WEBHOOK_TOKEN: z.string().optional(),
 
