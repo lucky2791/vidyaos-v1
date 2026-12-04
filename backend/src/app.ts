@@ -50,6 +50,17 @@ import { parentRoutes } from './modules/parent/parent.routes.js';
 import { timetableRoutes } from './modules/timetable/timetable.routes.js';
 import { homeworkRoutes } from './modules/homework/homework.routes.js';
 import { leaveRoutes } from './modules/leave/leave.routes.js';
+import { sportsRoutes } from './modules/sports/sports.routes.js';
+import { canteenRoutes } from './modules/canteen/canteen.routes.js';
+import { hrDeskRoutes } from './modules/hr/hrdesk.routes.js';
+import { storeRoutes } from './modules/store/store.routes.js';
+import { campusRoutes } from './modules/campus/campus.routes.js';
+import { officeRoutes } from './modules/office/office.routes.js';
+import { familyParentRoutes, familyStaffRoutes } from './modules/family/family.routes.js';
+import { counsellorParentRoutes, counsellorRoutes } from './modules/counsellor/counsellor.routes.js';
+import { academicRoutes } from './modules/academic/academic.routes.js';
+import { leaderRoutes } from './modules/leader/leader.routes.js';
+import { libraryRoutes } from './modules/library/library.routes.js';
 import { examsRoutes } from './modules/exams/exams.routes.js';
 import { messagesRoutes } from './modules/messages/messages.routes.js';
 import { hrRoutes } from './modules/hr/hr.routes.js';
@@ -147,7 +158,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
     const userId = payload.sub;
     const [row] = await db.system((tx) => orm(tx).select({
       id: users.id, schoolId: users.schoolId, name: users.name, status: users.status, isPlatformAdmin: users.isPlatformAdmin, totpEnabledAt: users.totpEnabledAt,
-      paidUntil: schools.paidUntil, excludedModules: plans.excludedModules, roleKey: roles.key,
+      paidUntil: schools.paidUntil, excludedModules: plans.excludedModules, disabledModules: schools.disabledModules, roleKey: roles.key,
       permissions: sql<string[]>`coalesce(${roles.permissions}, '{}')`, schoolStatus: schools.status,
     }).from(users)
       .leftJoin(roles, eq(roles.id, users.roleId))
@@ -162,6 +173,9 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
     const part = moduleOf(req.url);
     if (row.schoolId && part && row.excludedModules?.includes(part)) {
       throw new AppError(403, 'NOT_IN_PLAN', `${MODULES[part]} is not part of your school's plan.`);
+    }
+    if (row.schoolId && part && row.disabledModules?.includes(part)) {
+      throw new AppError(403, 'MODULE_OFF', `${MODULES[part]} is switched off for your school.`);
     }
     // After the grace period a school can read and export, but not change.
     if (row.schoolId && !allowedWhenReadOnly(req.method, req.url) && subscriptionState(row.paidUntil, todayIn('Asia/Kolkata'), config.SUBSCRIPTION_GRACE_DAYS).state === 'read_only') {
@@ -219,7 +233,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   const modules = [
     authRoutes, schoolsRoutes, settingsRoutes, usersRoutes, academicsRoutes, studentsRoutes,
     attendanceRoutes, feesRoutes, paymentsRoutes, circularsRoutes, notificationsRoutes,
-    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes, dataExportRoutes, accountsRoutes, platformAccountsRoutes, studentFeesRoutes, lifecycleRoutes, controlsRoutes, teacherRoutes,
+    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, libraryRoutes, sportsRoutes, canteenRoutes, officeRoutes, hrDeskRoutes, storeRoutes, campusRoutes, leaderRoutes, academicRoutes, counsellorRoutes, counsellorParentRoutes, familyStaffRoutes, familyParentRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes, dataExportRoutes, accountsRoutes, platformAccountsRoutes, studentFeesRoutes, lifecycleRoutes, controlsRoutes, teacherRoutes,
   ];
   for (const m of modules) await app.register(m, { prefix: '/api' });
 

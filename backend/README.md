@@ -210,3 +210,5 @@ sudo -u postgres psql -c "create database vidyaos_test owner vidya_owner;"
 The Docker image needs both folders, so build it from the project folder: `docker build -f backend/Dockerfile -t vidyaos:1.0 .`
 
 See **backend/docs/DEPLOYMENT.md** for production, and **backend/docs/ARCHITECTURE.md** for how the pieces fit together and why.
+#   v i d y a - o s - s e r v i c e  
+ 

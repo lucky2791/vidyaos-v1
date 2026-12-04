@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { authOf, requirePerm, requirePlatform, schoolOf, withTenant } from '../../core/context.js';
 import { AppError, notFound, badRequest, conflict } from '../../core/errors.js';
 import { audit, isoDate } from '../../core/util.js';
+import { MODULES, MODULE_KEYS } from '../../core/modules.js';
 import { FEE_COLLECTION, provisionSchool } from './schools.service.js';
 import { logoBytes, logoRow, readLogo } from './branding.js';
 import { putObject, removeObject, storageOf } from '../../core/storage.js';
@@ -184,6 +185,35 @@ export const schoolsRoutes: FastifyPluginAsyncZod = async (app) => {
       await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'school.web_address', entity: 'school', entityId: schoolId, meta: { subdomain: name } });
     });
     return addressView(schoolId);
+  });
+
+  // ── School admin: switch parts of the product on or off ────────────────
+  // The plan table is for the platform only, so the school's own switches are read together with it by the system.
+  const modulesView = async (schoolId: string) => db.system(async (tx) => {
+    const [row] = await orm(tx).select({ off: schools.disabledModules, left: plans.excludedModules }).from(schools)
+      .leftJoin(plans, eq(plans.key, schools.plan)).where(eq(schools.id, schoolId));
+    const notInPlan = new Set(row?.left ?? []);
+    const off = new Set(row?.off ?? []);
+    return {
+      items: MODULE_KEYS.map((key) => ({ key, name: MODULES[key], inPlan: !notInPlan.has(key), enabled: !notInPlan.has(key) && !off.has(key) })),
+    };
+  });
+
+  app.get('/school/modules', { preHandler: requirePerm('settings.read'), schema: { tags: ['School'], summary: 'Parts of the product, and whether each is on for this school' } },
+    async (req) => modulesView(schoolOf(req)));
+
+  app.put('/school/modules', {
+    preHandler: requirePerm('settings.write'),
+    schema: { tags: ['School'], summary: 'Switch parts of the product on or off for this school', body: z.object({ off: z.array(z.enum(MODULE_KEYS as [string, ...string[]])).max(MODULE_KEYS.length) }) },
+  }, async (req) => {
+    const schoolId = schoolOf(req);
+    const cur = await modulesView(schoolId);
+    const off = [...new Set(req.body.off)].filter((k) => cur.items.find((i) => i.key === k)?.inPlan);
+    await withTenant(req, async (tx) => {
+      await orm(tx).update(schools).set({ disabledModules: off }).where(eq(schools.id, schoolId));
+      await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'school.modules_changed', entity: 'school', entityId: schoolId, meta: { off } });
+    });
+    return modulesView(schoolId);
   });
 
   // ── School admin: own school profile ────────────────────────────────────

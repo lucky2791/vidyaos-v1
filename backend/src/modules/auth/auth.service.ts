@@ -304,7 +304,7 @@ export async function loadMe(db: Db, userId: string, config: Config) {
       roleKey: roles.key, roleName: sql<string | null>`${roles.name}`, permissions: sql<string[]>`coalesce(${roles.permissions}, '{}')`,
       schoolName: sql<string | null>`${schools.name}`, schoolCode: schools.code, schoolCity: schools.city, schoolBoard: schools.board,
       schoolAddress: schools.address, schoolPhone: schools.phone, schoolEmail: schools.email, subdomain: schools.subdomain, paidUntil: schools.paidUntil,
-      excludedModules: plans.excludedModules,
+      excludedModules: plans.excludedModules, disabledModules: schools.disabledModules,
     }).from(users)
       .leftJoin(roles, eq(roles.id, users.roleId))
       .leftJoin(schools, eq(schools.id, users.schoolId))
@@ -343,7 +343,7 @@ export async function loadMe(db: Db, userId: string, config: Config) {
       role: u.isPlatformAdmin ? { key: 'platform_admin', name: 'Platform Admin' } : { key: u.roleKey, name: u.roleName },
       permissions: u.isPlatformAdmin ? ['platform.manage'] : u.permissions,
       paymentSetupPending,
-      excludedModules: (u.excludedModules ?? []) as string[],
+      excludedModules: [...new Set([...(u.excludedModules ?? []), ...(u.disabledModules ?? [])])] as string[],
       subscription: u.schoolId ? subscriptionState(u.paidUntil, todayIn('Asia/Kolkata'), config.SUBSCRIPTION_GRACE_DAYS) : null,
       school: u.schoolId ? { id: u.schoolId, name: u.schoolName, code: u.schoolCode, city: u.schoolCity, board: u.schoolBoard, address: u.schoolAddress, phone: u.schoolPhone, email: u.schoolEmail, subdomain: u.subdomain } : null,
       settings,

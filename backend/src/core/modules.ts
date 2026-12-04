@@ -8,6 +8,14 @@ export const MODULES = {
   pickup: 'Pickup pass',
   hr: 'Staff leave and attendance',
   ai: 'AI features',
+  library: 'Library',
+  sports: 'Sports and clubs',
+  canteen: 'Canteen',
+  store: 'School store and maintenance',
+  hostel: 'Hostel',
+  security: 'Security patrol',
+  counsellor: 'Counselling',
+  leader: 'Leadership dashboard',
 } as const;
 
 export type Module = keyof typeof MODULES;
@@ -23,6 +31,14 @@ const PATHS: [Module, RegExp][] = [
   ['pickup', new RegExp(`^(/api/pickup|/api/parent/pickup-passes|${child}/pickup-passes)(/|$)`)],
   ['hr', /^\/api\/hr(\/|$)/],
   ['ai', /^\/api\/ai(\/|$)/],
+  ['library', new RegExp(`^(/api/library|${child}/library)(/|$)`)],
+  ['sports', new RegExp(`^(/api/sports|${child}/activities)(/|$)`)],
+  ['canteen', /^\/api\/canteen(\/|$)/],
+  ['store', /^\/api\/(store|parent\/store|parent\/store-orders)(\/|$)/],
+  ['hostel', /^\/api\/hostel(\/|$)/],
+  ['security', /^\/api\/security(\/|$)/],
+  ['counsellor', new RegExp(`^(/api/counsellor|${child}/counsellor)(/|$)`)],
+  ['leader', /^\/api\/leader(\/|$)/],
 ];
 
 export const moduleOf = (url: string): Module | null => {

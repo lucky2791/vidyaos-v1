@@ -29,6 +29,19 @@ export const PERMISSIONS = {
   'messages.use': 'Exchange messages with parents',
   'pickup.verify': 'Check pickup passes and hand over children',
   'hr.manage': 'Mark staff attendance and approve staff leave',
+  'sports.manage': 'Award house points, run clubs and fixtures',
+  'canteen.manage': 'Manage the canteen menu, stock and sales',
+  'office.manage': 'Front office: call log, lost and found',
+  'pettycash.manage': 'Petty cash entries and balance',
+  'store.manage': 'Store: issue stock, goods receipt, purchase requests, assets',
+  'security.patrol': 'Scan patrol checkpoints and raise notes',
+  'hostel.manage': 'Hostel rooms, mess and visitors',
+  'health.manage': 'Health camps and screening',
+  'observation.manage': 'Class observations of teachers',
+  'counsellor.manage': 'Counsellor: private cases, notes and appointments (not in the default admin role)',
+  'leader.read': 'Leadership views: compliance, sentiment, board pack',
+  'compliance.manage': 'Add and tick off compliance items',
+  'library.manage': 'Issue and return library books, collect fines',
   'transport.manage': 'Manage bus routes and riders, see running buses',
   'transport.drive': 'Run bus trips and mark who got on and off',
   'circulars.read': 'Read circulars',
@@ -39,6 +52,8 @@ export const PERMISSIONS = {
 
 export type Permission = keyof typeof PERMISSIONS;
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
+/** Counselling is private: the default admin role does not read it. A school gives it to a counsellor on purpose. */
+export const PRIVATE_PERMISSIONS: Permission[] = ['counsellor.manage'];
 
 export interface SystemRole {
   key: string;
@@ -52,7 +67,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
     key: 'school_admin',
     name: 'School Admin',
     description: 'Full access to this school.',
-    permissions: ALL_PERMISSIONS,
+    permissions: ALL_PERMISSIONS.filter((p) => !PRIVATE_PERMISSIONS.includes(p)),
   },
   {
     key: 'principal',
@@ -61,7 +76,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
     permissions: [
       'dashboard.read', 'settings.read', 'users.read', 'academics.read', 'students.read', 'students.export',
       'attendance.read', 'attendance.mark', 'attendance.mark_any', 'fees.read', 'circulars.read',
-      'timetable.manage', 'homework.write', 'leave.decide', 'exams.manage', 'marks.enter', 'messages.use', 'hr.manage', 'pickup.verify', 'transport.manage',
+      'timetable.manage', 'homework.write', 'leave.decide', 'exams.manage', 'marks.enter', 'messages.use', 'hr.manage', 'pickup.verify', 'transport.manage', 'library.manage', 'sports.manage', 'canteen.manage', 'office.manage', 'pettycash.manage', 'store.manage', 'security.patrol', 'hostel.manage', 'health.manage', 'leader.read', 'compliance.manage', 'observation.manage',
       'circulars.write', 'reports.read', 'audit.read',
     ],
   },
@@ -78,7 +93,13 @@ export const SYSTEM_ROLES: SystemRole[] = [
     key: 'teacher',
     name: 'Teacher',
     description: 'Marks attendance, gives homework and reads circulars.',
-    permissions: ['dashboard.read', 'academics.read', 'students.read', 'attendance.read', 'attendance.mark', 'circulars.read', 'homework.write', 'leave.decide', 'marks.enter', 'messages.use', 'pickup.verify'],
+    permissions: ['dashboard.read', 'academics.read', 'students.read', 'attendance.read', 'attendance.mark', 'circulars.read', 'homework.write', 'leave.decide', 'marks.enter', 'messages.use', 'pickup.verify', 'sports.manage'],
+  },
+  {
+    key: 'counsellor',
+    name: 'Counsellor',
+    description: 'Private counselling cases, notes and appointments.',
+    permissions: ['dashboard.read', 'academics.read', 'students.read', 'counsellor.manage'],
   },
   {
     key: 'driver',

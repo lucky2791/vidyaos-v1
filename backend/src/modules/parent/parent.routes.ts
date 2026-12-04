@@ -16,12 +16,15 @@ import { studentResults } from '../exams/exams.routes.js';
 import { messageBody, postMessage, readThread } from '../messages/messages.routes.js';
 import { createPass, passBody, studentPasses } from '../pickup/pickup.routes.js';
 import { loadReportCards, printReportCards } from '../exams/reportcard.js';
+import { askDoubt, childDoubts } from '../academic/academic.routes.js';
+import { recordFeedback } from '../leader/leader.routes.js';
+import { renewLoan, studentLibrary } from '../library/library.routes.js';
 import { studentBus } from '../transport/transport.routes.js';
 import { and, asc, between, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { orm } from '../../core/orm.js';
 import {
   academicYears, attendance, circularReads, circulars as circularTable, classes, guardians, holidays, invoices, leaveRequests,
-  notifications, payments, pickupPasses, sections, students, users,
+  libraryLoans, notifications, payments, pickupPasses, sections, students, users,
 } from '../../db/schema.js';
 
 /** Parent app endpoints. Every child id is checked against the caller's guardian links. */
@@ -210,6 +213,47 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
       if (!row) throw conflict('This pass was already used or cancelled.');
       await audit(tx, req, { schoolId: schoolOf(req), userId: authOf(req).userId, action: 'pickup.pass_cancelled', entity: 'pickup_pass', entityId: row.id });
       return { ok: true };
+    }));
+
+  app.get('/parent/children/:id/doubts', { schema: { tags, summary: 'Questions my child has asked and the answers', params: child } },
+    async (req) => withTenant(req, async (tx) => { await assertChild(tx, req, req.params.id); return childDoubts(tx, req.params.id); }));
+
+  app.post('/parent/children/:id/doubts', { schema: { tags, summary: 'Ask the teacher a question', params: child, body: z.object({
+    subject: z.string().trim().min(2).max(60), question: z.string().trim().min(5).max(1000) }) } },
+  async (req, reply) => {
+    const d = await withTenant(req, async (tx) => {
+      await assertChild(tx, req, req.params.id);
+      return askDoubt(tx, schoolOf(req), authOf(req).userId, req.params.id, req.body.subject, req.body.question);
+    });
+    return reply.status(201).send({ id: d.id, status: d.status });
+  });
+
+  app.post('/parent/feedback', { schema: { tags, summary: 'Tell the school how things are going; read as a rating by area', body: z.object({
+    category: z.enum(['teaching', 'fees', 'transport', 'canteen', 'safety', 'communication', 'other']), rating: z.number().int().min(1).max(5),
+    body: z.string().trim().max(500).default(''), studentId: z.string().uuid().optional() }) } },
+  async (req, reply) => {
+    const row = await withTenant(req, async (tx) => {
+      if (req.body.studentId) await assertChild(tx, req, req.body.studentId);
+      return recordFeedback(tx, schoolOf(req), { source: 'parent', ...req.body, createdBy: authOf(req).userId });
+    });
+    return reply.status(201).send({ id: row.id, sentiment: row.sentiment });
+  });
+
+  app.get('/parent/children/:id/library', { schema: { tags, summary: 'Books my child has borrowed, fines and reading count', params: child } },
+    async (req) => withTenant(req, async (tx) => {
+      await assertChild(tx, req, req.params.id);
+      return studentLibrary(tx, schoolOf(req), req.params.id);
+    }));
+
+  app.post('/parent/children/:id/library/:loanId/renew', { schema: { tags, summary: 'Renew a borrowed book', params: child.extend({ loanId: z.string().uuid() }) } },
+    async (req) => withTenant(req, async (tx) => {
+      await assertChild(tx, req, req.params.id);
+      const [own] = await orm(tx).select({ id: libraryLoans.id }).from(libraryLoans)
+        .where(and(eq(libraryLoans.id, req.params.loanId), eq(libraryLoans.studentId, req.params.id)));
+      if (!own) throw notFound('Loan');
+      const row = await renewLoan(tx, schoolOf(req), own.id);
+      await audit(tx, req, { schoolId: schoolOf(req), userId: authOf(req).userId, action: 'library.renewed', entity: 'library_loan', entityId: own.id });
+      return row;
     }));
 
   app.get('/parent/payments', { schema: { tags, summary: 'Payment history for all my children' } },
