@@ -51,7 +51,8 @@ export function subscribeOutbox(fn: (ops: OutboxOp[]) => void) {
 
 async function registerBackgroundSync() {
   try {
-    const reg = await navigator.serviceWorker?.ready;
+    // `ready` never settles when no service worker is active; saving must not wait for it.
+    const reg = await Promise.race([navigator.serviceWorker?.ready, new Promise<undefined>((r) => setTimeout(r, 1500))]);
     await (reg as any)?.sync?.register('vos-outbox');
   } catch { /* Background Sync not supported (iOS/Firefox): the app flushes on reconnect */ }
 }

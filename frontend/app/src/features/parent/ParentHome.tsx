@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarCheck, CalendarClock, CalendarOff, Award, MessageSquare, QrCode, Bus, NotebookPen, ChevronRight, IndianRupee, Megaphone, PartyPopper } from 'lucide-react';
+import { CalendarCheck, CalendarClock, CalendarOff, Award, HelpCircle, MessageSquare, QrCode, Bus, NotebookPen, ChevronRight, IndianRupee, Megaphone, PartyPopper } from 'lucide-react';
 import { useApi } from '@/lib/query';
 import { useAuth } from '@/lib/auth';
 import { useIsMobile } from '@/lib/hooks';
@@ -10,6 +10,7 @@ import { Page } from '@/layout/Shell';
 import { InstallCard, PushCard } from '@/features/account/Prompts';
 import { ChildSwitcher, useChild } from './common';
 import { Checkout } from './Checkout';
+import { FeedbackCard } from './FeedbackCard';
 
 export default function ParentHome() {
   const { me } = useAuth();
@@ -69,6 +70,7 @@ export default function ParentHome() {
         { to: '/messages', label: 'Messages', icon: MessageSquare },
         { to: '/pickup', label: 'Pickup', icon: QrCode },
         { to: '/bus', label: 'Bus', icon: Bus },
+        { to: '/questions', label: 'Ask teacher', icon: HelpCircle },
       ].map((a) => (
         <Link key={a.to} to={a.to} className="card center" style={{ padding: '14px 8px', color: 'var(--text)' }}>
           <span className="m-icon" style={{ margin: '0 auto 6px' }}><a.icon /></span><span className="small bold">{a.label}</span>
@@ -104,11 +106,12 @@ export default function ParentHome() {
             {quick}
             <div className="m-section-title">Latest from school <Link to="/circulars" className="small">See all</Link></div>
             {circulars}
+            <FeedbackCard />
           </>
         ) : (
           <div className="grid grid-3">
             <div className="span-2 col gap-12">{hero}<PushCard /><Card title="Latest from school" pad={false} actions={<Link to="/circulars" className="btn btn-ghost btn-sm">See all</Link>}>{circulars}</Card></div>
-            <div className="col gap-12"><InstallCard />{dueCard}{quick}</div>
+            <div className="col gap-12"><InstallCard />{dueCard}{quick}<FeedbackCard /></div>
           </div>
         )}
       </div>

@@ -24,10 +24,44 @@ export default function SettingsPage() {
   return (
     <Page title="Settings" sub="School profile and the rules VidyaOS follows for this school">
       <div className="stack">
-        <Tabs value={f.tab as any} onChange={(v) => setF({ tab: v })} items={[{ value: 'preferences', label: 'Preferences' }, { value: 'profile', label: 'School profile' }, ...(can('settings.write') ? [{ value: 'payments', label: 'Online payments' }] : [])]} />
-        {f.tab === 'profile' ? <div className="stack">{can('settings.write') && <><Branding /><WebAddress /></>}<SchoolProfile /></div> : f.tab === 'payments' && can('settings.write') ? <PaymentAccount /> : <Preferences />}
+        <Tabs value={f.tab as any} onChange={(v) => setF({ tab: v })} items={[{ value: 'preferences', label: 'Preferences' }, { value: 'profile', label: 'School profile' }, ...(can('settings.write') ? [{ value: 'features', label: 'Features' }, { value: 'payments', label: 'Online payments' }] : [])]} />
+        {f.tab === 'profile' ? <div className="stack">{can('settings.write') && <><Branding /><WebAddress /></>}<SchoolProfile /></div> : f.tab === 'features' && can('settings.write') ? <Features /> : f.tab === 'payments' && can('settings.write') ? <PaymentAccount /> : <Preferences />}
       </div>
     </Page>
+  );
+}
+
+interface Part { key: string; name: string; inPlan: boolean; enabled: boolean }
+
+/** The school admin switches parts of VidyaOS on or off. A part the plan does not include stays off. */
+function Features() {
+  const { reload } = useAuth();
+  const toast = useToast();
+  const [busy, setBusy] = useState('');
+  const q = useApi<{ items: Part[] }>(['school-modules'], '/school/modules', undefined, { staleTime: 0 });
+  const qc = useQueryClient();
+  if (q.error && !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  if (!q.data) return <SkeletonList />;
+  const flip = async (p: Part, on: boolean) => {
+    setBusy(p.key);
+    const off = q.data!.items.filter((x) => x.inPlan && (x.key === p.key ? !on : !x.enabled)).map((x) => x.key);
+    try {
+      const data = await api('/school/modules', { method: 'PUT', body: { off } });
+      qc.setQueryData(['school-modules'], data);
+      await reload();
+      toast.ok(`${p.name} is now ${on ? 'on' : 'off'}`);
+    } catch (e) { toast.error(e); } finally { setBusy(''); }
+  };
+  return (
+    <Card title="Features" pad={false}>
+      <Alert tone="info">Switch off the parts your school does not use. They disappear from the menu for everyone, and their data is kept. Parts outside your plan cannot be switched on here.</Alert>
+      {q.data.items.map((p) => (
+        <div key={p.key} className="m-item" style={{ cursor: 'default' }}>
+          <div className="grow"><div className="t">{p.name}</div>{!p.inPlan && <div className="s">Not in your plan</div>}</div>
+          <Switch checked={p.enabled} label={`${p.name} on`} disabled={!p.inPlan || busy === p.key} onChange={(v) => flip(p, v)} />
+        </div>
+      ))}
+    </Card>
   );
 }
 

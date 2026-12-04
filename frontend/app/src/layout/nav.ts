@@ -1,5 +1,5 @@
 import {
-  Bell, BookOpenCheck, Building2, CalendarCheck, CalendarClock, NotebookPen, CalendarOff, Award, MessageSquare, Briefcase, QrCode, KeyRound, Bus, Sparkles, Activity, Tags, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
+  Bell, BookOpen, Boxes, ScanLine, BedDouble, HeartPulse, ShieldAlert, Gauge, HelpCircle, Layers, Trophy, UtensilsCrossed, Fuel, PhoneCall, UserCheck, BookOpenCheck, Building2, CalendarCheck, CalendarClock, NotebookPen, CalendarOff, Award, MessageSquare, Briefcase, QrCode, KeyRound, Bus, Sparkles, Activity, Tags, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
   LayoutDashboard, Megaphone, Settings, ShieldCheck, User, Users, type LucideIcon, Globe, CreditCard, ReceiptText } from 'lucide-react';
 import type { useAuth } from '@/lib/auth';
 
@@ -17,7 +17,8 @@ type Auth = ReturnType<typeof useAuth>;
 /** Menu entries of parts the school's plan leaves out are not shown. */
 const MODULE_OF: Record<string, string> = {
   '/timetable': 'timetable', '/homework': 'homework', '/exams': 'exams', '/results': 'exams', '/messages': 'messages',
-  '/transport': 'transport', '/bus': 'transport', '/pickup': 'pickup', '/hr': 'hr', '/ask': 'ai',
+  '/transport': 'transport', '/bus': 'transport', '/pickup': 'pickup', '/hr': 'hr', '/desk': 'hr', '/fuel': 'transport', '/store': 'store', '/leader': 'leader', '/academic': 'exams', '/family': 'comms', '/patrol': 'security', '/hostel': 'hostel', '/camp': 'health', '/incidents': 'exams', '/ask': 'ai',
+  '/library': 'library', '/sports': 'sports', '/canteen': 'canteen', '/counsellor': 'counsellor', '/counselling': 'counsellor', '/activities': 'sports',
 };
 const inPlan = (auth: Auth) => (item: NavItem) => !auth.me?.excludedModules?.includes(MODULE_OF[item.to] ?? '');
 
@@ -50,7 +51,17 @@ function allNav(auth: Auth): NavItem[] {
       { to: '/homework', label: 'Homework', icon: NotebookPen },
       { to: '/timetable', label: 'Timetable', icon: CalendarClock },
       { to: '/leaves', label: 'Leave', icon: CalendarOff },
+      { to: '/library', label: 'Library', icon: BookOpen },
       { to: '/results', label: 'Results', icon: Award },
+      { to: '/questions', label: 'Ask a teacher', icon: HelpCircle },
+      { to: '/counselling', label: 'Counsellor', icon: HeartPulse },
+      { to: '/practice', label: 'Practice cards', icon: BookOpenCheck },
+      { to: '/ebooks', label: 'E-books', icon: BookOpen },
+      { to: '/activities', label: 'House & clubs', icon: Trophy },
+      { to: '/career', label: 'Career quiz', icon: Sparkles },
+      { to: '/surveys', label: 'Surveys', icon: ClipboardList },
+      { to: '/scholarship', label: 'Scholarship', icon: Award },
+      { to: '/store', label: 'School store', icon: Boxes },
       { to: '/messages', label: 'Messages', icon: MessageSquare },
       { to: '/pickup', label: 'Pickup pass', icon: QrCode },
       { to: '/bus', label: 'School bus', icon: Bus },
@@ -71,6 +82,19 @@ function allNav(auth: Auth): NavItem[] {
     c('academics.read') && { to: '/timetable', label: 'Timetable', icon: CalendarClock, group: 'School' },
     c('academics.read') && { to: '/homework', label: 'Homework', icon: NotebookPen, group: 'School' },
     c('leave.decide') && { to: '/leaves', label: 'Leave requests', icon: CalendarOff, group: 'School' },
+    (c('office.manage') || c('pettycash.manage')) && { to: '/office', label: 'Front office', icon: PhoneCall, group: 'School' },
+    c('transport.manage') && { to: '/fuel', label: 'Fuel & service', icon: Fuel, group: 'School' },
+    (c('marks.enter') || c('exams.manage') || c('observation.manage')) && { to: '/academic', label: 'Academic desk', icon: ClipboardList, group: 'School' },
+    (c('circulars.write') || c('fees.write') || c('marks.enter') || c('library.manage')) && { to: '/family', label: 'Parent services', icon: Layers, group: 'School' },
+    c('counsellor.manage') && { to: '/counsellor', label: 'Counsellor desk', icon: HeartPulse, group: 'School' },
+    c('store.manage') && { to: '/store', label: 'Store & maintenance', icon: Boxes, group: 'School' },
+    c('security.patrol') && { to: '/patrol', label: 'Security patrol', icon: ScanLine, group: 'School' },
+    c('hostel.manage') && { to: '/hostel', label: 'Hostel', icon: BedDouble, group: 'School' },
+    c('health.manage') && { to: '/camp', label: 'Health camp', icon: HeartPulse, group: 'School' },
+    c('exams.manage') && { to: '/incidents', label: 'Exam incidents', icon: ShieldAlert, group: 'School' },
+    c('sports.manage') && { to: '/sports', label: 'Sports & clubs', icon: Trophy, group: 'School' },
+    c('canteen.manage') && { to: '/canteen', label: 'Canteen', icon: UtensilsCrossed, group: 'School' },
+    c('library.manage') && { to: '/library', label: 'Library', icon: BookOpen, group: 'School' },
     (c('marks.enter') || c('exams.manage')) && { to: '/exams', label: 'Exams & marks', icon: Award, group: 'School' },
     c('messages.use') && { to: '/messages', label: 'Messages', icon: MessageSquare, group: 'School' },
     c('pickup.verify') && { to: '/pickup', label: 'Pickup check', icon: QrCode, group: 'School' },
@@ -80,6 +104,8 @@ function allNav(auth: Auth): NavItem[] {
     (c('reports.read') || c('fees.write')) && { to: '/accounts', label: 'Accounts', icon: ReceiptText, group: 'School' },
     c('circulars.read') && { to: '/circulars', label: 'Circulars', icon: Megaphone, group: 'School', badge: 'circulars' },
     (c('reports.read') || c('attendance.read')) && { to: '/reports', label: 'Reports', icon: FileBarChart, group: 'School' },
+    c('leader.read') && { to: '/leader', label: 'Leadership', icon: Gauge, group: 'Administration' },
+    { to: '/desk', label: 'Staff desk', icon: UserCheck, group: 'Administration' },
     { to: '/hr', label: 'Staff leave', icon: Briefcase, group: 'Administration' },
     c('users.read') && { to: '/staff', label: 'Staff & roles', icon: Users, group: 'Administration' },
     c('academics.read') && { to: '/academics', label: 'Classes & calendar', icon: BookOpenCheck, group: 'Administration' },

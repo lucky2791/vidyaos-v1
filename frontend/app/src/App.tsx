@@ -33,6 +33,31 @@ const SchoolsPage = lazy(() => import('./features/platform/SchoolsPage'));
 const TimetablePage = lazy(() => import('./features/timetable/TimetablePage'));
 const HomeworkPage = lazy(() => import('./features/homework/HomeworkPage'));
 const LeavePage = lazy(() => import('./features/leave/LeavePage'));
+const LibraryPage = lazy(() => import('./features/library/LibraryPage'));
+const OfficePage = lazy(() => import('./features/office/OfficePage'));
+const FuelPage = lazy(() => import('./features/office/FuelPage'));
+const FamilyDeskPage = lazy(() => import('./features/family/FamilyDeskPage'));
+const parentFamily = <K extends string>(k: K) => lazy(() => import('./features/parent/ParentFamily').then((m) => ({ default: (m as any)[k] as React.ComponentType })));
+const ParentActivities = parentFamily('ParentActivities');
+const ParentCareer = parentFamily('ParentCareer');
+const ParentSurveys = parentFamily('ParentSurveys');
+const ParentScholarship = parentFamily('ParentScholarship');
+const ParentStore = parentFamily('ParentStore');
+const ParentFlashcards = parentFamily('ParentFlashcards');
+const ParentEbooks = parentFamily('ParentEbooks');
+const CounsellorPage = lazy(() => import('./features/counsellor/CounsellorPage'));
+const ParentCounselling = lazy(() => import('./features/parent/ParentCounselling'));
+const AcademicPage = lazy(() => import('./features/academic/AcademicPage'));
+const ParentQuestions = lazy(() => import('./features/parent/ParentQuestions'));
+const LeaderPage = lazy(() => import('./features/leader/LeaderPage'));
+const StorePage = lazy(() => import('./features/store/StorePage'));
+const PatrolPage = lazy(() => import('./features/campus/CampusPages').then((m) => ({ default: m.PatrolPage })));
+const HostelPage = lazy(() => import('./features/campus/CampusPages').then((m) => ({ default: m.HostelPage })));
+const CampPage = lazy(() => import('./features/campus/CampusPages').then((m) => ({ default: m.HealthPage })));
+const IncidentsPage = lazy(() => import('./features/campus/CampusPages').then((m) => ({ default: m.IncidentsPage })));
+const StaffDeskPage = lazy(() => import('./features/staffdesk/StaffDeskPage'));
+const SportsPage = lazy(() => import('./features/sports/SportsPage'));
+const CanteenPage = lazy(() => import('./features/canteen/CanteenPage'));
 const ExamsPage = lazy(() => import('./features/exams/ExamsPage'));
 const ExamDetail = lazy(() => import('./features/exams/ExamDetail'));
 const MarksEntry = lazy(() => import('./features/exams/MarksEntry'));
@@ -125,7 +150,17 @@ export function App() {
       <Route path="/timetable" element={<TimetablePage />} />
       <Route path="/homework" element={<HomeworkPage />} />
       <Route path="/leaves" element={<LeavePage />} />
+      <Route path="/library" element={<LibraryPage />} />
       <Route path="/results" element={<ParentResults />} />
+      <Route path="/questions" element={<ParentQuestions />} />
+      <Route path="/counselling" element={<ParentCounselling />} />
+      <Route path="/activities" element={<ParentActivities />} />
+      <Route path="/career" element={<ParentCareer />} />
+      <Route path="/surveys" element={<ParentSurveys />} />
+      <Route path="/scholarship" element={<ParentScholarship />} />
+      <Route path="/store" element={<ParentStore />} />
+      <Route path="/practice" element={<ParentFlashcards />} />
+      <Route path="/ebooks" element={<ParentEbooks />} />
       <Route path="/pickup" element={<PickupPage />} />
       <Route path="/bus" element={<ParentBus />} />
       <Route path="/messages" element={<MessagesPage />} />
@@ -157,6 +192,21 @@ export function App() {
       <Route path="/timetable" element={<Guard perm={['academics.read']}><TimetablePage /></Guard>} />
       <Route path="/homework" element={<Guard perm={['academics.read']}><HomeworkPage /></Guard>} />
       <Route path="/leaves" element={<Guard perm={['leave.decide']}><LeavePage /></Guard>} />
+      <Route path="/library" element={<Guard perm={['library.manage']}><LibraryPage /></Guard>} />
+      <Route path="/office" element={<Guard perm={['office.manage', 'pettycash.manage']}><OfficePage /></Guard>} />
+      <Route path="/fuel" element={<Guard perm={['transport.manage']}><FuelPage /></Guard>} />
+      <Route path="/family" element={<Guard perm={['circulars.write', 'fees.write', 'marks.enter', 'library.manage']}><FamilyDeskPage /></Guard>} />
+      <Route path="/counsellor" element={<Guard perm={['counsellor.manage']}><CounsellorPage /></Guard>} />
+      <Route path="/academic" element={<Guard perm={['marks.enter', 'exams.manage', 'observation.manage']}><AcademicPage /></Guard>} />
+      <Route path="/leader" element={<Guard perm={['leader.read']}><LeaderPage /></Guard>} />
+      <Route path="/store" element={<Guard perm={['store.manage']}><StorePage /></Guard>} />
+      <Route path="/patrol" element={<Guard perm={['security.patrol']}><PatrolPage /></Guard>} />
+      <Route path="/hostel" element={<Guard perm={['hostel.manage']}><HostelPage /></Guard>} />
+      <Route path="/camp" element={<Guard perm={['health.manage']}><CampPage /></Guard>} />
+      <Route path="/incidents" element={<Guard perm={['exams.manage']}><IncidentsPage /></Guard>} />
+      <Route path="/desk" element={<StaffDeskPage />} />
+      <Route path="/sports" element={<Guard perm={['sports.manage']}><SportsPage /></Guard>} />
+      <Route path="/canteen" element={<Guard perm={['canteen.manage']}><CanteenPage /></Guard>} />
       <Route path="/exams" element={<Guard perm={['marks.enter', 'exams.manage']}><ExamsPage /></Guard>} />
       <Route path="/exams/:id" element={<Guard perm={['marks.enter', 'exams.manage']}><ExamDetail /></Guard>} />
       <Route path="/exams/:id/marks/:paperId/:sectionId" element={<Guard perm={['marks.enter', 'exams.manage']}><MarksEntry /></Guard>} />
