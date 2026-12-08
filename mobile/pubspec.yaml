@@ -1,21 +1,23 @@
 name: vidyaos_mobile
 description: VidyaOS parent app (Flutter). Uses the same API as the web app.
 publish_to: none
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
-  sdk: ">=3.4.0 <4.0.0"
+  sdk: ">=3.8.0 <4.0.0"
 
 dependencies:
   flutter:
     sdk: flutter
+  flutter_secure_storage: ^9.2.4
   http: ^1.2.2
-  shared_preferences: ^2.3.2
+  printing: ^5.14.2
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^4.0.0
+  flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true

@@ -1,41 +1,47 @@
 # VidyaOS mobile (Flutter)
 
-A small parent app that uses the same API as the web app (`/api/...`). It currently has sign-in, the children list and the Library screen (loans, fines, renew).
+The parent app for Android. It uses the same API as the web app (`/api/...`).
 
-**Status:** written but not yet compiled. The machine it was written on had no Flutter SDK, so `flutter analyze` and `flutter run` have not been run. Do that first.
+**Has:** password and OTP sign-in, choosing a school, several children, home, attendance, fees with invoice and receipt PDFs, homework, timetable, leave, results and report cards, messages with the class teacher, pickup pass, school bus, library, ask a teacher, counsellor, practice cards, e-books, house and clubs, career quiz, surveys, scholarship, school store, circulars, notifications, feedback, change password.
 
-## First run
+Screens the school's plan leaves out are hidden.
+
+## Build and test
+
+Needs the Flutter SDK, JDK 17 and the Android SDK.
 
 ```powershell
 cd mobile
-flutter create . --platforms=android,ios   # adds the android/ and ios/ folders, keeps lib/ and pubspec.yaml
 flutter pub get
 flutter analyze
-flutter run
+flutter test
+flutter build apk --release   # build/app/outputs/flutter-apk/app-release.apk
 ```
 
-On the sign-in screen, type the school's address (for example `http://10.0.2.2:4173` for a local server seen from the Android emulator).
+## Server address
 
-## Not done yet
+The app uses the development server by default ([lib/config.dart](lib/config.dart)): API `https://dev.api.vidyantaos.com`, web app `https://dev.vidyantaos.com`. Build for another server with:
 
-- Second sign-in step (code) and OTP sign-in; use the web app for those accounts.
-- Refresh of an expired sign-in: the app signs out on a 401.
-- Other parent screens (fees, attendance, homework, bus, leave). Add them the same way as `lib/screens/library.dart`.
-- Watch and widgets need native code; Flutter cannot provide them.
+```powershell
+flutter build apk --release --dart-define=API_URL=https://api.example.com --dart-define=WEB_URL=https://example.com
+```
 
-## API already available for new screens
+A release build needs `https`; a debug build also accepts `http`.
 
-The web (PWA) app has every screen below, and the API behind each one is tested. A Flutter screen only needs to call it, in the same way as `lib/screens/library.dart`:
+`flutter analyze` reports that `package:flutter/material.dart` is deprecated in favour of `material_ui`. It is a notice, not an error.
 
-| Screen | Endpoints |
-| --- | --- |
-| Ask a teacher | `GET/POST /parent/children/:id/doubts` |
-| House, clubs, awards | `GET /parent/children/:id/activities` |
-| Career quiz | `GET/POST /parent/children/:id/career` |
-| Practice cards | `GET /parent/children/:id/flashcards`, `.../flashcards/today`, `POST .../flashcards/:cardId/review` |
-| E-books | `GET /parent/children/:id/ebooks` |
-| Surveys | `GET /parent/surveys`, `POST /parent/surveys/:id/respond` |
-| Scholarship | `GET/POST /parent/children/:id/scholarship` |
-| School store | `GET /parent/store`, `GET/POST /parent/children/:id/store-orders`, `POST /parent/store-orders/:id/cancel` |
-| Counsellor | `GET/POST /parent/children/:id/counsellor` |
-| Feedback | `POST /parent/feedback` |
+## Tests
+
+`test/screens_test.dart` opens every screen with answers saved from a demo server (`test/fixtures/api.json`). After an API change, refresh them with the API running locally on demo data:
+
+```powershell
+node tool/capture_fixtures.mjs http://127.0.0.1:4000
+```
+
+## Not done
+
+- **Play Store:** the release build is signed with the test key. Publishing needs your own signing key, an app icon, store listing and privacy policy. The app ID is `com.ethersoftex.vidyaos` and cannot change after the first upload.
+- **Online fee payment** opens the school website; it is not inside the app.
+- **Push notifications** are not set up (needs Firebase). Notifications are listed inside the app.
+- **iOS:** no iOS project; building one needs a Mac.
+- Staff, teacher and driver accounts use the web app.

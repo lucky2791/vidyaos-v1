@@ -1,6 +1,6 @@
-# Production stack: Postgres + VidyaOS (API + app) + worker + public website + Caddy (automatic HTTPS).
-#   cp backend/deploy/.env.production.example backend/deploy/.env   # fill in secrets and your domain
-#   docker compose -f backend/deploy/docker-compose.yml --env-file backend/deploy/.env up -d --build
+# Local / standalone backend stack: Postgres + VidyaOS API + background worker.
+#   cp deploy/.env.production.example deploy/.env   # fill in secrets
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 name: vidyaos
 services:
   db:
@@ -14,54 +14,47 @@ services:
     healthcheck: { test: ['CMD-SHELL', 'pg_isready -U vidya_owner -d vidyaos'], interval: 5s, retries: 20 }
 
   app:
-    build: { context: ../.., dockerfile: backend/Dockerfile, args: { VITE_DEMO_MODE: '${VITE_DEMO_MODE:-false}' } }
+    build: { context: .., dockerfile: Dockerfile }
     image: vidyaos:1.0
     restart: unless-stopped
     depends_on: { db: { condition: service_healthy } }
     env_file: .env
+    ports:
+      - '${PORT:-4000}:4000'
     environment:
       DATABASE_URL: postgres://vidya_owner:${DB_OWNER_PASSWORD}@db:5432/vidyaos
       DATABASE_URL_APP: postgres://vidya_app:${APP_DB_PASSWORD}@db:5432/vidyaos
       RUN_WORKER_IN_PROCESS: 'false'
-      # Caddy reaches the app over Docker's private network.
-      TRUST_PROXY: loopback,uniquelocal
-      PUBLIC_APP_URL: https://${DOMAIN}
-      BASE_DOMAIN: ${DOMAIN}
+      TRUST_PROXY: ${TRUST_PROXY:-loopback,uniquelocal}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:4000}
+      BASE_DOMAIN: ${BASE_DOMAIN:-}
       # Used only if "folder on this server" is chosen for pictures.
       STORAGE_DIR: /data/storage
-      CORS_ORIGINS: https://${DOMAIN}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4000,http://localhost:5173}
+    volumes:
+      - storage_data:/data/storage
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:4000/api/health || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
 
   worker:
     image: vidyaos:1.0
+    pull_policy: never
     restart: unless-stopped
-    depends_on: [app]
+    depends_on:
+      db: { condition: service_healthy }
+      app: { condition: service_healthy }
     env_file: .env
     environment:
       DATABASE_URL: postgres://vidya_owner:${DB_OWNER_PASSWORD}@db:5432/vidyaos
       DATABASE_URL_APP: postgres://vidya_app:${APP_DB_PASSWORD}@db:5432/vidyaos
     command: ['node', 'dist/worker.js']
-
-  website:
-    build: { context: ../.., dockerfile: backend/deploy/website.Dockerfile, args: { SITE_URL: 'https://${DOMAIN}' } }
-    image: vidyaos-website:1.0
-    restart: unless-stopped
-    depends_on: [app]
-    environment:
-      # Only for emailing demo requests as well as saving them; may be left empty.
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
-      LEAD_TO_EMAIL: ${LEAD_TO_EMAIL:-}
-      LEAD_FROM_EMAIL: ${LEAD_FROM_EMAIL:-}
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    depends_on: [app, website]
-    ports: ['80:80', '443:443']
-    environment: { DOMAIN: '${DOMAIN}' }
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
+    healthcheck:
+      disable: true
 
 volumes:
   pgdata:
-  caddy_data:
+  storage_data:

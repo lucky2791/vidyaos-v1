@@ -1,0 +1,2122 @@
+{
+ "month": "2026-12",
+ "answers": {
+  "/auth/me": {
+   "user": {
+    "id": "9ccb52d9-a6a0-4c30-9c9b-0dfa92759893",
+    "name": "Sunil Maurya",
+    "email": "parent@kvp.school",
+    "phone": "+919876500001",
+    "designation": null,
+    "lastLoginAt": "2026-12-08T11:34:34.269Z",
+    "twoStep": false
+   },
+   "role": {
+    "key": "parent",
+    "name": "Parent"
+   },
+   "permissions": [
+    "circulars.read"
+   ],
+   "paymentSetupPending": false,
+   "excludedModules": [],
+   "subscription": {
+    "state": "active",
+    "paidUntil": null,
+    "readOnlyFrom": null
+   },
+   "school": {
+    "id": "9e88d702-0edf-4f72-b390-6e48918894c5",
+    "name": "Kashi Vidya Peeth Public School",
+    "code": "KVP-VNS",
+    "city": "Varanasi",
+    "board": "CBSE",
+    "address": "NH-19, Lanka, Varanasi 221005",
+    "phone": "+91 542 236 0101",
+    "email": "office@kvp.school",
+    "subdomain": null
+   },
+   "settings": {
+    "branding.primary_color": "#2D5BFF",
+    "school.timezone": "Asia/Kolkata",
+    "payments.online_enabled": true,
+    "payments.gateway": "mock",
+    "notifications.push_enabled": true
+   },
+   "children": [
+    {
+     "id": "24734ccb-5ffa-4871-ad58-ba438c42e55e",
+     "firstName": "Aarav",
+     "lastName": "Maurya",
+     "admissionNo": "KVP/2021/2296",
+     "gender": "M",
+     "className": "Class 5",
+     "sectionName": "A",
+     "relation": "Father"
+    },
+    {
+     "id": "16f81685-93a3-4f98-9be7-01d4237b4fff",
+     "firstName": "Ananya",
+     "lastName": "Maurya",
+     "admissionNo": "KVP/2025/2148",
+     "gender": "F",
+     "className": "Class 2",
+     "sectionName": "A",
+     "relation": "Father"
+    }
+   ],
+   "sections": []
+  },
+  "/parent/home": {
+   "today": "2026-12-08",
+   "holiday": null,
+   "onlinePayments": true,
+   "lowThreshold": 75,
+   "children": [
+    {
+     "id": "24734ccb-5ffa-4871-ad58-ba438c42e55e",
+     "firstName": "Aarav",
+     "lastName": "Maurya",
+     "admissionNo": "KVP/2021/2296",
+     "gender": "M",
+     "rollNo": 1,
+     "className": "Class 5",
+     "sectionName": "A",
+     "classTeacherName": "Ms. Nidhi Ansari",
+     "todayStatus": null,
+     "yearPercent": 96.5,
+     "duePaise": 0,
+     "nextInvoice": null
+    },
+    {
+     "id": "16f81685-93a3-4f98-9be7-01d4237b4fff",
+     "firstName": "Ananya",
+     "lastName": "Maurya",
+     "admissionNo": "KVP/2025/2148",
+     "gender": "F",
+     "rollNo": 1,
+     "className": "Class 2",
+     "sectionName": "A",
+     "classTeacherName": "Ms. Meera Srivastava",
+     "todayStatus": null,
+     "yearPercent": 96.5,
+     "duePaise": 230000,
+     "nextInvoice": {
+      "id": "d6fe042b-1e3b-47bc-860c-86efa72db3f6",
+      "number": "INV-2026-01215",
+      "dueDate": "2026-12-10",
+      "status": "due",
+      "periodLabel": "Dec 2026",
+      "balancePaise": 230000
+     }
+    }
+   ],
+   "circulars": [
+    {
+     "id": "f34eaf46-02f9-4d47-965e-07dce02b8c2d",
+     "title": "Science fair on Saturday",
+     "preview": "The science fair is on Saturday. Parents are welcome.",
+     "priority": "normal",
+     "publishedAt": "2026-12-07T10:58:20.635Z",
+     "readAt": null
+    },
+    {
+     "id": "bf947175-99d3-4a00-b1b8-a7ea857c61df",
+     "title": "Winter uniform from 1 December",
+     "preview": "Dear Parents,\n\nStudents should come in the winter uniform (navy blazer, grey trousers/skirt, school sweater) from 1 December. Woollen caps i",
+     "priority": "important",
+     "publishedAt": "2026-12-06T04:30:00.000Z",
+     "readAt": null
+    },
+    {
+     "id": "76c6b76f-fdce-4921-a06e-622258c7c698",
+     "title": "Parent-Teacher Meeting on Saturday",
+     "preview": "The PTM for all classes will be held on Saturday from 9:00 AM to 12:30 PM. Report cards of the half-yearly exams will be shared. Please brin",
+     "priority": "important",
+     "publishedAt": "2026-12-04T04:30:00.000Z",
+     "readAt": null
+    }
+   ],
+   "unreadNotifications": 11
+  },
+  "/parent/payments": [
+   {
+    "id": "df832a4b-0c1c-49ee-b703-4e6baac2ca20",
+    "receiptNo": "RCT-2026-05077",
+    "amountPaise": 260000,
+    "method": "upi",
+    "paidAt": "2026-12-07T11:14:11.240Z",
+    "invoiceNumber": "INV-2026-02547",
+    "periodLabel": "Dec 2026",
+    "studentId": "24734ccb-5ffa-4871-ad58-ba438c42e55e",
+    "firstName": "Aarav",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "1cb7350a-2575-430a-b701-f1bc03d89754",
+    "receiptNo": "RCT-2026-02379",
+    "amountPaise": 260000,
+    "method": "cheque",
+    "paidAt": "2026-11-08T08:23:00.000Z",
+    "invoiceNumber": "INV-2026-02546",
+    "periodLabel": "Nov 2026",
+    "studentId": "24734ccb-5ffa-4871-ad58-ba438c42e55e",
+    "firstName": "Aarav",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "fa8f4ba9-13b1-4421-9054-ed3d7f832a0b",
+    "receiptNo": "RCT-2026-01127",
+    "amountPaise": 230000,
+    "method": "cash",
+    "paidAt": "2026-11-01T03:53:00.000Z",
+    "invoiceNumber": "INV-2026-01214",
+    "periodLabel": "Nov 2026",
+    "studentId": "16f81685-93a3-4f98-9be7-01d4237b4fff",
+    "firstName": "Ananya",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "a5ea8e1c-4616-407b-95f3-e748201fe928",
+    "receiptNo": "RCT-2026-02378",
+    "amountPaise": 485000,
+    "method": "netbanking",
+    "paidAt": "2026-10-12T12:26:00.000Z",
+    "invoiceNumber": "INV-2026-02545",
+    "periodLabel": "Oct 2026",
+    "studentId": "24734ccb-5ffa-4871-ad58-ba438c42e55e",
+    "firstName": "Aarav",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "026aac01-b1bf-4786-bb2a-200bb61040b8",
+    "receiptNo": "RCT-2026-01126",
+    "amountPaise": 455000,
+    "method": "upi",
+    "paidAt": "2026-10-07T12:19:00.000Z",
+    "invoiceNumber": "INV-2026-01213",
+    "periodLabel": "Oct 2026",
+    "studentId": "16f81685-93a3-4f98-9be7-01d4237b4fff",
+    "firstName": "Ananya",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "af4814c7-4249-40a3-b085-d48f494aa28d",
+    "receiptNo": "RCT-2026-02377",
+    "amountPaise": 260000,
+    "method": "cash",
+    "paidAt": "2026-09-11T04:00:00.000Z",
+    "invoiceNumber": "INV-2026-02544",
+    "periodLabel": "Sep 2026",
+    "studentId": "24734ccb-5ffa-4871-ad58-ba438c42e55e",
+    "firstName": "Aarav",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "9165e6ae-f295-42e4-8711-33760011dc97",
+    "receiptNo": "RCT-2026-01125",
+    "amountPaise": 230000,
+    "method": "upi",
+    "paidAt": "2026-08-29T07:10:00.000Z",
+    "invoiceNumber": "INV-2026-01212",
+    "periodLabel": "Sep 2026",
+    "studentId": "16f81685-93a3-4f98-9be7-01d4237b4fff",
+    "firstName": "Ananya",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "29b9f674-e96e-40f0-8408-9528be424a3f",
+    "receiptNo": "RCT-2026-02376",
+    "amountPaise": 260000,
+    "method": "card",
+    "paidAt": "2026-08-15T05:58:00.000Z",
+    "invoiceNumber": "INV-2026-02543",
+    "periodLabel": "Aug 2026",
+    "studentId": "24734ccb-5ffa-4871-ad58-ba438c42e55e",
+    "firstName": "Aarav",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "31c8215f-a929-4d35-8a6a-a734526fed3c",
+    "receiptNo": "RCT-2026-01124",
+    "amountPaise": 230000,
+    "method": "netbanking",
+    "paidAt": "2026-07-27T07:37:00.000Z",
+    "invoiceNumber": "INV-2026-01211",
+    "periodLabel": "Aug 2026",
+    "studentId": "16f81685-93a3-4f98-9be7-01d4237b4fff",
+    "firstName": "Ananya",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "1de7509c-fae8-476b-9c07-50e50e34e8b6",
+    "receiptNo": "RCT-2026-02375",
+    "amountPaise": 485000,
+    "method": "upi",
+    "paidAt": "2026-07-17T08:58:00.000Z",
+    "invoiceNumber": "INV-2026-02542",
+    "periodLabel": "Jul 2026",
+    "studentId": "24734ccb-5ffa-4871-ad58-ba438c42e55e",
+    "firstName": "Aarav",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "fc3ae437-e536-4045-983c-584674d303f2",
+    "receiptNo": "RCT-2026-01123",
+    "amountPaise": 455000,
+    "method": "card",
+    "paidAt": "2026-07-08T09:08:00.000Z",
+    "invoiceNumber": "INV-2026-01210",
+    "periodLabel": "Jul 2026",
+    "studentId": "16f81685-93a3-4f98-9be7-01d4237b4fff",
+    "firstName": "Ananya",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "a0579c76-4e5d-4d5a-aa21-8fa1a21992bd",
+    "receiptNo": "RCT-2026-02374",
+    "amountPaise": 260000,
+    "method": "upi",
+    "paidAt": "2026-06-09T11:04:00.000Z",
+    "invoiceNumber": "INV-2026-02541",
+    "periodLabel": "Jun 2026",
+    "studentId": "24734ccb-5ffa-4871-ad58-ba438c42e55e",
+    "firstName": "Aarav",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "eeee5fee-6919-4424-817c-a5e87e395854",
+    "receiptNo": "RCT-2026-01122",
+    "amountPaise": 230000,
+    "method": "cheque",
+    "paidAt": "2026-06-08T05:27:00.000Z",
+    "invoiceNumber": "INV-2026-01209",
+    "periodLabel": "Jun 2026",
+    "studentId": "16f81685-93a3-4f98-9be7-01d4237b4fff",
+    "firstName": "Ananya",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "a4912626-faf6-452d-b93e-746a1367e1cb",
+    "receiptNo": "RCT-2026-02373",
+    "amountPaise": 260000,
+    "method": "card",
+    "paidAt": "2026-05-19T07:39:00.000Z",
+    "invoiceNumber": "INV-2026-02540",
+    "periodLabel": "May 2026",
+    "studentId": "24734ccb-5ffa-4871-ad58-ba438c42e55e",
+    "firstName": "Aarav",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "6257ac94-6a49-45ef-834e-53e21270ae52",
+    "receiptNo": "RCT-2026-01121",
+    "amountPaise": 230000,
+    "method": "netbanking",
+    "paidAt": "2026-04-29T09:37:00.000Z",
+    "invoiceNumber": "INV-2026-01208",
+    "periodLabel": "May 2026",
+    "studentId": "16f81685-93a3-4f98-9be7-01d4237b4fff",
+    "firstName": "Ananya",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "679987bd-dc55-446f-b3ae-b1311fdc9a21",
+    "receiptNo": "RCT-2026-02372",
+    "amountPaise": 1135000,
+    "method": "upi",
+    "paidAt": "2026-04-15T08:41:00.000Z",
+    "invoiceNumber": "INV-2026-02539",
+    "periodLabel": "Apr 2026",
+    "studentId": "24734ccb-5ffa-4871-ad58-ba438c42e55e",
+    "firstName": "Aarav",
+    "lastName": "Maurya"
+   },
+   {
+    "id": "5f9a7468-8ee2-4066-8621-69b74e518905",
+    "receiptNo": "RCT-2026-01120",
+    "amountPaise": 1105000,
+    "method": "cheque",
+    "paidAt": "2026-04-02T12:52:00.000Z",
+    "invoiceNumber": "INV-2026-01207",
+    "periodLabel": "Apr 2026",
+    "studentId": "16f81685-93a3-4f98-9be7-01d4237b4fff",
+    "firstName": "Ananya",
+    "lastName": "Maurya"
+   }
+  ],
+  "/parent/surveys": [
+   {
+    "id": "75ef1c7a-1398-43c5-bdbd-92b8e2a035b0",
+    "title": "Winter timing feedback",
+    "description": "Two short questions.",
+    "closesOn": "2026-12-17",
+    "questions": [
+     {
+      "id": "q1",
+      "text": "How convenient is the winter timing?",
+      "type": "rating"
+     },
+     {
+      "id": "q2",
+      "text": "Any suggestion?",
+      "type": "text"
+     }
+    ],
+    "answered": false
+   }
+  ],
+  "/parent/store": [
+   {
+    "id": "b6b156b7-4a78-419e-85af-0e8d2b29099e",
+    "name": "School tie",
+    "unit": "pcs",
+    "pricePaise": 15000,
+    "stock": 80
+   }
+  ],
+  "/circulars?pageSize=50": {
+   "items": [
+    {
+     "id": "f34eaf46-02f9-4d47-965e-07dce02b8c2d",
+     "title": "Science fair on Saturday",
+     "preview": "The science fair is on Saturday. Parents are welcome.",
+     "audience": "classes",
+     "classIds": [
+      "163511a4-b77b-49cb-8716-ffde9f94d20f"
+     ],
+     "priority": "normal",
+     "publishedAt": "2026-12-07T10:58:20.635Z",
+     "author": "Rajiv Mehrotra",
+     "readAt": null,
+     "readCount": null,
+     "classNames": [
+      "Class 5"
+     ]
+    },
+    {
+     "id": "bf947175-99d3-4a00-b1b8-a7ea857c61df",
+     "title": "Winter uniform from 1 December",
+     "preview": "Dear Parents,\n\nStudents should come in the winter uniform (navy blazer, grey trousers/skirt, school sweater) from 1 December. Woollen caps in school colours are allowed.\n\nRegards,\nPrincipal",
+     "audience": "parents",
+     "classIds": [],
+     "priority": "important",
+     "publishedAt": "2026-12-06T04:30:00.000Z",
+     "author": "Rajiv Mehrotra",
+     "readAt": null,
+     "readCount": null,
+     "classNames": []
+    },
+    {
+     "id": "76c6b76f-fdce-4921-a06e-622258c7c698",
+     "title": "Parent-Teacher Meeting on Saturday",
+     "preview": "The PTM for all classes will be held on Saturday from 9:00 AM to 12:30 PM. Report cards of the half-yearly exams will be shared. Please bring the PTM slip.",
+     "audience": "all",
+     "classIds": [],
+     "priority": "important",
+     "publishedAt": "2026-12-04T04:30:00.000Z",
+     "author": "Rajiv Mehrotra",
+     "readAt": null,
+     "readCount": null,
+     "classNames": []
+    },
+    {
+     "id": "35159e0e-1685-407c-80c5-106d14431288",
+     "title": "Annual Sports Day — volunteers needed",
+     "preview": "Annual Sports Day is on the 18th. Parents who would like to volunteer for the event can register with the class teacher by Friday.",
+     "audience": "all",
+     "classIds": [],
+     "priority": "normal",
+     "publishedAt": "2026-11-28T04:30:00.000Z",
+     "author": "Rajiv Mehrotra",
+     "readAt": "2026-11-29T10:00:00.000Z",
+     "readCount": null,
+     "classNames": []
+    },
+    {
+     "id": "515dc62a-ec92-4ea2-b950-eeb3e136f893",
+     "title": "Fee payment now available online",
+     "preview": "You can now pay school fees from the VidyaOS app using UPI, cards or net banking. A receipt is sent to the app instantly. The fee counter remains open 8:30 AM to 1:30 PM.",
+     "audience": "parents",
+     "classIds": [],
+     "priority": "normal",
+     "publishedAt": "2026-11-23T04:30:00.000Z",
+     "author": "Rajiv Mehrotra",
+     "readAt": "2026-11-24T10:00:00.000Z",
+     "readCount": null,
+     "classNames": []
+    },
+    {
+     "id": "e565c661-fe2f-46b9-a0cb-03105dcc1b4f",
+     "title": "Diwali vacation",
+     "preview": "The school will remain closed for Diwali, Govardhan Puja and Bhai Dooj. Classes resume on the following working day. Wishing all families a safe and happy Diwali!",
+     "audience": "all",
+     "classIds": [],
+     "priority": "normal",
+     "publishedAt": "2026-11-10T04:30:00.000Z",
+     "author": "Rajiv Mehrotra",
+     "readAt": null,
+     "readCount": null,
+     "classNames": []
+    },
+    {
+     "id": "58b40ce4-df95-48a9-9be3-1acd6136ab9e",
+     "title": "Dengue prevention advisory",
+     "preview": "Please make sure children wear full-sleeve clothes and apply mosquito repellent. Do not let water collect near your home. Inform the school if your child has fever.",
+     "audience": "parents",
+     "classIds": [],
+     "priority": "urgent",
+     "publishedAt": "2026-11-02T04:30:00.000Z",
+     "author": "Rajiv Mehrotra",
+     "readAt": null,
+     "readCount": null,
+     "classNames": []
+    }
+   ],
+   "total": 7,
+   "unread": 5,
+   "page": 1,
+   "pageSize": 50
+  },
+  "/notifications?pageSize=50": {
+   "items": [
+    {
+     "id": "ace322e8-1c49-495a-bcd1-b6b6d1aaf579",
+     "kind": "payment",
+     "title": "Payment received · ₹2,600",
+     "body": "Fee payment for Aarav received. Receipt RCT-2026-05077.",
+     "link": "/fees?receipt=df832a4b-0c1c-49ee-b703-4e6baac2ca20",
+     "readAt": null,
+     "createdAt": "2026-12-07T11:14:11.889Z"
+    },
+    {
+     "id": "8c37264b-2e77-4998-ba92-1958ea4232b8",
+     "kind": "bus",
+     "title": "Aarav is on the bus",
+     "body": "Marked by the driver just now.",
+     "link": "/bus?child=24734ccb-5ffa-4871-ad58-ba438c42e55e",
+     "readAt": null,
+     "createdAt": "2026-12-07T11:12:37.191Z"
+    },
+    {
+     "id": "3242e5f0-ccd7-4993-853c-7042fc14ef48",
+     "kind": "bus",
+     "title": "The school bus has started",
+     "body": "Route 1 · Sigra · morning pickup. Open the app to follow it.",
+     "link": "/bus",
+     "readAt": null,
+     "createdAt": "2026-12-07T11:12:33.034Z"
+    },
+    {
+     "id": "4ef0a6e9-606e-4a0e-b503-51cafe70f759",
+     "kind": "circular",
+     "title": "Science fair on Saturday",
+     "body": "The science fair is on Saturday. Parents are welcome.",
+     "link": "/circulars/f34eaf46-02f9-4d47-965e-07dce02b8c2d",
+     "readAt": null,
+     "createdAt": "2026-12-07T10:58:21.175Z"
+    },
+    {
+     "id": "ddb0466f-d7ba-4b7d-8876-75322763a03e",
+     "kind": "homework",
+     "title": "Mathematics homework for Aarav",
+     "body": "Practise fractions, page 42 · due 2026-12-08",
+     "link": "/homework?child=24734ccb-5ffa-4871-ad58-ba438c42e55e",
+     "readAt": null,
+     "createdAt": "2026-12-07T10:50:06.008Z"
+    },
+    {
+     "id": "55f802ba-c14c-4290-af5a-2f564ec8b51d",
+     "kind": "fee.reminder",
+     "title": "Fee due on 2026-12-10",
+     "body": "₹2,300 is due for Ananya (INV-2026-01215).",
+     "link": "/fees?invoice=d6fe042b-1e3b-47bc-860c-86efa72db3f6",
+     "readAt": null,
+     "createdAt": "2026-12-07T10:46:17.979Z"
+    },
+    {
+     "id": "dae0681a-617b-4f61-8b62-a2da6736e611",
+     "kind": "fee.reminder",
+     "title": "Fee due on 2026-12-10",
+     "body": "₹2,600 is due for Aarav (INV-2026-02547).",
+     "link": "/fees?invoice=2740a4f0-e6d9-4acb-972f-fa71fc6fd34e",
+     "readAt": null,
+     "createdAt": "2026-12-07T10:46:17.979Z"
+    },
+    {
+     "id": "00d41af1-0926-4c5e-b112-d05162970711",
+     "kind": "achievement",
+     "title": "Aarav has a new achievement",
+     "body": "District science olympiad · 1st",
+     "link": "/activities",
+     "readAt": null,
+     "createdAt": "2026-12-07T10:40:19.567Z"
+    },
+    {
+     "id": "d23e0df2-8d47-4742-8038-bc142deeda70",
+     "kind": "circular",
+     "title": "📌 Winter uniform from 1 December",
+     "body": "Students should come in the winter uniform from 1 December.",
+     "link": "/circulars/bf947175-99d3-4a00-b1b8-a7ea857c61df",
+     "readAt": null,
+     "createdAt": "2026-12-06T04:31:00.000Z"
+    },
+    {
+     "id": "02819a49-f7e7-43bc-8082-d983fea7386c",
+     "kind": "fee.reminder",
+     "title": "Fee reminder",
+     "body": "The latest fee invoice is due on the 10th. Pay online in the app.",
+     "link": "/fees",
+     "readAt": null,
+     "createdAt": "2026-12-05T05:00:00.000Z"
+    },
+    {
+     "id": "16a9ed71-8347-415d-a921-4c9750fc920f",
+     "kind": "payment",
+     "title": "Payment received",
+     "body": "Thank you! Your last fee payment was received. Receipt is available in the app.",
+     "link": "/fees",
+     "readAt": null,
+     "createdAt": "2026-11-17T07:00:00.000Z"
+    }
+   ],
+   "unread": 11,
+   "total": 11,
+   "page": 1,
+   "pageSize": 50
+  },
+  "/circulars/f34eaf46-02f9-4d47-965e-07dce02b8c2d": {
+   "id": "f34eaf46-02f9-4d47-965e-07dce02b8c2d",
+   "schoolId": "9e88d702-0edf-4f72-b390-6e48918894c5",
+   "title": "Science fair on Saturday",
+   "body": "The science fair is on Saturday. Parents are welcome.",
+   "audience": "classes",
+   "classIds": [
+    "163511a4-b77b-49cb-8716-ffde9f94d20f"
+   ],
+   "priority": "normal",
+   "createdBy": "f2c4ec7b-7023-400a-88d0-c7617350c4a4",
+   "publishedAt": "2026-12-07T10:58:20.635Z",
+   "createdAt": "2026-12-07T10:58:20.635Z",
+   "sectionIds": [],
+   "author": "Rajiv Mehrotra",
+   "classNames": [
+    "Class 5"
+   ],
+   "stats": null
+  },
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/attendance?month=2026-12": {
+   "month": "2026-12",
+   "from": "2026-12-01",
+   "to": "2026-12-31",
+   "days": [
+    {
+     "date": "2026-12-01",
+     "status": "P",
+     "remark": null
+    },
+    {
+     "date": "2026-12-02",
+     "status": "P",
+     "remark": null
+    },
+    {
+     "date": "2026-12-03",
+     "status": "P",
+     "remark": null
+    },
+    {
+     "date": "2026-12-04",
+     "status": "P",
+     "remark": null
+    },
+    {
+     "date": "2026-12-05",
+     "status": "P",
+     "remark": null
+    },
+    {
+     "date": "2026-12-07",
+     "status": "P",
+     "remark": null
+    }
+   ],
+   "holidays": [
+    {
+     "date": "2026-12-25",
+     "name": "Christmas"
+    }
+   ],
+   "monthSummary": {
+    "days": 6,
+    "present": 6,
+    "absent": 0,
+    "late": 0,
+    "halfDay": 0,
+    "percent": 100
+   },
+   "yearSummary": {
+    "days": 113,
+    "present": 107,
+    "absent": 4,
+    "late": 0,
+    "halfDay": 2,
+    "percent": 95.6
+   },
+   "lowThreshold": 75
+  },
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/invoices": [
+   {
+    "id": "2740a4f0-e6d9-4acb-972f-fa71fc6fd34e",
+    "number": "INV-2026-02547",
+    "periodLabel": "Dec 2026",
+    "issueDate": "2026-11-25",
+    "dueDate": "2026-12-10",
+    "status": "paid",
+    "paidPaise": 260000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 260000,
+    "balancePaise": 0
+   },
+   {
+    "id": "403ffd21-ffe9-478b-9408-a102b3927e33",
+    "number": "INV-2026-02546",
+    "periodLabel": "Nov 2026",
+    "issueDate": "2026-10-26",
+    "dueDate": "2026-11-10",
+    "status": "paid",
+    "paidPaise": 260000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 260000,
+    "balancePaise": 0
+   },
+   {
+    "id": "7f184abf-b520-45ae-a7b2-1cab3b2967f1",
+    "number": "INV-2026-02545",
+    "periodLabel": "Oct 2026",
+    "issueDate": "2026-09-25",
+    "dueDate": "2026-10-10",
+    "status": "paid",
+    "paidPaise": 485000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 485000,
+    "balancePaise": 0
+   },
+   {
+    "id": "3bc53156-fdc9-4c0d-adc2-f44ce1e8ff9c",
+    "number": "INV-2026-02544",
+    "periodLabel": "Sep 2026",
+    "issueDate": "2026-08-26",
+    "dueDate": "2026-09-10",
+    "status": "paid",
+    "paidPaise": 260000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 260000,
+    "balancePaise": 0
+   },
+   {
+    "id": "84df06f4-1cf9-44c1-8968-da8d2e17bf08",
+    "number": "INV-2026-02543",
+    "periodLabel": "Aug 2026",
+    "issueDate": "2026-07-26",
+    "dueDate": "2026-08-10",
+    "status": "paid",
+    "paidPaise": 260000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 260000,
+    "balancePaise": 0
+   },
+   {
+    "id": "f3b4b295-3ea3-4d51-a107-44f7a615dd52",
+    "number": "INV-2026-02542",
+    "periodLabel": "Jul 2026",
+    "issueDate": "2026-06-25",
+    "dueDate": "2026-07-10",
+    "status": "paid",
+    "paidPaise": 485000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 485000,
+    "balancePaise": 0
+   },
+   {
+    "id": "9fba79a5-748d-4fe4-909e-b9ff54ea2aba",
+    "number": "INV-2026-02541",
+    "periodLabel": "Jun 2026",
+    "issueDate": "2026-05-26",
+    "dueDate": "2026-06-10",
+    "status": "paid",
+    "paidPaise": 260000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 260000,
+    "balancePaise": 0
+   },
+   {
+    "id": "8a2ea8f6-1efa-4744-962f-bdf6b4000b8f",
+    "number": "INV-2026-02540",
+    "periodLabel": "May 2026",
+    "issueDate": "2026-04-25",
+    "dueDate": "2026-05-10",
+    "status": "paid",
+    "paidPaise": 260000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 260000,
+    "balancePaise": 0
+   },
+   {
+    "id": "da014bf2-8a22-4194-a24b-26e87ad1d1fe",
+    "number": "INV-2026-02539",
+    "periodLabel": "Apr 2026",
+    "issueDate": "2026-03-26",
+    "dueDate": "2026-04-10",
+    "status": "paid",
+    "paidPaise": 1135000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 1135000,
+    "balancePaise": 0
+   }
+  ],
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/homework": [
+   {
+    "id": "945ac0c4-d43b-4700-96ee-68896f01633b",
+    "sectionId": "af17b81f-316a-4b6f-b706-60bf16e06680",
+    "subject": "Mathematics",
+    "title": "Practise fractions, page 42",
+    "details": "",
+    "dueDate": "2026-12-08",
+    "createdAt": "2026-12-07T10:50:05.319Z",
+    "createdBy": "f2c4ec7b-7023-400a-88d0-c7617350c4a4",
+    "author": "Rajiv Mehrotra",
+    "sectionLabel": "Class 5-A"
+   },
+   {
+    "id": "36d0a0b4-6959-4a4c-80fc-6a6db1dcaf96",
+    "sectionId": "af17b81f-316a-4b6f-b706-60bf16e06680",
+    "subject": "Mathematics",
+    "title": "Exercise 7.2, questions 1 to 10",
+    "details": "Show all steps in your notebook.",
+    "dueDate": "2026-12-09",
+    "createdAt": "2026-12-06T08:00:00.000Z",
+    "createdBy": "8ace527b-9037-4463-bc1d-c37a11af6b6e",
+    "author": "Ms. Nidhi Ansari",
+    "sectionLabel": "Class 5-A"
+   },
+   {
+    "id": "b8614645-efde-4da0-9363-e8b6d59503b7",
+    "sectionId": "af17b81f-316a-4b6f-b706-60bf16e06680",
+    "subject": "English",
+    "title": "Write a paragraph: My favourite festival",
+    "details": "About 120 words.",
+    "dueDate": "2026-12-08",
+    "createdAt": "2026-12-05T08:00:00.000Z",
+    "createdBy": "8ace527b-9037-4463-bc1d-c37a11af6b6e",
+    "author": "Ms. Nidhi Ansari",
+    "sectionLabel": "Class 5-A"
+   },
+   {
+    "id": "d2f9a376-1d4e-40db-b388-2b700fb50eb0",
+    "sectionId": "af17b81f-316a-4b6f-b706-60bf16e06680",
+    "subject": "Science",
+    "title": "Draw and label the parts of a plant",
+    "details": "Use a sharp pencil. Colour is optional.",
+    "dueDate": "2026-12-07",
+    "createdAt": "2026-12-04T08:00:00.000Z",
+    "createdBy": "8ace527b-9037-4463-bc1d-c37a11af6b6e",
+    "author": "Ms. Nidhi Ansari",
+    "sectionLabel": "Class 5-A"
+   }
+  ],
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/timetable": {
+   "periods": [
+    {
+     "id": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "number": 1,
+     "label": "Period 1",
+     "startsAt": "08:00",
+     "endsAt": "08:45",
+     "isBreak": false
+    },
+    {
+     "id": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "number": 2,
+     "label": "Period 2",
+     "startsAt": "08:45",
+     "endsAt": "09:30",
+     "isBreak": false
+    },
+    {
+     "id": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "number": 3,
+     "label": "Period 3",
+     "startsAt": "09:30",
+     "endsAt": "10:15",
+     "isBreak": false
+    },
+    {
+     "id": "32612ef0-684c-4577-aaf0-c9f3c43a16e3",
+     "number": 4,
+     "label": "Lunch break",
+     "startsAt": "10:15",
+     "endsAt": "10:45",
+     "isBreak": true
+    },
+    {
+     "id": "7308122b-5b6c-4592-875d-52b50f032022",
+     "number": 5,
+     "label": "Period 4",
+     "startsAt": "10:45",
+     "endsAt": "11:30",
+     "isBreak": false
+    },
+    {
+     "id": "48820745-1477-48ee-b981-d8652c18dc76",
+     "number": 6,
+     "label": "Period 5",
+     "startsAt": "11:30",
+     "endsAt": "12:15",
+     "isBreak": false
+    },
+    {
+     "id": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "number": 7,
+     "label": "Period 6",
+     "startsAt": "12:15",
+     "endsAt": "13:00",
+     "isBreak": false
+    }
+   ],
+   "entries": [
+    {
+     "id": "0886b638-e86e-4b4f-bb8d-de2d7e1fd5bd",
+     "day": 1,
+     "periodId": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "subject": "Social Studies",
+     "teacherId": "8ace527b-9037-4463-bc1d-c37a11af6b6e",
+     "teacherName": "Ms. Nidhi Ansari"
+    },
+    {
+     "id": "915ec6f6-e682-4b91-8709-13ab6e22997f",
+     "day": 1,
+     "periodId": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "subject": "Computer",
+     "teacherId": "bf950c6d-cef8-4de6-9140-ba744d216c9d",
+     "teacherName": "Ms. Shikha Rastogi"
+    },
+    {
+     "id": "a653c72f-dd2f-4d87-937d-e17290443224",
+     "day": 1,
+     "periodId": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "subject": "Art",
+     "teacherId": "ab6967c2-b168-4d57-8454-88d8d2a41dbd",
+     "teacherName": "Mr. Gaurav Yadav"
+    },
+    {
+     "id": "d93c9384-d3f9-408a-8be2-bb0058be0474",
+     "day": 1,
+     "periodId": "7308122b-5b6c-4592-875d-52b50f032022",
+     "subject": "Games",
+     "teacherId": "493c8a87-cf2c-4062-ac3e-e12bdffa2128",
+     "teacherName": "Ms. Sarika Jaiswal"
+    },
+    {
+     "id": "d514d4c8-5ca0-4fc5-ab38-0f21136039b6",
+     "day": 1,
+     "periodId": "48820745-1477-48ee-b981-d8652c18dc76",
+     "subject": "English",
+     "teacherId": "ff3a3cbf-99ad-451c-87cb-d80447fd391c",
+     "teacherName": "Mr. Manish Agrawal"
+    },
+    {
+     "id": "5d369b3f-0e94-40a1-b90c-d40c829c22a0",
+     "day": 1,
+     "periodId": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "subject": "Hindi",
+     "teacherId": "fc469c7a-599f-469b-ac2b-a4a0091ddf4a",
+     "teacherName": "Ms. Poonam Pathak"
+    },
+    {
+     "id": "1dbadbce-85fa-44d7-a066-9887a189ce9a",
+     "day": 2,
+     "periodId": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "subject": "Computer",
+     "teacherId": "8ace527b-9037-4463-bc1d-c37a11af6b6e",
+     "teacherName": "Ms. Nidhi Ansari"
+    },
+    {
+     "id": "3ccb84d1-4ff9-45ab-845a-2c8c3b34ed09",
+     "day": 2,
+     "periodId": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "subject": "Art",
+     "teacherId": "bf950c6d-cef8-4de6-9140-ba744d216c9d",
+     "teacherName": "Ms. Shikha Rastogi"
+    },
+    {
+     "id": "71fd19ba-227c-4c1b-bd1f-2ceef076284d",
+     "day": 2,
+     "periodId": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "subject": "Games",
+     "teacherId": "ab6967c2-b168-4d57-8454-88d8d2a41dbd",
+     "teacherName": "Mr. Gaurav Yadav"
+    },
+    {
+     "id": "85db4003-6d23-4ef3-ab86-339b7f541dc5",
+     "day": 2,
+     "periodId": "7308122b-5b6c-4592-875d-52b50f032022",
+     "subject": "English",
+     "teacherId": "493c8a87-cf2c-4062-ac3e-e12bdffa2128",
+     "teacherName": "Ms. Sarika Jaiswal"
+    },
+    {
+     "id": "9e5dff1c-6348-48b9-8039-16df02435fc3",
+     "day": 2,
+     "periodId": "48820745-1477-48ee-b981-d8652c18dc76",
+     "subject": "Hindi",
+     "teacherId": "ff3a3cbf-99ad-451c-87cb-d80447fd391c",
+     "teacherName": "Mr. Manish Agrawal"
+    },
+    {
+     "id": "ba8de94e-07e6-414f-abdd-93bd99efc02e",
+     "day": 2,
+     "periodId": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "subject": "Mathematics",
+     "teacherId": "fc469c7a-599f-469b-ac2b-a4a0091ddf4a",
+     "teacherName": "Ms. Poonam Pathak"
+    },
+    {
+     "id": "7c8cb145-5ccf-4605-88ad-8ddebb8c4c5b",
+     "day": 3,
+     "periodId": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "subject": "Art",
+     "teacherId": "8ace527b-9037-4463-bc1d-c37a11af6b6e",
+     "teacherName": "Ms. Nidhi Ansari"
+    },
+    {
+     "id": "0fa5fdd5-2537-4062-896b-db858ac80c49",
+     "day": 3,
+     "periodId": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "subject": "Games",
+     "teacherId": "bf950c6d-cef8-4de6-9140-ba744d216c9d",
+     "teacherName": "Ms. Shikha Rastogi"
+    },
+    {
+     "id": "e3496bc9-fd62-4927-888f-45792a50117b",
+     "day": 3,
+     "periodId": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "subject": "English",
+     "teacherId": "ab6967c2-b168-4d57-8454-88d8d2a41dbd",
+     "teacherName": "Mr. Gaurav Yadav"
+    },
+    {
+     "id": "e3288471-08c1-46b1-810e-74912bb009e9",
+     "day": 3,
+     "periodId": "7308122b-5b6c-4592-875d-52b50f032022",
+     "subject": "Hindi",
+     "teacherId": "493c8a87-cf2c-4062-ac3e-e12bdffa2128",
+     "teacherName": "Ms. Sarika Jaiswal"
+    },
+    {
+     "id": "0256a99e-286f-48c9-b3f5-62d2680c0397",
+     "day": 3,
+     "periodId": "48820745-1477-48ee-b981-d8652c18dc76",
+     "subject": "Mathematics",
+     "teacherId": "ff3a3cbf-99ad-451c-87cb-d80447fd391c",
+     "teacherName": "Mr. Manish Agrawal"
+    },
+    {
+     "id": "1aaeee2d-0837-489b-a05c-00f419876722",
+     "day": 3,
+     "periodId": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "subject": "Science",
+     "teacherId": "fc469c7a-599f-469b-ac2b-a4a0091ddf4a",
+     "teacherName": "Ms. Poonam Pathak"
+    },
+    {
+     "id": "917b3ca2-c4b9-4be6-9bec-0d5258167f0d",
+     "day": 4,
+     "periodId": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "subject": "Games",
+     "teacherId": "8ace527b-9037-4463-bc1d-c37a11af6b6e",
+     "teacherName": "Ms. Nidhi Ansari"
+    },
+    {
+     "id": "c2387ce3-603a-4d81-adcf-69611f580152",
+     "day": 4,
+     "periodId": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "subject": "English",
+     "teacherId": "bf950c6d-cef8-4de6-9140-ba744d216c9d",
+     "teacherName": "Ms. Shikha Rastogi"
+    },
+    {
+     "id": "d5e04d31-b8a5-4df4-95c1-471cafb961b0",
+     "day": 4,
+     "periodId": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "subject": "Hindi",
+     "teacherId": "ab6967c2-b168-4d57-8454-88d8d2a41dbd",
+     "teacherName": "Mr. Gaurav Yadav"
+    },
+    {
+     "id": "213e1ddb-84b3-41b3-886b-0a767173715d",
+     "day": 4,
+     "periodId": "7308122b-5b6c-4592-875d-52b50f032022",
+     "subject": "Mathematics",
+     "teacherId": "493c8a87-cf2c-4062-ac3e-e12bdffa2128",
+     "teacherName": "Ms. Sarika Jaiswal"
+    },
+    {
+     "id": "c6120713-b5bf-435f-be1d-ee54120aad79",
+     "day": 4,
+     "periodId": "48820745-1477-48ee-b981-d8652c18dc76",
+     "subject": "Science",
+     "teacherId": "ff3a3cbf-99ad-451c-87cb-d80447fd391c",
+     "teacherName": "Mr. Manish Agrawal"
+    },
+    {
+     "id": "23b4188d-0d92-4b9d-9ecb-0e2d297b72f7",
+     "day": 4,
+     "periodId": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "subject": "Social Studies",
+     "teacherId": "fc469c7a-599f-469b-ac2b-a4a0091ddf4a",
+     "teacherName": "Ms. Poonam Pathak"
+    },
+    {
+     "id": "e65a6a5e-9d6b-45ca-9e6e-bd12b47776a5",
+     "day": 5,
+     "periodId": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "subject": "English",
+     "teacherId": "8ace527b-9037-4463-bc1d-c37a11af6b6e",
+     "teacherName": "Ms. Nidhi Ansari"
+    },
+    {
+     "id": "f5898771-663f-4776-85be-d8463b08b3fd",
+     "day": 5,
+     "periodId": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "subject": "Hindi",
+     "teacherId": "bf950c6d-cef8-4de6-9140-ba744d216c9d",
+     "teacherName": "Ms. Shikha Rastogi"
+    },
+    {
+     "id": "20207d33-1a15-4c66-9a2c-8547f2deb93c",
+     "day": 5,
+     "periodId": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "subject": "Mathematics",
+     "teacherId": "ab6967c2-b168-4d57-8454-88d8d2a41dbd",
+     "teacherName": "Mr. Gaurav Yadav"
+    },
+    {
+     "id": "bbb92201-ec82-402b-9035-15e6a824d7a0",
+     "day": 5,
+     "periodId": "7308122b-5b6c-4592-875d-52b50f032022",
+     "subject": "Science",
+     "teacherId": "493c8a87-cf2c-4062-ac3e-e12bdffa2128",
+     "teacherName": "Ms. Sarika Jaiswal"
+    },
+    {
+     "id": "ef07236b-dff2-4029-b2cb-913519076766",
+     "day": 5,
+     "periodId": "48820745-1477-48ee-b981-d8652c18dc76",
+     "subject": "Social Studies",
+     "teacherId": "ff3a3cbf-99ad-451c-87cb-d80447fd391c",
+     "teacherName": "Mr. Manish Agrawal"
+    },
+    {
+     "id": "b4ebb6ae-4c79-4eb7-ab3a-95d1bd335c33",
+     "day": 5,
+     "periodId": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "subject": "Computer",
+     "teacherId": "fc469c7a-599f-469b-ac2b-a4a0091ddf4a",
+     "teacherName": "Ms. Poonam Pathak"
+    },
+    {
+     "id": "ea51a02e-5724-4dcb-ae68-e310e1166909",
+     "day": 6,
+     "periodId": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "subject": "Hindi",
+     "teacherId": "8ace527b-9037-4463-bc1d-c37a11af6b6e",
+     "teacherName": "Ms. Nidhi Ansari"
+    },
+    {
+     "id": "22ba9c10-27b4-4137-8edc-7f70af757d31",
+     "day": 6,
+     "periodId": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "subject": "Mathematics",
+     "teacherId": "bf950c6d-cef8-4de6-9140-ba744d216c9d",
+     "teacherName": "Ms. Shikha Rastogi"
+    },
+    {
+     "id": "c94165ae-ab8d-42dc-8c98-46b31ec1abea",
+     "day": 6,
+     "periodId": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "subject": "Science",
+     "teacherId": "ab6967c2-b168-4d57-8454-88d8d2a41dbd",
+     "teacherName": "Mr. Gaurav Yadav"
+    },
+    {
+     "id": "87dba45a-1aa4-4cbc-80cc-ae7d3c0448c5",
+     "day": 6,
+     "periodId": "7308122b-5b6c-4592-875d-52b50f032022",
+     "subject": "Social Studies",
+     "teacherId": "493c8a87-cf2c-4062-ac3e-e12bdffa2128",
+     "teacherName": "Ms. Sarika Jaiswal"
+    },
+    {
+     "id": "43778969-8037-4edb-90fa-a9c6bf22ee6c",
+     "day": 6,
+     "periodId": "48820745-1477-48ee-b981-d8652c18dc76",
+     "subject": "Computer",
+     "teacherId": "ff3a3cbf-99ad-451c-87cb-d80447fd391c",
+     "teacherName": "Mr. Manish Agrawal"
+    },
+    {
+     "id": "62c449f4-1965-4300-adc6-cd0101129412",
+     "day": 6,
+     "periodId": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "subject": "Art",
+     "teacherId": "fc469c7a-599f-469b-ac2b-a4a0091ddf4a",
+     "teacherName": "Ms. Poonam Pathak"
+    }
+   ]
+  },
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/leaves": [
+   {
+    "id": "ac800cba-ed0a-42ad-b584-78eec44741c3",
+    "studentId": "24734ccb-5ffa-4871-ad58-ba438c42e55e",
+    "fromDate": "2026-12-10",
+    "toDate": "2026-12-11",
+    "reason": "Family wedding in Prayagraj.",
+    "status": "pending",
+    "decisionNote": null,
+    "decidedAt": null,
+    "createdAt": "2026-12-07T10:40:18.068Z",
+    "firstName": "Aarav",
+    "lastName": "Maurya",
+    "rollNo": 1,
+    "sectionLabel": "Class 5-A",
+    "requestedByName": "Sunil Maurya",
+    "decidedByName": null
+   }
+  ],
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/results": [
+   {
+    "examId": "3a87d3e7-ab77-47a5-b970-f788ad78ef36",
+    "examName": "Half Yearly",
+    "publishedAt": "2026-12-03T06:00:00.000Z",
+    "subjects": [
+     {
+      "subject": "English",
+      "maxMarks": 80,
+      "marks": 34,
+      "absent": false,
+      "percent": 42.5,
+      "grade": "C2",
+      "passed": true
+     },
+     {
+      "subject": "Hindi",
+      "maxMarks": 80,
+      "marks": 45,
+      "absent": false,
+      "percent": 56.3,
+      "grade": "C1",
+      "passed": true
+     },
+     {
+      "subject": "Mathematics",
+      "maxMarks": 80,
+      "marks": 56,
+      "absent": false,
+      "percent": 70,
+      "grade": "B2",
+      "passed": true
+     },
+     {
+      "subject": "Science",
+      "maxMarks": 80,
+      "marks": 67,
+      "absent": false,
+      "percent": 83.8,
+      "grade": "A2",
+      "passed": true
+     },
+     {
+      "subject": "Social Studies",
+      "maxMarks": 80,
+      "marks": 78,
+      "absent": false,
+      "percent": 97.5,
+      "grade": "A1",
+      "passed": true
+     }
+    ],
+    "total": {
+     "marks": 280,
+     "maxMarks": 400,
+     "percent": 70,
+     "grade": "B2",
+     "passed": true
+    }
+   }
+  ],
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/messages": [
+   {
+    "id": "6c192ba4-0e12-4a93-8e0e-7815cc4e41e8",
+    "body": "Good morning. Aarav will bring the science model tomorrow.",
+    "fromParent": true,
+    "senderId": "9ccb52d9-a6a0-4c30-9c9b-0dfa92759893",
+    "createdAt": "2026-12-07T10:40:18.152Z",
+    "senderName": "Sunil Maurya"
+   }
+  ],
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/pickup-passes": [],
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/bus": {
+   "route": {
+    "routeName": "Route 1 · Sigra",
+    "vehicleNo": "UP65 AB 1234",
+    "driverName": "Ramesh Yadav",
+    "stopName": "Rathyatra"
+   },
+   "trip": null
+  },
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/library": {
+   "limit": 3,
+   "out": [
+    {
+     "id": "edbd8ba1-15a1-4bcf-aaa1-5655d4c4d30a",
+     "issuedOn": "2026-12-07",
+     "dueOn": "2026-12-21",
+     "returnedOn": null,
+     "renewals": 0,
+     "finePaise": 0,
+     "fineStatus": "none",
+     "title": "Panchatantra Stories",
+     "author": "Vishnu Sharma",
+     "accessionNo": "LIB-00001",
+     "overdueDays": 0,
+     "canRenew": true
+    }
+   ],
+   "history": [],
+   "readThisYear": 1,
+   "finesPaise": 0
+  },
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/doubts": [
+   {
+    "id": "c0a1ca92-3ec3-4ad3-84c0-e7fd4038d95e",
+    "subject": "Mathematics",
+    "question": "How do we add fractions with different denominators?",
+    "status": "open",
+    "answer": null,
+    "createdAt": "2026-12-07T10:40:18.167Z",
+    "answeredAt": null
+   }
+  ],
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/counsellor": {
+   "requests": [
+    {
+     "id": "86384784-53eb-45bf-8ef1-ec5ceb48337e",
+     "status": "new",
+     "createdAt": "2026-12-07T10:40:19.704Z"
+    }
+   ],
+   "appointments": []
+  },
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/ebooks": [
+   {
+    "id": "39107955-2f96-4258-91c4-c2a85d493389",
+    "subject": "All subjects",
+    "title": "NCERT textbooks online",
+    "url": "https://ncert.nic.in/textbook.php"
+   }
+  ],
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/activities": {
+   "house": {
+    "id": "8752fd35-1872-4da7-8dfd-99dec467e110",
+    "name": "Ganga",
+    "color": "#2d5bff",
+    "housePoints": 80,
+    "mine": 20
+   },
+   "clubs": [
+    {
+     "id": "a267b2a7-46f6-44e3-9132-2c403b1aca47",
+     "name": "Science Club",
+     "venue": "Physics lab",
+     "schedule": "Wednesday 2:30 pm"
+    }
+   ],
+   "awards": [
+    {
+     "points": 20,
+     "reason": "Science olympiad",
+     "event": "",
+     "createdAt": "2026-12-07T10:40:19.924Z"
+    }
+   ],
+   "achievements": [
+    {
+     "title": "District science olympiad",
+     "level": "district",
+     "position": "1st",
+     "onDate": "2026-12-07"
+    }
+   ]
+  },
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/career": {
+   "questions": [
+    "I enjoy working out how things work, or solving puzzles and number problems.",
+    "I like drawing, writing, music or making things that look or sound good.",
+    "I like helping friends with their problems and explaining things to others.",
+    "I like organising events or leading a group to get something done.",
+    "I am curious about experiments, machines or computers.",
+    "I often come up with new ideas and different ways of doing things.",
+    "I would be happy in a job where I look after or teach people.",
+    "I like buying, selling, saving money or running a small shop or stall.",
+    "I like finding the reason behind things, even when it takes time.",
+    "I enjoy plays, films, design or telling stories.",
+    "I notice when someone is upset and want to help.",
+    "I like to take decisions and take charge of plans."
+   ],
+   "scale": [
+    "Not like me",
+    "A little",
+    "Quite like me",
+    "Very much like me"
+   ],
+   "last": null
+  },
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/scholarship": [
+   {
+    "id": "e56f5d4d-4de5-4a8e-ad16-dee5a3e9936c",
+    "scheme": "Merit scholarship",
+    "status": "applied",
+    "discountPercent": null,
+    "decisionNote": null,
+    "createdAt": "2026-12-07T10:40:20.063Z"
+   }
+  ],
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/store-orders": [],
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/flashcards": [
+   {
+    "subject": "General",
+    "cards": 2,
+    "due": 2,
+    "averagePercent": null
+   }
+  ],
+  "/parent/children/24734ccb-5ffa-4871-ad58-ba438c42e55e/flashcards/today?subject=General": {
+   "cards": [
+    {
+     "id": "eeaa820c-77a8-424a-aec9-a68d547a70cc",
+     "subject": "General",
+     "front": "What is a prime number?",
+     "back": "A number with exactly two factors, 1 and itself."
+    },
+    {
+     "id": "d5c340fe-5160-4e59-9931-89b50fd91836",
+     "subject": "General",
+     "front": "Capital of Uttar Pradesh?",
+     "back": "Lucknow"
+    }
+   ]
+  },
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/attendance?month=2026-12": {
+   "month": "2026-12",
+   "from": "2026-12-01",
+   "to": "2026-12-31",
+   "days": [
+    {
+     "date": "2026-12-01",
+     "status": "P",
+     "remark": null
+    },
+    {
+     "date": "2026-12-02",
+     "status": "A",
+     "remark": "Family function"
+    },
+    {
+     "date": "2026-12-03",
+     "status": "P",
+     "remark": null
+    },
+    {
+     "date": "2026-12-04",
+     "status": "P",
+     "remark": null
+    },
+    {
+     "date": "2026-12-05",
+     "status": "P",
+     "remark": null
+    },
+    {
+     "date": "2026-12-07",
+     "status": "P",
+     "remark": null
+    }
+   ],
+   "holidays": [
+    {
+     "date": "2026-12-25",
+     "name": "Christmas"
+    }
+   ],
+   "monthSummary": {
+    "days": 6,
+    "present": 5,
+    "absent": 1,
+    "late": 0,
+    "halfDay": 0,
+    "percent": 83.3
+   },
+   "yearSummary": {
+    "days": 113,
+    "present": 106,
+    "absent": 4,
+    "late": 3,
+    "halfDay": 0,
+    "percent": 96.5
+   },
+   "lowThreshold": 75
+  },
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/invoices": [
+   {
+    "id": "d6fe042b-1e3b-47bc-860c-86efa72db3f6",
+    "number": "INV-2026-01215",
+    "periodLabel": "Dec 2026",
+    "issueDate": "2026-11-25",
+    "dueDate": "2026-12-10",
+    "status": "due",
+    "paidPaise": 0,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 230000,
+    "balancePaise": 230000
+   },
+   {
+    "id": "b6a7f19c-c69b-4902-b5a1-4b2f42c51f5d",
+    "number": "INV-2026-01214",
+    "periodLabel": "Nov 2026",
+    "issueDate": "2026-10-26",
+    "dueDate": "2026-11-10",
+    "status": "paid",
+    "paidPaise": 230000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 230000,
+    "balancePaise": 0
+   },
+   {
+    "id": "cf55b598-4587-497f-9b92-1085c291e492",
+    "number": "INV-2026-01213",
+    "periodLabel": "Oct 2026",
+    "issueDate": "2026-09-25",
+    "dueDate": "2026-10-10",
+    "status": "paid",
+    "paidPaise": 455000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 455000,
+    "balancePaise": 0
+   },
+   {
+    "id": "138774a5-9501-4811-9e6f-975344e07e91",
+    "number": "INV-2026-01212",
+    "periodLabel": "Sep 2026",
+    "issueDate": "2026-08-26",
+    "dueDate": "2026-09-10",
+    "status": "paid",
+    "paidPaise": 230000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 230000,
+    "balancePaise": 0
+   },
+   {
+    "id": "92821291-61a4-4112-83fd-353d09bfdd4c",
+    "number": "INV-2026-01211",
+    "periodLabel": "Aug 2026",
+    "issueDate": "2026-07-26",
+    "dueDate": "2026-08-10",
+    "status": "paid",
+    "paidPaise": 230000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 230000,
+    "balancePaise": 0
+   },
+   {
+    "id": "e834069a-26c4-4fd5-9ab6-4603d3205795",
+    "number": "INV-2026-01210",
+    "periodLabel": "Jul 2026",
+    "issueDate": "2026-06-25",
+    "dueDate": "2026-07-10",
+    "status": "paid",
+    "paidPaise": 455000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 455000,
+    "balancePaise": 0
+   },
+   {
+    "id": "79b5bba1-76fa-4c47-a71d-9ed29186a12a",
+    "number": "INV-2026-01209",
+    "periodLabel": "Jun 2026",
+    "issueDate": "2026-05-26",
+    "dueDate": "2026-06-10",
+    "status": "paid",
+    "paidPaise": 230000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 230000,
+    "balancePaise": 0
+   },
+   {
+    "id": "92d37abf-3d99-4439-8888-77a16d1a25ec",
+    "number": "INV-2026-01208",
+    "periodLabel": "May 2026",
+    "issueDate": "2026-04-25",
+    "dueDate": "2026-05-10",
+    "status": "paid",
+    "paidPaise": 230000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 230000,
+    "balancePaise": 0
+   },
+   {
+    "id": "70337f24-8c07-4fde-9bc0-bf72d10fbfb7",
+    "number": "INV-2026-01207",
+    "periodLabel": "Apr 2026",
+    "issueDate": "2026-03-26",
+    "dueDate": "2026-04-10",
+    "status": "paid",
+    "paidPaise": 1105000,
+    "lateFeePaise": 0,
+    "discountPaise": 0,
+    "totalPaise": 1105000,
+    "balancePaise": 0
+   }
+  ],
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/homework": [
+   {
+    "id": "0fdad52a-9949-4670-8237-25d82937cf58",
+    "sectionId": "49d8c901-c26b-416d-a13e-e4c48fc1b51d",
+    "subject": "Mathematics",
+    "title": "Exercise 7.2, questions 1 to 10",
+    "details": "Show all steps in your notebook.",
+    "dueDate": "2026-12-09",
+    "createdAt": "2026-12-06T08:00:00.000Z",
+    "createdBy": "d3ed38f0-1c9c-4bbe-a180-3ec4da0bef0c",
+    "author": "Ms. Meera Srivastava",
+    "sectionLabel": "Class 2-A"
+   },
+   {
+    "id": "1d9c6be5-1736-45a4-a9d9-03d5cb11ebb5",
+    "sectionId": "49d8c901-c26b-416d-a13e-e4c48fc1b51d",
+    "subject": "English",
+    "title": "Write a paragraph: My favourite festival",
+    "details": "About 120 words.",
+    "dueDate": "2026-12-08",
+    "createdAt": "2026-12-05T08:00:00.000Z",
+    "createdBy": "d3ed38f0-1c9c-4bbe-a180-3ec4da0bef0c",
+    "author": "Ms. Meera Srivastava",
+    "sectionLabel": "Class 2-A"
+   },
+   {
+    "id": "db8bf4d8-57b5-433f-9a39-32af89439fc7",
+    "sectionId": "49d8c901-c26b-416d-a13e-e4c48fc1b51d",
+    "subject": "Science",
+    "title": "Draw and label the parts of a plant",
+    "details": "Use a sharp pencil. Colour is optional.",
+    "dueDate": "2026-12-07",
+    "createdAt": "2026-12-04T08:00:00.000Z",
+    "createdBy": "d3ed38f0-1c9c-4bbe-a180-3ec4da0bef0c",
+    "author": "Ms. Meera Srivastava",
+    "sectionLabel": "Class 2-A"
+   }
+  ],
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/timetable": {
+   "periods": [
+    {
+     "id": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "number": 1,
+     "label": "Period 1",
+     "startsAt": "08:00",
+     "endsAt": "08:45",
+     "isBreak": false
+    },
+    {
+     "id": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "number": 2,
+     "label": "Period 2",
+     "startsAt": "08:45",
+     "endsAt": "09:30",
+     "isBreak": false
+    },
+    {
+     "id": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "number": 3,
+     "label": "Period 3",
+     "startsAt": "09:30",
+     "endsAt": "10:15",
+     "isBreak": false
+    },
+    {
+     "id": "32612ef0-684c-4577-aaf0-c9f3c43a16e3",
+     "number": 4,
+     "label": "Lunch break",
+     "startsAt": "10:15",
+     "endsAt": "10:45",
+     "isBreak": true
+    },
+    {
+     "id": "7308122b-5b6c-4592-875d-52b50f032022",
+     "number": 5,
+     "label": "Period 4",
+     "startsAt": "10:45",
+     "endsAt": "11:30",
+     "isBreak": false
+    },
+    {
+     "id": "48820745-1477-48ee-b981-d8652c18dc76",
+     "number": 6,
+     "label": "Period 5",
+     "startsAt": "11:30",
+     "endsAt": "12:15",
+     "isBreak": false
+    },
+    {
+     "id": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "number": 7,
+     "label": "Period 6",
+     "startsAt": "12:15",
+     "endsAt": "13:00",
+     "isBreak": false
+    }
+   ],
+   "entries": [
+    {
+     "id": "96b2afbb-c36d-439d-b6c2-0eeffa5efcb7",
+     "day": 1,
+     "periodId": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "subject": "Art",
+     "teacherId": "d3ed38f0-1c9c-4bbe-a180-3ec4da0bef0c",
+     "teacherName": "Ms. Meera Srivastava"
+    },
+    {
+     "id": "ead855b7-8058-42d2-aeba-726927e6be10",
+     "day": 1,
+     "periodId": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "subject": "Games",
+     "teacherId": "4b9d2bda-139b-4032-96d6-e7d677b008c0",
+     "teacherName": "Ms. Vandana Upadhyay"
+    },
+    {
+     "id": "fc8610e4-8b71-40f8-9770-db1088d203bf",
+     "day": 1,
+     "periodId": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "subject": "English",
+     "teacherId": "310fca92-d765-4758-840a-338da86ff40f",
+     "teacherName": "Ms. Alka Chauhan"
+    },
+    {
+     "id": "f19048fe-63c1-43b7-999c-c124d34dc864",
+     "day": 1,
+     "periodId": "7308122b-5b6c-4592-875d-52b50f032022",
+     "subject": "Hindi",
+     "teacherId": "15f6d293-a960-47ae-9841-aac593c3f578",
+     "teacherName": "Ms. Sushma Awasthi"
+    },
+    {
+     "id": "6d550be5-7154-44d9-81c8-8f1823ee2bee",
+     "day": 1,
+     "periodId": "48820745-1477-48ee-b981-d8652c18dc76",
+     "subject": "Mathematics",
+     "teacherId": "f1cfa3b3-3a4e-4d6e-b69b-09eba1c3f9c7",
+     "teacherName": "Mr. Ramesh Pandey"
+    },
+    {
+     "id": "48dee7ab-f140-4b4d-8d09-b6bef13a009d",
+     "day": 1,
+     "periodId": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "subject": "Science",
+     "teacherId": "451791ec-b2da-40e6-a81a-d4bc31bedcc6",
+     "teacherName": "Ms. Deepa Dubey"
+    },
+    {
+     "id": "321ca125-f2dd-4749-8f93-dfdca8e7e097",
+     "day": 2,
+     "periodId": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "subject": "Games",
+     "teacherId": "d3ed38f0-1c9c-4bbe-a180-3ec4da0bef0c",
+     "teacherName": "Ms. Meera Srivastava"
+    },
+    {
+     "id": "15147424-78ab-4772-965a-bdddf867522e",
+     "day": 2,
+     "periodId": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "subject": "English",
+     "teacherId": "4b9d2bda-139b-4032-96d6-e7d677b008c0",
+     "teacherName": "Ms. Vandana Upadhyay"
+    },
+    {
+     "id": "b0df2318-600b-4a07-b129-3e28758d4eda",
+     "day": 2,
+     "periodId": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "subject": "Hindi",
+     "teacherId": "310fca92-d765-4758-840a-338da86ff40f",
+     "teacherName": "Ms. Alka Chauhan"
+    },
+    {
+     "id": "35d15755-f1c4-4905-9fc8-f99766b5cbdf",
+     "day": 2,
+     "periodId": "7308122b-5b6c-4592-875d-52b50f032022",
+     "subject": "Mathematics",
+     "teacherId": "15f6d293-a960-47ae-9841-aac593c3f578",
+     "teacherName": "Ms. Sushma Awasthi"
+    },
+    {
+     "id": "0a09edf2-f6b1-427b-bd4f-c8a56e372638",
+     "day": 2,
+     "periodId": "48820745-1477-48ee-b981-d8652c18dc76",
+     "subject": "Science",
+     "teacherId": "f1cfa3b3-3a4e-4d6e-b69b-09eba1c3f9c7",
+     "teacherName": "Mr. Ramesh Pandey"
+    },
+    {
+     "id": "9500756b-c24d-4f1f-81ef-3e0cebd27322",
+     "day": 2,
+     "periodId": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "subject": "Social Studies",
+     "teacherId": "451791ec-b2da-40e6-a81a-d4bc31bedcc6",
+     "teacherName": "Ms. Deepa Dubey"
+    },
+    {
+     "id": "1d36baaa-dcd1-41ee-97da-bb3d509d96b8",
+     "day": 3,
+     "periodId": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "subject": "English",
+     "teacherId": "d3ed38f0-1c9c-4bbe-a180-3ec4da0bef0c",
+     "teacherName": "Ms. Meera Srivastava"
+    },
+    {
+     "id": "1bea49f2-7f46-4954-8ab9-c9ac22375bd8",
+     "day": 3,
+     "periodId": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "subject": "Hindi",
+     "teacherId": "4b9d2bda-139b-4032-96d6-e7d677b008c0",
+     "teacherName": "Ms. Vandana Upadhyay"
+    },
+    {
+     "id": "03a7d089-c537-4c70-b259-22bab0919ced",
+     "day": 3,
+     "periodId": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "subject": "Mathematics",
+     "teacherId": "310fca92-d765-4758-840a-338da86ff40f",
+     "teacherName": "Ms. Alka Chauhan"
+    },
+    {
+     "id": "f9ef6ae4-48ea-42cc-8d27-25007a7a0266",
+     "day": 3,
+     "periodId": "7308122b-5b6c-4592-875d-52b50f032022",
+     "subject": "Science",
+     "teacherId": "15f6d293-a960-47ae-9841-aac593c3f578",
+     "teacherName": "Ms. Sushma Awasthi"
+    },
+    {
+     "id": "72d9c26e-5315-47ae-9610-094cb621ad04",
+     "day": 3,
+     "periodId": "48820745-1477-48ee-b981-d8652c18dc76",
+     "subject": "Social Studies",
+     "teacherId": "f1cfa3b3-3a4e-4d6e-b69b-09eba1c3f9c7",
+     "teacherName": "Mr. Ramesh Pandey"
+    },
+    {
+     "id": "858f2c5d-212d-4856-a0f7-1b97486e46f9",
+     "day": 3,
+     "periodId": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "subject": "Computer",
+     "teacherId": "451791ec-b2da-40e6-a81a-d4bc31bedcc6",
+     "teacherName": "Ms. Deepa Dubey"
+    },
+    {
+     "id": "d776391f-32c3-4217-9e19-593aeffb1abc",
+     "day": 4,
+     "periodId": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "subject": "Hindi",
+     "teacherId": "d3ed38f0-1c9c-4bbe-a180-3ec4da0bef0c",
+     "teacherName": "Ms. Meera Srivastava"
+    },
+    {
+     "id": "9c39172c-94d0-4923-82bd-9411641fb339",
+     "day": 4,
+     "periodId": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "subject": "Mathematics",
+     "teacherId": "4b9d2bda-139b-4032-96d6-e7d677b008c0",
+     "teacherName": "Ms. Vandana Upadhyay"
+    },
+    {
+     "id": "ecee634f-674f-4270-96b8-5e110180a5f6",
+     "day": 4,
+     "periodId": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "subject": "Science",
+     "teacherId": "310fca92-d765-4758-840a-338da86ff40f",
+     "teacherName": "Ms. Alka Chauhan"
+    },
+    {
+     "id": "809bad5e-ea1c-48c3-9c0c-ec197843381c",
+     "day": 4,
+     "periodId": "7308122b-5b6c-4592-875d-52b50f032022",
+     "subject": "Social Studies",
+     "teacherId": "15f6d293-a960-47ae-9841-aac593c3f578",
+     "teacherName": "Ms. Sushma Awasthi"
+    },
+    {
+     "id": "bf8e81aa-b143-41fa-9eda-15048acdb39c",
+     "day": 4,
+     "periodId": "48820745-1477-48ee-b981-d8652c18dc76",
+     "subject": "Computer",
+     "teacherId": "f1cfa3b3-3a4e-4d6e-b69b-09eba1c3f9c7",
+     "teacherName": "Mr. Ramesh Pandey"
+    },
+    {
+     "id": "b1fb71bc-9e2f-49d5-baf7-1082e56abb36",
+     "day": 4,
+     "periodId": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "subject": "Art",
+     "teacherId": "451791ec-b2da-40e6-a81a-d4bc31bedcc6",
+     "teacherName": "Ms. Deepa Dubey"
+    },
+    {
+     "id": "eeaac76b-bc8c-407a-b99f-4ecda11a34b7",
+     "day": 5,
+     "periodId": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "subject": "Mathematics",
+     "teacherId": "d3ed38f0-1c9c-4bbe-a180-3ec4da0bef0c",
+     "teacherName": "Ms. Meera Srivastava"
+    },
+    {
+     "id": "e9c93865-026a-4634-8147-3e817c0a3f27",
+     "day": 5,
+     "periodId": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "subject": "Science",
+     "teacherId": "4b9d2bda-139b-4032-96d6-e7d677b008c0",
+     "teacherName": "Ms. Vandana Upadhyay"
+    },
+    {
+     "id": "d8bbc8c6-7da1-4adc-a53e-1d3953763325",
+     "day": 5,
+     "periodId": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "subject": "Social Studies",
+     "teacherId": "310fca92-d765-4758-840a-338da86ff40f",
+     "teacherName": "Ms. Alka Chauhan"
+    },
+    {
+     "id": "384a2622-16c5-45d8-aef6-19325f50803c",
+     "day": 5,
+     "periodId": "7308122b-5b6c-4592-875d-52b50f032022",
+     "subject": "Computer",
+     "teacherId": "15f6d293-a960-47ae-9841-aac593c3f578",
+     "teacherName": "Ms. Sushma Awasthi"
+    },
+    {
+     "id": "25744668-9e71-4458-a21c-927f8e0e4125",
+     "day": 5,
+     "periodId": "48820745-1477-48ee-b981-d8652c18dc76",
+     "subject": "Art",
+     "teacherId": "f1cfa3b3-3a4e-4d6e-b69b-09eba1c3f9c7",
+     "teacherName": "Mr. Ramesh Pandey"
+    },
+    {
+     "id": "f5042bff-47cf-49ad-8132-39ce2eece23f",
+     "day": 5,
+     "periodId": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "subject": "Games",
+     "teacherId": "451791ec-b2da-40e6-a81a-d4bc31bedcc6",
+     "teacherName": "Ms. Deepa Dubey"
+    },
+    {
+     "id": "1fa084c7-c6b7-42c7-983c-a6e73cbf9172",
+     "day": 6,
+     "periodId": "3da9d9dc-35a1-480d-a789-73fe159362e6",
+     "subject": "Science",
+     "teacherId": "d3ed38f0-1c9c-4bbe-a180-3ec4da0bef0c",
+     "teacherName": "Ms. Meera Srivastava"
+    },
+    {
+     "id": "8b77daa5-b35e-4813-8bc0-9f45a2a42125",
+     "day": 6,
+     "periodId": "51690cd0-5178-4a3c-840a-7fcaf4c197b6",
+     "subject": "Social Studies",
+     "teacherId": "4b9d2bda-139b-4032-96d6-e7d677b008c0",
+     "teacherName": "Ms. Vandana Upadhyay"
+    },
+    {
+     "id": "a2a82914-fb0e-42d7-b7b3-562792e1cfea",
+     "day": 6,
+     "periodId": "a05d99c7-ac1a-4a75-ba16-086ed1c98403",
+     "subject": "Computer",
+     "teacherId": "310fca92-d765-4758-840a-338da86ff40f",
+     "teacherName": "Ms. Alka Chauhan"
+    },
+    {
+     "id": "f0b0cd40-fa03-47e0-9fa0-9ad7f2df6da9",
+     "day": 6,
+     "periodId": "7308122b-5b6c-4592-875d-52b50f032022",
+     "subject": "Art",
+     "teacherId": "15f6d293-a960-47ae-9841-aac593c3f578",
+     "teacherName": "Ms. Sushma Awasthi"
+    },
+    {
+     "id": "39f8c918-faf7-49d4-9d54-b7af88b6c028",
+     "day": 6,
+     "periodId": "48820745-1477-48ee-b981-d8652c18dc76",
+     "subject": "Games",
+     "teacherId": "f1cfa3b3-3a4e-4d6e-b69b-09eba1c3f9c7",
+     "teacherName": "Mr. Ramesh Pandey"
+    },
+    {
+     "id": "4204b840-d324-4e4c-86a1-77f763202566",
+     "day": 6,
+     "periodId": "c5ffb7b7-4972-4c50-8724-96627a0a7f42",
+     "subject": "English",
+     "teacherId": "451791ec-b2da-40e6-a81a-d4bc31bedcc6",
+     "teacherName": "Ms. Deepa Dubey"
+    }
+   ]
+  },
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/leaves": [],
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/results": [
+   {
+    "examId": "3a87d3e7-ab77-47a5-b970-f788ad78ef36",
+    "examName": "Half Yearly",
+    "publishedAt": "2026-12-03T06:00:00.000Z",
+    "subjects": [
+     {
+      "subject": "English",
+      "maxMarks": 80,
+      "marks": 34,
+      "absent": false,
+      "percent": 42.5,
+      "grade": "C2",
+      "passed": true
+     },
+     {
+      "subject": "Hindi",
+      "maxMarks": 80,
+      "marks": 45,
+      "absent": false,
+      "percent": 56.3,
+      "grade": "C1",
+      "passed": true
+     },
+     {
+      "subject": "Mathematics",
+      "maxMarks": 80,
+      "marks": 56,
+      "absent": false,
+      "percent": 70,
+      "grade": "B2",
+      "passed": true
+     },
+     {
+      "subject": "Science",
+      "maxMarks": 80,
+      "marks": 67,
+      "absent": false,
+      "percent": 83.8,
+      "grade": "A2",
+      "passed": true
+     },
+     {
+      "subject": "Social Studies",
+      "maxMarks": 80,
+      "marks": 78,
+      "absent": false,
+      "percent": 97.5,
+      "grade": "A1",
+      "passed": true
+     }
+    ],
+    "total": {
+     "marks": 280,
+     "maxMarks": 400,
+     "percent": 70,
+     "grade": "B2",
+     "passed": true
+    }
+   }
+  ],
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/messages": [],
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/pickup-passes": [],
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/bus": {
+   "route": {
+    "routeName": "Route 1 · Sigra",
+    "vehicleNo": "UP65 AB 1234",
+    "driverName": "Ramesh Yadav",
+    "stopName": "Sigra crossing"
+   },
+   "trip": null
+  },
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/library": {
+   "limit": 3,
+   "out": [],
+   "history": [],
+   "readThisYear": 0,
+   "finesPaise": 0
+  },
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/doubts": [],
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/counsellor": {
+   "requests": [],
+   "appointments": []
+  },
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/ebooks": [
+   {
+    "id": "39107955-2f96-4258-91c4-c2a85d493389",
+    "subject": "All subjects",
+    "title": "NCERT textbooks online",
+    "url": "https://ncert.nic.in/textbook.php"
+   }
+  ],
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/activities": {
+   "house": null,
+   "clubs": [],
+   "awards": [],
+   "achievements": []
+  },
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/career": {
+   "questions": [
+    "I enjoy working out how things work, or solving puzzles and number problems.",
+    "I like drawing, writing, music or making things that look or sound good.",
+    "I like helping friends with their problems and explaining things to others.",
+    "I like organising events or leading a group to get something done.",
+    "I am curious about experiments, machines or computers.",
+    "I often come up with new ideas and different ways of doing things.",
+    "I would be happy in a job where I look after or teach people.",
+    "I like buying, selling, saving money or running a small shop or stall.",
+    "I like finding the reason behind things, even when it takes time.",
+    "I enjoy plays, films, design or telling stories.",
+    "I notice when someone is upset and want to help.",
+    "I like to take decisions and take charge of plans."
+   ],
+   "scale": [
+    "Not like me",
+    "A little",
+    "Quite like me",
+    "Very much like me"
+   ],
+   "last": null
+  },
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/scholarship": [],
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/store-orders": [],
+  "/parent/children/16f81685-93a3-4f98-9be7-01d4237b4fff/flashcards": []
+ }
+}

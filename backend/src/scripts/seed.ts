@@ -172,6 +172,8 @@ async function seedSchool(
   const adminId = await staff(isMain ? 'Rajiv Mehrotra' : 'Sister Mary Joseph', `admin@${d}`, 'school_admin', 'School Administrator', null);
   await staff(isMain ? 'Dr. Shashi Kant Tripathi' : 'Mrs. Rekha Saxena', `principal@${d}`, 'principal', 'Principal', null);
   const accountantId = await staff(isMain ? 'Alok Kesarwani' : 'Pankaj Bajpai', `accounts@${d}`, 'accountant', 'Accountant', null);
+  // Counselling is private (the admin role cannot read it), so the demo has a counsellor login to try it.
+  await staff(isMain ? 'Ms. Neha Kapoor' : 'Mrs. Anita Dsouza', `counsellor@${d}`, 'counsellor', 'School Counsellor', null);
 
   // ── Classes, sections, class teachers ─────────────────────────────────
   const sections: { id: string; classId: string; grade: number; className: string; name: string; teacherId: string }[] = [];
