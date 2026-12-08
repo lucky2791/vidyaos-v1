@@ -3,7 +3,6 @@ import { TopicPage } from '@/components/Landing';
 import { BOARDS } from '@/content/seo';
 import { meta } from '@/lib/seo';
 
-export const dynamicParams = false;
 export const generateStaticParams = () => BOARDS.map((b) => ({ slug: b.slug }));
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {

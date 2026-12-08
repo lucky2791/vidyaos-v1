@@ -7,7 +7,6 @@ import { BOARDS, CITIES, STATES, cityIndexable, stateIndexable, stateOf, type St
 import { faqLd, meta } from '@/lib/seo';
 
 /** One page per state, union territory and city, built from content/seo.ts. */
-export const dynamicParams = false;
 export const generateStaticParams = () => [...new Set([...STATES.map((s) => s.slug), ...CITIES.map((c) => c.slug)])].map((place) => ({ place }));
 
 // A union territory that is also a city (Chandigarh) gets the state page.

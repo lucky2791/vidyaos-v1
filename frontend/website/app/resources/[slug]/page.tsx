@@ -8,7 +8,6 @@ import { SITE_URL } from '@/lib/config';
 import { AUTHOR, allPosts, prettyDate } from '@/lib/posts';
 import { meta } from '@/lib/seo';
 
-export const dynamicParams = false;
 export const generateStaticParams = () => allPosts().map((p) => ({ slug: p.slug }));
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {

@@ -5,7 +5,6 @@ import { PageHead } from '@/components/ui';
 import { allPosts, categories, categorySlug } from '@/lib/posts';
 import { meta } from '@/lib/seo';
 
-export const dynamicParams = false;
 export const generateStaticParams = () => categories().map((c) => ({ category: categorySlug(c) }));
 
 const find = (slug: string) => categories().find((c) => categorySlug(c) === slug);

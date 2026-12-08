@@ -3,7 +3,15 @@ set -eu
 
 export PORT=3058
 export HOSTNAME=127.0.0.1
-export VIDYAOS_API_URL="${VIDYAOS_API_URL:-http://vidyaos-app-1:8567}"
+export VIDYAOS_API_URL="${VIDYAOS_API_URL:-http://localhost:8567}"
+
+if [ -n "${VIDYAOS_API_URL}" ] && grep -q 'http://localhost:8567' /etc/nginx/http.d/default.conf; then
+  API_HOST="${VIDYAOS_API_URL#http://}"
+  API_HOST="${API_HOST#https://}"
+  API_HOST="${API_HOST%%/*}"
+  sed -i "s|http://localhost:8567|${VIDYAOS_API_URL}|g" /etc/nginx/http.d/default.conf
+  sed -i "s|api_host localhost:8567;|api_host ${API_HOST};|g" /etc/nginx/http.d/default.conf
+fi
 
 node /workspace/node_modules/next/dist/bin/next start -p 3058 -H 127.0.0.1 &
 NEXT_PID=$!

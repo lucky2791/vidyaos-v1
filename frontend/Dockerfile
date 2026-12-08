@@ -30,6 +30,7 @@ COPY --from=deps /workspace/node_modules ./node_modules
 COPY --from=build-website /workspace/website/package.json ./website/package.json
 COPY --from=build-website /workspace/website/next.config.mjs ./website/next.config.mjs
 COPY --from=build-website /workspace/website/public ./website/public
+COPY --from=build-website /workspace/website/content ./website/content
 COPY --from=build-website /workspace/website/.next ./website/.next
 COPY --from=build-website /workspace/website/node_modules ./website/node_modules
 
@@ -41,6 +42,6 @@ RUN chmod +x /docker-entrypoint.sh
 WORKDIR /workspace/website
 EXPOSE 80
 HEALTHCHECK --interval=15s --timeout=5s --retries=3 --start-period=15s \
-  CMD node -e "Promise.all([fetch('http://127.0.0.1:3058/robots.txt'),fetch('http://127.0.0.1:3058/login')]).then(rs=>process.exit(rs.every(r=>r.ok)?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "Promise.all([fetch('http://127.0.0.1:3058/robots.txt'),fetch('http://127.0.0.1:80/login')]).then(rs=>process.exit(rs.every(r=>r.ok)?0:1)).catch(()=>process.exit(1))"
 
 ENTRYPOINT ["/docker-entrypoint.sh"]
