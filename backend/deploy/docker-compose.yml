@@ -27,6 +27,8 @@ services:
       RUN_WORKER_IN_PROCESS: 'false'
       TRUST_PROXY: ${TRUST_PROXY:-loopback,uniquelocal}
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:4000}
+      # Address typed into card/fingerprint machines; set it when the API has its own domain.
+      DEVICE_SERVER_URL: ${DEVICE_SERVER_URL:-${PUBLIC_APP_URL:-http://localhost:4000}}
       BASE_DOMAIN: ${BASE_DOMAIN:-}
       # Used only if "folder on this server" is chosen for pictures.
       STORAGE_DIR: /data/storage

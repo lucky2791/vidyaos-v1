@@ -83,6 +83,7 @@ export const attendanceRoutes: FastifyPluginAsyncZod = async (app) => {
     const pupils = await q.select({
       id: students.id, firstName: students.firstName, lastName: students.lastName, rollNo: students.rollNo, admissionNo: students.admissionNo,
       gender: students.gender, status: attendance.status, remark: attendance.remark, markedAt: attendance.markedAt,
+      byMachine: sql<boolean>`coalesce(${attendance.clientOpId} like 'machine:%', false)`,
       leaveReason: sql<string | null>`${leave}`,
     }).from(students)
       .leftJoin(attendance, and(eq(attendance.studentId, students.id), eq(attendance.date, date)))

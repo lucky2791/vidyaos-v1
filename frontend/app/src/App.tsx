@@ -83,6 +83,7 @@ const PlatformAudit = lazy(() => import('./features/platform/PlatformAudit'));
 const PlansPage = lazy(() => import('./features/platform/PlansPage'));
 const WebsitePage = lazy(() => import('./features/platform/WebsitePage'));
 const SubscriptionPage = lazy(() => import('./features/settings/SubscriptionPage'));
+const BiometricPage = lazy(() => import('./features/biometric/BiometricPage'));
 const RegisterPage = lazy(() => import('./features/auth/RegisterPage'));
 
 function Guard({ perm, children }: { perm: string[]; children: ReactNode }) {
@@ -219,6 +220,7 @@ export function App() {
       <Route path="/academics" element={<Guard perm={['academics.read']}><AcademicsPage /></Guard>} />
       <Route path="/settings" element={<Guard perm={['settings.read']}><SettingsPage /></Guard>} />
       <Route path="/subscription" element={<Guard perm={['settings.write']}><SubscriptionPage /></Guard>} />
+      <Route path="/biometric" element={<Guard perm={['settings.write']}><BiometricPage /></Guard>} />
       <Route path="/audit" element={<Guard perm={['audit.read']}><AuditPage /></Guard>} />
       <Route path="/notifications" element={<NotificationsPage />} />
       <Route path="/account" element={<AccountPage />} />

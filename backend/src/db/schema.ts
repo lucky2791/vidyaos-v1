@@ -125,6 +125,39 @@ export const auditLog = pgTable('audit_log', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
 });
 
+export const biometricDevices = pgTable('biometric_devices', {
+  id: uuid().notNull().default(sql``),
+  schoolId: uuid('school_id').notNull(),
+  serial: text().notNull(),
+  name: text().notNull(),
+  active: boolean().notNull().default(sql``),
+  lockedIp: text('locked_ip'),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+  lastSeenIp: text('last_seen_ip'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
+});
+
+export const biometricIds = pgTable('biometric_ids', {
+  schoolId: uuid('school_id').notNull(),
+  pin: text().notNull(),
+  studentId: uuid('student_id'),
+  userId: uuid('user_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
+});
+
+export const biometricPunches = pgTable('biometric_punches', {
+  id: uuid().notNull().default(sql``),
+  schoolId: uuid('school_id').notNull(),
+  deviceId: uuid('device_id').notNull(),
+  pin: text().notNull(),
+  punchedAt: timestamp('punched_at', { withTimezone: true }).notNull(),
+  onDate: date('on_date', { mode: 'string' }).notNull(),
+  atTime: text('at_time').notNull(),
+  result: text().notNull().default(sql``),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
+});
+
 export const busBoardings = pgTable('bus_boardings', {
   tripId: uuid('trip_id').notNull(),
   studentId: uuid('student_id').notNull(),

@@ -37,7 +37,7 @@ export const dashboardRoutes: FastifyPluginAsyncZod = async (app) => {
         (select count(*)::int from sections se
           where not exists (select 1 from holidays h where h.date = ${today}) and extract(dow from ${today}::date) <> 0
             and exists (select 1 from students st where st.section_id = se.id and st.status = 'active')
-            and not exists (select 1 from attendance at where at.section_id = se.id and at.date = ${today})) as unmarked_sections`);
+            and not exists (select 1 from attendance at where at.section_id = se.id and at.date = ${today} and coalesce(at.client_op_id, '') not like 'machine:%')) as unmarked_sections`);
     return {
       leaves: leaves.map(({ total: _total, createdAt: _createdAt, ...l }) => l),
       leaveTotal: leaves[0]?.total ?? 0,

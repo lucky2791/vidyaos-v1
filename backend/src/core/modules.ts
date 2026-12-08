@@ -16,6 +16,7 @@ export const MODULES = {
   security: 'Security patrol',
   counsellor: 'Counselling',
   leader: 'Leadership dashboard',
+  biometric: 'Card and fingerprint attendance',
 } as const;
 
 export type Module = keyof typeof MODULES;
@@ -39,6 +40,7 @@ const PATHS: [Module, RegExp][] = [
   ['security', /^\/api\/security(\/|$)/],
   ['counsellor', new RegExp(`^(/api/counsellor|${child}/counsellor)(/|$)`)],
   ['leader', /^\/api\/leader(\/|$)/],
+  ['biometric', /^\/api\/biometric(\/|$)/],
 ];
 
 export const moduleOf = (url: string): Module | null => {

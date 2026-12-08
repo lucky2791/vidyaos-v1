@@ -18,7 +18,7 @@ type Auth = ReturnType<typeof useAuth>;
 const MODULE_OF: Record<string, string> = {
   '/timetable': 'timetable', '/homework': 'homework', '/exams': 'exams', '/results': 'exams', '/messages': 'messages',
   '/transport': 'transport', '/bus': 'transport', '/pickup': 'pickup', '/hr': 'hr', '/desk': 'hr', '/fuel': 'transport', '/store': 'store', '/leader': 'leader', '/academic': 'exams', '/family': 'comms', '/patrol': 'security', '/hostel': 'hostel', '/camp': 'health', '/incidents': 'exams', '/ask': 'ai',
-  '/library': 'library', '/sports': 'sports', '/canteen': 'canteen', '/counsellor': 'counsellor', '/counselling': 'counsellor', '/activities': 'sports',
+  '/library': 'library', '/sports': 'sports', '/canteen': 'canteen', '/counsellor': 'counsellor', '/counselling': 'counsellor', '/activities': 'sports', '/biometric': 'biometric',
 };
 const inPlan = (auth: Auth) => (item: NavItem) => !auth.me?.excludedModules?.includes(MODULE_OF[item.to] ?? '');
 
@@ -110,6 +110,7 @@ function allNav(auth: Auth): NavItem[] {
     c('users.read') && { to: '/staff', label: 'Staff & roles', icon: Users, group: 'Administration' },
     c('academics.read') && { to: '/academics', label: 'Classes & calendar', icon: BookOpenCheck, group: 'Administration' },
     c('settings.read') && { to: '/settings', label: 'Settings', icon: Settings, group: 'Administration' },
+    c('settings.write') && { to: '/biometric', label: 'Attendance machines', icon: ScanLine, group: 'Administration' },
     c('settings.write') && { to: '/subscription', label: 'Plan & billing', icon: CreditCard, group: 'Administration' },
     c('audit.read') && { to: '/audit', label: 'Audit log', icon: ShieldCheck, group: 'Administration' },
   ];

@@ -48,6 +48,8 @@ const schema = z.object({
   REFRESH_TTL_DAYS: z.coerce.number().int().default(30),
 
   PUBLIC_APP_URL: z.string().url().default('http://localhost:5173'),
+  // The address typed into attendance machines. Set it when the API has its own domain.
+  DEVICE_SERVER_URL: z.string().url().optional(),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   SERVE_WEB_DIST: z.string().optional(),
 

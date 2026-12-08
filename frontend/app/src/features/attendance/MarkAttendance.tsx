@@ -45,6 +45,10 @@ export default function MarkAttendance() {
 
   const r = q.data;
   const alreadyMarked = r.students.some((s: any) => s.status);
+  // Marks made by the card or fingerprint machine, and the students it has not seen.
+  const punched = r.students.filter((s: any) => s.byMachine).length;
+  const noPunch: any[] = punched ? r.students.filter((s: any) => !s.status) : [];
+  const onlyMachine = punched > 0 && r.students.every((s: any) => !s.status || s.byMachine);
   const editable = r.canEdit && !r.holiday;
   const setStatus = (id: string, status: Status) => { setDirty(true); setMarks((m) => ({ ...m, [id]: { ...m[id], status } })); };
 
@@ -74,7 +78,13 @@ export default function MarkAttendance() {
       <div className="stack">
         {r.holiday && <Alert tone="info">{r.holiday} — no attendance today.</Alert>}
         {!r.canEdit && !r.holiday && <Alert tone="warn" title="View only"><span className="row gap-4"><Lock size={14} />{r.editBlockedReason}</span></Alert>}
-        {alreadyMarked && editable && <Alert tone="info">Already marked{r.students[0]?.markedAt ? ` at ${new Date(r.students.find((s: any) => s.markedAt)?.markedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : ''}. Changes will update it.</Alert>}
+        {punched > 0 && editable && noPunch.length > 0 && (
+          <Alert tone="warn" title={`${noPunch.length} of ${r.students.length} have not punched in`}>
+            They show as Present until you change them. Check who is in class before saving.
+            <div className="mt-4"><Button size="sm" onClick={() => { setDirty(true); setMarks((m) => ({ ...m, ...Object.fromEntries(noPunch.map((s) => [s.id, { ...m[s.id], status: 'A' as Status }])) })); }}>Mark them absent</Button></div>
+          </Alert>
+        )}
+        {alreadyMarked && !onlyMachine && editable && <Alert tone="info">Already marked{r.students[0]?.markedAt ? ` at ${new Date(r.students.find((s: any) => s.markedAt)?.markedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : ''}. Changes will update it.</Alert>}
         {!navigator.onLine && <Alert tone="warn"><span className="row gap-4"><CloudOff size={14} />You are offline. Marks are saved on this phone and sync automatically.</span></Alert>}
         <div className="row-wrap">
           <Badge tone="ok">{counts.P} present</Badge><Badge tone="bad">{counts.A} absent</Badge><Badge tone="warn">{counts.L} late</Badge><Badge tone="info">{counts.H} half day</Badge>
@@ -89,7 +99,7 @@ export default function MarkAttendance() {
                 return (
                   <div key={s.id} className="roster-row" style={{ flexWrap: mobile ? 'wrap' : 'nowrap' }}>
                     <span className="roll">{s.rollNo ?? '–'}</span>
-                    <div className="grow" style={{ minWidth: 120 }}><div className="bold ellipsis">{fullName(s)}</div><div className="tiny muted">{s.admissionNo}</div>{s.leaveReason && <Badge tone="info">On approved leave</Badge>}</div>
+                    <div className="grow" style={{ minWidth: 120 }}><div className="bold ellipsis">{fullName(s)}</div><div className="tiny muted">{s.admissionNo}</div>{s.leaveReason && <Badge tone="info">On approved leave</Badge>}{punched > 0 && !s.status && <Badge tone="warn">No punch</Badge>}</div>
                     {!mobile && m.status === 'A' && editable && <Input placeholder="Reason (optional)" value={m.remark} style={{ maxWidth: 220, height: 34 }} onChange={(e) => { setDirty(true); setMarks((x) => ({ ...x, [s.id]: { ...x[s.id], remark: e.target.value } })); }} aria-label={`Reason for ${s.firstName}`} />}
                     <div className="att-toggle" role="group" aria-label={`Attendance for ${fullName(s)}`}>
                       {OPTIONS.map((o) => (
@@ -103,7 +113,7 @@ export default function MarkAttendance() {
           )}
           {editable && !mobile && (
             <div className="sticky-bar">
-              <span className="grow small muted">{dirty ? 'Unsaved changes' : alreadyMarked ? 'Saved' : 'Not saved yet'}</span>
+              <span className="grow small muted">{dirty ? 'Unsaved changes' : alreadyMarked && !onlyMachine ? 'Saved' : 'Not saved yet'}</span>
               <Button onClick={() => navigate('/attendance')}>Cancel</Button>
               <Button variant="primary" icon={<Save />} loading={saving} onClick={save}>Save attendance</Button>
             </div>

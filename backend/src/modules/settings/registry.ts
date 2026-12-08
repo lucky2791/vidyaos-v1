@@ -55,6 +55,21 @@ export const SETTINGS = [
     schema: z.boolean(), default: true,
   }),
   def({
+    key: 'biometric.late_after', group: 'Attendance', label: 'Machine: students are late after', input: 'text',
+    help: '24-hour time such as 08:15. A later first punch marks the student late. Empty = never.',
+    schema: z.string().regex(/^$|^([01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time such as 08:15, or leave empty.'), default: '',
+  }),
+  def({
+    key: 'biometric.staff_late_after', group: 'Attendance', label: 'Machine: staff are late after', input: 'text',
+    help: '24-hour time such as 07:45. Empty = never.',
+    schema: z.string().regex(/^$|^([01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time such as 07:45, or leave empty.'), default: '',
+  }),
+  def({
+    key: 'biometric.notify_parent_on_arrival', group: 'Attendance', label: 'Machine: tell parents the child arrived', input: 'boolean',
+    help: 'Send a notification on the first punch of the day.',
+    schema: z.boolean(), default: true,
+  }),
+  def({
     key: 'fees.invoice_prefix', group: 'Fees', label: 'Invoice number prefix', input: 'text',
     help: 'Invoice numbers look like PREFIX-2026-00042.',
     schema: z.string().regex(/^[A-Z0-9]{2,8}$/), default: 'INV',

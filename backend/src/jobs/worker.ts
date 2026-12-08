@@ -56,6 +56,16 @@ export function createWorker(db: Db, base: Config, log: Logger) {
       }
     },
 
+    'attendance.arrived': async (tx, job, config) => {
+      const { studentId, time } = job.payload as { studentId: string; time: string };
+      const g = await guardiansOf(tx, [studentId]);
+      if (!g.length) return;
+      await notifyUsers(tx, config, job.schoolId!, {
+        userIds: g.map((r) => r.userId), kind: 'attendance.arrived',
+        title: `${g[0].firstName} reached school`, body: `${g[0].firstName} punched in at ${time}.`, link: `/attendance?child=${studentId}`,
+      });
+    },
+
     'circular.published': async (tx, job, config) => {
       const [c] = await orm(tx).select({
         id: circulars.id, title: circulars.title, body: circulars.body, audience: circulars.audience, classIds: circulars.classIds,

@@ -80,6 +80,8 @@ import { lifecycleRoutes } from './modules/students/lifecycle.routes.js';
 import { controlsRoutes } from './modules/accounts/controls.routes.js';
 import { teacherRoutes } from './modules/teachers/teacher.routes.js';
 import { platformAccountsRoutes } from './modules/platform/accounts.routes.js';
+import { biometricRoutes } from './modules/biometric/biometric.routes.js';
+import { iclockRoutes } from './modules/biometric/iclock.routes.js';
 
 export const API_VERSION = '1.0.0';
 
@@ -233,9 +235,11 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   const modules = [
     authRoutes, schoolsRoutes, settingsRoutes, usersRoutes, academicsRoutes, studentsRoutes,
     attendanceRoutes, feesRoutes, paymentsRoutes, circularsRoutes, notificationsRoutes,
-    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, libraryRoutes, sportsRoutes, canteenRoutes, officeRoutes, hrDeskRoutes, storeRoutes, campusRoutes, leaderRoutes, academicRoutes, counsellorRoutes, counsellorParentRoutes, familyStaffRoutes, familyParentRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes, dataExportRoutes, accountsRoutes, platformAccountsRoutes, studentFeesRoutes, lifecycleRoutes, controlsRoutes, teacherRoutes,
+    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, libraryRoutes, sportsRoutes, canteenRoutes, officeRoutes, hrDeskRoutes, storeRoutes, campusRoutes, leaderRoutes, academicRoutes, counsellorRoutes, counsellorParentRoutes, familyStaffRoutes, familyParentRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes, dataExportRoutes, accountsRoutes, platformAccountsRoutes, studentFeesRoutes, lifecycleRoutes, controlsRoutes, teacherRoutes, biometricRoutes,
   ];
   for (const m of modules) await app.register(m, { prefix: '/api' });
+  // Attendance machines call fixed addresses of their own.
+  await app.register(iclockRoutes);
 
   // ── Optional: serve the built PWA from the same origin (single-container deploy) ──
   if (config.SERVE_WEB_DIST && existsSync(config.SERVE_WEB_DIST)) {

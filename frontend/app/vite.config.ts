@@ -35,7 +35,7 @@ export default defineConfig({
     port: 4173,
     https,
     // The website's addresses come first, so its demo form is not taken for the API.
-    proxy: { ...(site ? { [WEBSITE_PATHS.source]: { target: site, changeOrigin: false, xfwd: true, bypass: (req: { headers: { host?: string } }) => (isSchoolHost(req.headers.host) ? '/index.html' : undefined) } } : {}), '/api': { target: api, changeOrigin: false, xfwd: true } },
+    proxy: { ...(site ? { [WEBSITE_PATHS.source]: { target: site, changeOrigin: false, xfwd: true, bypass: (req: { headers: { host?: string } }) => (isSchoolHost(req.headers.host) ? '/index.html' : undefined) } } : {}), '/api': { target: api, changeOrigin: false, xfwd: true }, '/iclock': { target: api, changeOrigin: false, xfwd: true } },
   },
   // Source maps would publish the original code to anyone.
   build: { target: 'es2022', sourcemap: false, chunkSizeWarningLimit: 900 },
