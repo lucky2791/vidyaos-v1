@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:printing/printing.dart';
 
 import 'api.dart';
@@ -561,6 +564,47 @@ Future<void> openPdf(BuildContext context, Api api, String path, String name) =>
       await Printing.sharePdf(bytes: bytes, filename: name);
     });
 
+/// Opens a homework file: a photo in a viewer, a PDF through the share sheet.
+Future<void> openFile(BuildContext context, Api api, String path, Json file) async {
+  final name = '${file['name'] ?? 'file'}';
+  if ('${file['mime']}' == 'application/pdf') return openPdf(context, api, path, name);
+  try {
+    final data = await api.bytes(path);
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(child: InteractiveViewer(child: Image.memory(data, fit: BoxFit.contain))),
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close')),
+        ]),
+      ),
+    );
+  } on ApiException catch (e) {
+    if (context.mounted) say(context, e.message);
+  }
+}
+
+/// The files of a homework item, as small tappable chips.
+class FileChips extends StatelessWidget {
+  const FileChips({super.key, required this.files, required this.onOpen});
+  final List<Json> files;
+  final void Function(Json file) onOpen;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    return Wrap(spacing: 8, runSpacing: 6, children: [
+      for (final f in files)
+        ActionChip(
+          avatar: Icon('${f['mime']}' == 'application/pdf' ? Icons.picture_as_pdf_outlined : Icons.image_outlined, size: 16, color: t.brand),
+          label: Text('${f['name']}', overflow: TextOverflow.ellipsis, style: inter(12, color: t.text2)),
+          onPressed: () => onOpen(f),
+        ),
+    ]);
+  }
+}
+
 class Field {
   const Field(this.key, this.label,
       {this.lines = 1, this.required = true, this.options, this.isDate = false, this.secret = false, this.initial = ''});
@@ -574,6 +618,111 @@ class Field {
   final String initial;
 }
 
+/// Photos a form carries along. The caller keeps this and reads it in `send`.
+class Attach {
+  Attach({List<Json>? existing}) : existing = [...?existing];
+  static const maxFiles = 3;
+  static const maxBytes = 2 * 1024 * 1024;
+  final List<Json> existing; // already on the server
+  final removed = <String>[]; // ids of existing files the teacher dropped
+  final picked = <({String name, String dataUrl})>[];
+  int get count => existing.length + picked.length;
+
+  /// Uploads what was picked and removes what was dropped.
+  Future<void> save(Api api, String homeworkId) async {
+    for (final id in removed) {
+      await api.delete('/homework/$homeworkId/files/$id');
+    }
+    for (final f in picked) {
+      await api.post('/homework/$homeworkId/files', {'name': f.name, 'dataUrl': f.dataUrl});
+    }
+  }
+}
+
+class _AttachBox extends StatefulWidget {
+  const _AttachBox(this.attach);
+  final Attach attach;
+  @override
+  State<_AttachBox> createState() => _AttachBoxState();
+}
+
+class _AttachBoxState extends State<_AttachBox> {
+  String? _problem;
+
+  Future<void> _pick(ImageSource source) async {
+    try {
+      final x = await ImagePicker().pickImage(source: source, maxWidth: 1600, maxHeight: 1600, imageQuality: 82);
+      if (x == null) return;
+      final data = await x.readAsBytes();
+      if (data.length > Attach.maxBytes) {
+        setState(() => _problem = 'That photo is over 2 MB. Pick a smaller one.');
+        return;
+      }
+      final png = data.length > 3 && data[1] == 0x50 && data[2] == 0x4E;
+      var name = x.name.isEmpty ? 'photo.jpg' : x.name;
+      if (!name.contains('.')) name += png ? '.png' : '.jpg';
+      setState(() {
+        _problem = null;
+        widget.attach.picked.add((name: name, dataUrl: 'data:${png ? 'image/png' : 'image/jpeg'};base64,${base64Encode(data)}'));
+      });
+    } catch (_) {
+      setState(() => _problem = 'Could not open the photo. Check the camera or gallery permission.');
+    }
+  }
+
+  void _choose() => showModalBottomSheet<void>(
+        context: context,
+        builder: (c) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a photo'),
+              onTap: () {
+                Navigator.pop(c);
+                _pick(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () {
+                Navigator.pop(c);
+                _pick(ImageSource.gallery);
+              },
+            ),
+          ]),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    final a = widget.attach;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 8, runSpacing: 6, children: [
+        for (final f in List<Json>.of(a.existing))
+          InputChip(
+            label: Text('${f['name']}', overflow: TextOverflow.ellipsis),
+            onDeleted: () => setState(() {
+              a.existing.remove(f);
+              a.removed.add('${f['id']}');
+            }),
+          ),
+        for (final f in List.of(a.picked))
+          InputChip(
+            avatar: const Icon(Icons.image_outlined, size: 16),
+            label: Text(f.name, overflow: TextOverflow.ellipsis),
+            onDeleted: () => setState(() => a.picked.remove(f)),
+          ),
+      ]),
+      if (a.count < Attach.maxFiles)
+        TextButton.icon(onPressed: _choose, icon: const Icon(Icons.attach_file), label: const Text('Add a photo')),
+      Text('Up to 3 files, 2 MB each. To attach a PDF, use the web app.', style: inter(11.5, color: t.text3)),
+      if (_problem != null) Padding(padding: const EdgeInsets.only(top: 6), child: Note(_problem!, tone: Tone.bad)),
+    ]);
+  }
+}
+
 /// A short form. Stays open, with the message, when the server refuses it.
 /// Returns true once sent.
 Future<bool> askForm(
@@ -582,15 +731,17 @@ Future<bool> askForm(
   required List<Field> fields,
   required Future<void> Function(Map<String, String> values) send,
   String action = 'Send',
+  Attach? attach,
 }) async =>
     await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => _FormPage(title: title, fields: fields, send: send, action: action)),
+      MaterialPageRoute(builder: (_) => _FormPage(title: title, fields: fields, send: send, action: action, attach: attach)),
     ) ??
     false;
 
 class _FormPage extends StatefulWidget {
-  const _FormPage({required this.title, required this.fields, required this.send, required this.action});
+  const _FormPage({required this.title, required this.fields, required this.send, required this.action, this.attach});
+  final Attach? attach;
   final String title;
   final List<Field> fields;
   final Future<void> Function(Map<String, String>) send;
@@ -662,7 +813,7 @@ class _FormPageState extends State<_FormPage> {
               final now = DateTime.now();
               final d = await showDatePicker(
                 context: context,
-                initialDate: DateTime.tryParse(c.text) ?? now,
+                initialDate: (DateTime.tryParse(c.text) ?? now).isBefore(now) ? now : (DateTime.tryParse(c.text) ?? now),
                 firstDate: DateTime(now.year, now.month, now.day),
                 lastDate: now.add(const Duration(days: 365)),
               );
@@ -688,6 +839,8 @@ class _FormPageState extends State<_FormPage> {
                   _input(f),
                 ]),
               ),
+            if (widget.attach != null)
+              Padding(padding: const EdgeInsets.only(bottom: 14), child: _AttachBox(widget.attach!)),
             if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Note(_error!, tone: Tone.bad)),
             FilledButton(onPressed: _busy ? null : _submit, child: Text(widget.action)),
           ]),

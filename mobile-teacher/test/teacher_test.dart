@@ -22,6 +22,20 @@ void main() {
         {'id': 'b', 'firstName': 'Ananya', 'lastName': 'Rai', 'rollNo': 2, 'status': null},
       ],
     },
+    '/homework/sections': [
+      {'id': 's1', 'label': 'Class 5-A'},
+    ],
+    '/homework': {
+      'items': [
+        {
+          'id': 'h1', 'sectionId': 's1', 'sectionLabel': 'Class 5-A', 'subject': 'Maths', 'title': 'Fractions sheet', 'details': 'Do Q1-5',
+          'dueDate': '2026-12-20T00:00:00.000Z', 'createdBy': 'u1', 'author': 'Priya Verma', 'editedAt': '2026-12-10T05:00:00.000Z',
+          'files': [
+            {'id': 'f1', 'name': 'sheet.pdf', 'mime': 'application/pdf', 'sizeBytes': 1200},
+          ],
+        },
+      ],
+    },
     '/exams/papers/p1/marks': {
       'students': [
         {'id': 'a', 'firstName': 'Aarav', 'lastName': 'Singh', 'rollNo': 1, 'marks': null, 'absent': false},
@@ -95,6 +109,30 @@ void main() {
     final entries = (((puts.single.$2) as Map)['entries'] as List).cast<Map>();
     expect(entries.first['marks'], 17.5);
     expect(entries.last['marks'], 18);
+  });
+
+  testWidgets('homework shows its file and Edited, and saving a change sends a PUT', (tester) async {
+    tester.view.physicalSize = const Size(412 * 3, 892 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final a = await api();
+    await tester.pumpWidget(app(HomeworkScreen(api: a)));
+    await tester.pumpAndSettle();
+    expect(find.text('sheet.pdf'), findsOneWidget);
+    expect(find.textContaining('Edited'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Change homework'), findsOneWidget);
+    expect(find.text('Add a photo'), findsOneWidget);
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+
+    final (path, body) = puts.single;
+    expect(path, '/homework/h1');
+    expect((body as Map)['title'], 'Fractions sheet');
+    expect(body['dueDate'], '2026-12-20');
+    expect(body['sectionId'], 's1');
   });
 
   test('a parent account is refused by the teacher app', () async {

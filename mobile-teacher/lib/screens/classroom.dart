@@ -212,31 +212,41 @@ class HomeworkScreen extends StatefulWidget {
 class _HomeworkScreenState extends State<HomeworkScreen> {
   Reload? _reload;
 
-  Future<void> _add() async {
+  /// The form for giving new homework, or changing one the teacher gave.
+  Future<void> _form([Json? h]) async {
     final api = widget.api;
     final secs = rows(await api.get('/homework/sections'));
     if (!mounted) return;
     if (secs.isEmpty) return say(context, 'You have no section to give homework to.');
     final byLabel = {for (final s in secs) '${s['label']}': '${s['id']}'};
     final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final attach = Attach(existing: h == null ? null : rows(h['files']));
+    final current = h == null ? null : byLabel.entries.where((e) => e.value == '${h['sectionId']}').firstOrNull?.key;
     final sent = await askForm(
       context,
-      title: 'Give homework',
+      title: h == null ? 'Give homework' : 'Change homework',
+      attach: attach,
       fields: [
-        Field('section', 'Class', options: byLabel.keys.toList(), initial: byLabel.keys.first),
-        const Field('subject', 'Subject'),
-        const Field('title', 'Title'),
-        const Field('details', 'Details', lines: 4, required: false),
-        Field('dueDate', 'Due date', isDate: true, initial: isoDay(tomorrow)),
+        Field('section', 'Class', options: byLabel.keys.toList(), initial: current ?? byLabel.keys.first),
+        Field('subject', 'Subject', initial: h == null ? '' : '${h['subject']}'),
+        Field('title', 'Title', initial: h == null ? '' : '${h['title']}'),
+        Field('details', 'Details', lines: 4, required: false, initial: h == null ? '' : '${h['details'] ?? ''}'),
+        Field('dueDate', 'Due date', isDate: true, initial: h == null ? isoDay(tomorrow) : '${h['dueDate']}'.substring(0, 10)),
       ],
-      action: 'Give homework',
-      send: (v) => api.post('/homework', {
-        'sectionId': byLabel[v['section']],
-        'subject': v['subject'],
-        'title': v['title'],
-        'details': v['details'] ?? '',
-        'dueDate': v['dueDate'],
-      }),
+      action: h == null ? 'Give homework' : 'Save changes',
+      send: (v) async {
+        final body = {
+          'sectionId': byLabel[v['section']],
+          'subject': v['subject'],
+          'title': v['title'],
+          'details': v['details'] ?? '',
+          'dueDate': v['dueDate'],
+        };
+        final saved = (h == null ? await api.post('/homework', body) : await api.put('/homework/${h['id']}', body)) as Json;
+        await attach.save(api, '${saved['id']}');
+        final note = saved['note'];
+        if (note != null && mounted) say(context, '$note');
+      },
     );
     if (sent) await _reload?.call();
   }
@@ -248,7 +258,7 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
     final me = (api.me?['user'] as Map?)?['id'];
     return LoadPage<Json>(
       title: 'Homework',
-      actions: [IconButton(tooltip: 'Give homework', icon: Icon(Icons.add_circle_outline, color: t.brand), onPressed: _add)],
+      actions: [IconButton(tooltip: 'Give homework', icon: Icon(Icons.add_circle_outline, color: t.brand), onPressed: _form)],
       load: () async => await api.get('/homework', {'pageSize': '50'}) as Json,
       children: (context, d, reload) {
         _reload = reload;
@@ -261,7 +271,14 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Expanded(child: Text('${h['subject']} · ${h['sectionLabel']}', style: inter(12, weight: 700, color: t.brand))),
-                  if (h['createdBy'] == me)
+                  if (h['createdBy'] == me) ...[
+                    InkWell(
+                      onTap: () async {
+                        await _form(h);
+                      },
+                      child: Icon(Icons.edit_outlined, size: 20, color: t.text3),
+                    ),
+                    const SizedBox(width: 14),
                     InkWell(
                       onTap: () async {
                         final ok = await showDialog<bool>(
@@ -282,6 +299,7 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
                       },
                       child: Icon(Icons.delete_outline, size: 20, color: t.text3),
                     ),
+                  ],
                 ]),
                 const SizedBox(height: 2),
                 Text('${h['title']}', style: display(15, weight: 700, color: t.text)),
@@ -289,8 +307,12 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
                   const SizedBox(height: 6),
                   Text('${h['details']}', style: inter(13.5, color: t.text2)),
                 ],
+                if (rows(h['files']).isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  FileChips(files: rows(h['files']), onOpen: (f) => openFile(context, api, '/homework/files/${f['id']}', f)),
+                ],
                 const SizedBox(height: 8),
-                Text('Due ${date(h['dueDate'])}${h['author'] != null ? ' · ${h['author']}' : ''}', style: inter(12, color: t.text3)),
+                Text('Due ${date(h['dueDate'])}${h['author'] != null ? ' · ${h['author']}' : ''}${h['editedAt'] != null ? ' · Edited' : ''}', style: inter(12, color: t.text3)),
               ]),
             ),
         ];

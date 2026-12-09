@@ -561,6 +561,47 @@ Future<void> openPdf(BuildContext context, Api api, String path, String name) =>
       await Printing.sharePdf(bytes: bytes, filename: name);
     });
 
+/// Opens a homework file: a photo in a viewer, a PDF through the share sheet.
+Future<void> openFile(BuildContext context, Api api, String path, Json file) async {
+  final name = '${file['name'] ?? 'file'}';
+  if ('${file['mime']}' == 'application/pdf') return openPdf(context, api, path, name);
+  try {
+    final data = await api.bytes(path);
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(child: InteractiveViewer(child: Image.memory(data, fit: BoxFit.contain))),
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close')),
+        ]),
+      ),
+    );
+  } on ApiException catch (e) {
+    if (context.mounted) say(context, e.message);
+  }
+}
+
+/// The files of a homework item, as small tappable chips.
+class FileChips extends StatelessWidget {
+  const FileChips({super.key, required this.files, required this.onOpen});
+  final List<Json> files;
+  final void Function(Json file) onOpen;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    return Wrap(spacing: 8, runSpacing: 6, children: [
+      for (final f in files)
+        ActionChip(
+          avatar: Icon('${f['mime']}' == 'application/pdf' ? Icons.picture_as_pdf_outlined : Icons.image_outlined, size: 16, color: t.brand),
+          label: Text('${f['name']}', overflow: TextOverflow.ellipsis, style: inter(12, color: t.text2)),
+          onPressed: () => onOpen(f),
+        ),
+    ]);
+  }
+}
+
 class Field {
   const Field(this.key, this.label,
       {this.lines = 1, this.required = true, this.options, this.isDate = false, this.secret = false, this.initial = ''});

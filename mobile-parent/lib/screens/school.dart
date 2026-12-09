@@ -226,9 +226,20 @@ class HomeworkScreen extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text('${h['details']}', style: inter(13.5, color: Tk.of(context).text2)),
                 ],
+                if (rows(h['files']).isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  FileChips(
+                    files: rows(h['files']),
+                    onOpen: (f) => openFile(context, api, '/parent/children/${child['id']}/homework/files/${f['id']}', f),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Text(
-                  [if (h['dueDate'] != null) 'Due ${date(h['dueDate'])}', if (h['author'] != null) '${h['author']}'].join(' · '),
+                  [
+                    if (h['dueDate'] != null) 'Due ${date(h['dueDate'])}',
+                    if (h['author'] != null) '${h['author']}',
+                    if (h['editedAt'] != null) 'Edited',
+                  ].join(' · '),
                   style: inter(12, color: Tk.of(context).text3),
                 ),
               ]),
