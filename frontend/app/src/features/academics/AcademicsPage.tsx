@@ -8,15 +8,16 @@ import { useSearchState } from '@/lib/hooks';
 import { fmtDate, gradeLabel } from '@/lib/format';
 import { Alert, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Select, SkeletonList, Tabs, errorMessage, useConfirm, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
+import { Subjects } from '../master/MasterPage';
 import { useClasses, type ClassLite, type SectionLite } from '../shared';
 
 export default function AcademicsPage() {
   const [f, setF] = useSearchState({ tab: 'classes' });
   return (
-    <Page title="Classes & calendar" sub="Classes, sections, class teachers, holidays and academic years">
+    <Page title="Classes & calendar" sub="Classes, sections, class teachers, subjects, holidays and academic years">
       <div className="stack">
-        <Tabs value={f.tab as any} onChange={(v) => setF({ tab: v })} items={[{ value: 'classes', label: 'Classes & sections' }, { value: 'holidays', label: 'Holidays' }, { value: 'years', label: 'Academic years' }]} />
-        {f.tab === 'holidays' ? <Holidays /> : f.tab === 'years' ? <Years /> : <Classes />}
+        <Tabs value={f.tab as any} onChange={(v) => setF({ tab: v })} items={[{ value: 'classes', label: 'Classes & sections' }, { value: 'subjects', label: 'Subjects' }, { value: 'holidays', label: 'Holidays' }, { value: 'years', label: 'Academic years' }]} />
+        {f.tab === 'holidays' ? <Holidays /> : f.tab === 'years' ? <Years /> : f.tab === 'subjects' ? <Subjects /> : <Classes />}
       </div>
     </Page>
   );

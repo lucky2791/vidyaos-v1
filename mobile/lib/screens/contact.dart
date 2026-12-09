@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../theme.dart';
@@ -308,53 +307,6 @@ class PickupScreen extends StatelessWidget {
       ],
     );
   }
-}
-
-class BusScreen extends StatelessWidget {
-  const BusScreen({super.key, required this.api, required this.child});
-  final Api api;
-  final Json child;
-
-  @override
-  Widget build(BuildContext context) => LoadPage<Json>(
-        title: 'School bus · ${child['firstName']}',
-        load: () async => await api.get('/parent/children/${child['id']}/bus') as Json,
-        children: (context, d, reload) {
-          final route = d['route'] as Json?;
-          final trip = d['trip'] as Json?;
-          if (route == null) return const [Empty('Your child is not on a bus route.')];
-          return [
-            Item(
-              leading: const Icon(Icons.directions_bus),
-              title: '${route['routeName']}',
-              subtitle: [
-                'Vehicle ${route['vehicleNo'] ?? '—'}',
-                if (route['driverName'] != null) 'Driver ${route['driverName']}',
-                if (route['stopName'] != null) 'Stop ${route['stopName']}',
-              ].join('\n'),
-            ),
-            if (trip == null)
-              const Note('The bus is not on a trip right now.')
-            else ...[
-              Note('Trip running since ${dateTime(trip['startedAt'])}.'),
-              if (trip['childStatus'] != null)
-                Item(title: '${child['firstName']}: ${trip['childStatus']}', subtitle: dateTime(trip['markedAt'])),
-              if (trip['lat'] == null)
-                const Empty('Waiting for the bus location.')
-              else
-                FilledButton.icon(
-                  icon: const Icon(Icons.map),
-                  label: Text('See on map (as of ${dateTime(trip['locatedAt'])})'),
-                  onPressed: () => launchUrl(
-                    Uri.parse('https://www.google.com/maps/search/?api=1&query=${trip['lat']},${trip['lng']}'),
-                    mode: LaunchMode.externalApplication,
-                  ),
-                ),
-              const Empty('Pull down to refresh.'),
-            ],
-          ];
-        },
-      );
 }
 
 class CircularsScreen extends StatefulWidget {

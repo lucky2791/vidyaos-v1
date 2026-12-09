@@ -63,7 +63,7 @@ function Setup({ onSubjects }: { onSubjects: () => void }) {
   );
 }
 
-function Subjects() {
+export function Subjects() {
   const { can } = useAuth();
   const write = can('academics.write');
   const toast = useToast();

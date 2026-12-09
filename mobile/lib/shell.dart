@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'tracker.dart';
 import 'screens/account.dart';
 import 'screens/contact.dart';
 import 'screens/fees.dart';
@@ -51,6 +52,7 @@ class _ShellState extends State<Shell> {
   late final _watch = _TabWatcher(_active, _label);
   final _counts = ValueNotifier<({int notices, int alerts})>((notices: 0, alerts: 0));
   Timer? _poll;
+  late final _bus = BusTracker(widget.api);
   bool _menu = false;
 
   Api get api => widget.api;
@@ -59,6 +61,7 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     _refreshCounts();
+    _bus.start();
     // Same rhythm as the web app: alerts every minute, circulars every two.
     _poll = Timer.periodic(const Duration(seconds: 60), (_) => _refreshCounts());
   }
@@ -80,6 +83,7 @@ class _ShellState extends State<Shell> {
   @override
   void dispose() {
     _poll?.cancel();
+    _bus.stop();
     _active.dispose();
     _label.dispose();
     _counts.dispose();

@@ -8,6 +8,7 @@ import '../api.dart';
 import '../config.dart';
 import '../theme.dart';
 import '../ui.dart';
+import 'bus.dart';
 import 'contact.dart';
 import 'extras.dart';
 import 'fees.dart';
