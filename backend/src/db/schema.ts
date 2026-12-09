@@ -660,6 +660,20 @@ export const homework = pgTable('homework', {
   dueDate: date('due_date', { mode: 'string' }).notNull(),
   createdBy: uuid('created_by'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
+  editedAt: timestamp('edited_at', { withTimezone: true }),
+});
+
+export const homeworkFiles = pgTable('homework_files', {
+  id: uuid().notNull().default(sql``),
+  schoolId: uuid('school_id').notNull(),
+  homeworkId: uuid('homework_id').notNull(),
+  name: text().notNull(),
+  mime: text().notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  storage: text().notNull().default(sql``),
+  objectKey: text('object_key'),
+  data: bytea(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
 });
 
 export const hostelAllocations = pgTable('hostel_allocations', {

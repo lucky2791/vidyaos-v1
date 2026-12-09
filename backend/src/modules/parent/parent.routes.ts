@@ -11,6 +11,7 @@ import { studentMonth } from '../attendance/attendance.routes.js';
 import { visibleTo } from '../comms/audience.js';
 import { sectionTimetable } from '../timetable/timetable.routes.js';
 import { listHomework } from '../homework/homework.routes.js';
+import { fileBytes, sendFile } from '../homework/homework.files.js';
 import { leaveBody, requestLeave, studentLeaves } from '../leave/leave.routes.js';
 import { studentResults } from '../exams/exams.routes.js';
 import { messageBody, postMessage, readThread } from '../messages/messages.routes.js';
@@ -23,7 +24,7 @@ import { studentBus } from '../transport/transport.routes.js';
 import { and, asc, between, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { orm } from '../../core/orm.js';
 import {
-  academicYears, attendance, circularReads, circulars as circularTable, classes, guardians, holidays, invoices, leaveRequests,
+  academicYears, attendance, circularReads, circulars as circularTable, classes, guardians, holidays, homework, homeworkFiles, invoices, leaveRequests,
   libraryLoans, notifications, payments, pickupPasses, sections, students, users,
 } from '../../db/schema.js';
 
@@ -118,6 +119,20 @@ export const parentRoutes: FastifyPluginAsyncZod = async (app) => {
       await assertChild(tx, req, req.params.id);
       return listHomework(tx, { sectionIds: [await sectionOf(tx, req.params.id)], limit: 60, offset: 0 });
     }));
+
+  app.get('/parent/children/:id/homework/files/:fileId', { schema: { tags, summary: 'A file attached to my child\'s homework', params: child.extend({ fileId: z.string().uuid() }) } }, async (req, reply) => {
+    const row = await withTenant(req, async (tx) => {
+      await assertChild(tx, req, req.params.id);
+      const section = await sectionOf(tx, req.params.id);
+      // The file must belong to homework given to this child's own section.
+      const [f] = await orm(tx).select({ name: homeworkFiles.name, mime: homeworkFiles.mime, storage: homeworkFiles.storage, objectKey: homeworkFiles.objectKey, data: homeworkFiles.data })
+        .from(homeworkFiles).innerJoin(homework, eq(homework.id, homeworkFiles.homeworkId))
+        .where(and(eq(homeworkFiles.id, req.params.fileId), eq(homework.sectionId, section)));
+      return f;
+    });
+    if (!row) throw notFound('File');
+    return sendFile(reply, row, await fileBytes(app.deps.db, app.deps.config, row));
+  });
 
   app.get('/parent/children/:id/leaves', { schema: { tags, summary: 'Leave requests of my child', params: child } },
     async (req) => withTenant(req, async (tx) => {

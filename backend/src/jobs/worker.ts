@@ -118,6 +118,25 @@ export function createWorker(db: Db, base: Config, log: Logger) {
       }
     },
 
+    'homework.updated': async (tx, job, config) => {
+      const q = orm(tx);
+      const [h] = await q.select({ sectionId: homework.sectionId, subject: homework.subject, title: homework.title, dueDate: homework.dueDate })
+        .from(homework).where(eq(homework.id, job.payload.homeworkId as string));
+      if (!h) return; // removed before delivery
+      const pupils = await q.select({ id: students.id }).from(students).where(and(eq(students.sectionId, h.sectionId), eq(students.status, 'active')));
+      const rows = await guardiansOf(tx, pupils.map((s) => s.id));
+      for (const { id } of pupils) {
+        const g = rows.filter((r) => r.studentId === id);
+        if (!g.length) continue;
+        await notifyUsers(tx, config, job.schoolId!, {
+          userIds: g.map((r) => r.userId), kind: 'homework',
+          title: `${h.subject} homework changed for ${g[0].firstName}`,
+          body: `${h.title} · now due ${h.dueDate}`,
+          link: `/homework?child=${id}`,
+        });
+      }
+    },
+
     notify: async (tx, job, config) => {
       await notifyUsers(tx, config, job.schoolId!, job.payload);
     },
