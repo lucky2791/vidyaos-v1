@@ -13,19 +13,21 @@ import 'office.dart';
 /// One screen the admin can open from the menu or the home grid.
 /// [module] hides it when the school's plan leaves it out.
 class Feature {
-  const Feature(this.label, this.icon, this.page, {this.module});
+  const Feature(this.label, this.icon, this.page, {this.group = 'School', this.module});
   final String label;
+  /// The heading it sits under in the menu.
+  final String group;
   final IconData icon;
   final Widget Function(Api api) page;
   final String? module;
 }
 
 final features = <Feature>[
-  Feature('Attendance', Icons.how_to_reg, (a) => AttendanceScreen(api: a)),
-  Feature('Fees', Icons.currency_rupee, (a) => FeesScreen(api: a)),
-  Feature('Students', Icons.school_outlined, (a) => StudentsScreen(api: a)),
-  Feature('Approvals', Icons.fact_check_outlined, (a) => ApprovalsScreen(api: a)),
-  Feature('Circulars', Icons.campaign, (a) => PublishScreen(api: a)),
+  Feature('Attendance', Icons.how_to_reg, (a) => AttendanceScreen(api: a), group: 'Daily work'),
+  Feature('Leave requests', Icons.fact_check_outlined, (a) => ApprovalsScreen(api: a), group: 'Daily work'),
+  Feature('Students', Icons.school_outlined, (a) => StudentsScreen(api: a), group: 'School'),
+  Feature('Notices', Icons.campaign, (a) => PublishScreen(api: a), group: 'School'),
+  Feature('Fees', Icons.currency_rupee, (a) => FeesScreen(api: a), group: 'Money'),
 ];
 
 /// The school's logo, or its initials on the school colour (the web app's .school-mark).
@@ -189,13 +191,13 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           Heading(
-            'Latest circulars',
+            'Latest notices',
             trailing: GestureDetector(
               onTap: () => _open(CircularsScreen(api: api), reload),
               child: Text('See all', style: inter(12.5, weight: 500, color: t.brand, height: 1.4)),
             ),
           ),
-          if (notices.isEmpty) Surface(padding: EdgeInsets.zero, child: const Empty('No circulars yet')),
+          if (notices.isEmpty) Surface(padding: EdgeInsets.zero, child: const Empty('No notices yet')),
           for (final c in notices)
             Item(
               leading: const Icon(Icons.campaign_outlined),

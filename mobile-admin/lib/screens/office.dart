@@ -201,7 +201,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     final t = Tk.of(context);
     return LoadPage<List<Json>>(
       key: ValueKey(_tab),
-      title: 'Approvals',
+      title: 'Leave requests',
       load: () async {
         if (_tab == 0) return rows((await api.get('/leaves', {'status': 'pending', 'pageSize': '50'}) as Json)['items']);
         return rows(await api.get('/hr/leaves')).where((l) => l['status'] == 'pending').toList();
@@ -251,17 +251,17 @@ class PublishScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LoadPage<Json>(
-        title: 'Circulars',
+        title: 'Notices',
         load: () async => await api.get('/circulars', {'pageSize': '30'}) as Json,
         actions: [
           Builder(
             builder: (context) => IconButton(
-              tooltip: 'New circular',
+              tooltip: 'New notice',
               icon: Icon(Icons.add_circle_outline, color: Tk.of(context).brand),
               onPressed: () async {
                 final sent = await askForm(
                   context,
-                  title: 'New circular',
+                  title: 'New notice',
                   fields: const [
                     Field('title', 'Title'),
                     Field('body', 'Message', lines: 6),
@@ -271,7 +271,7 @@ class PublishScreen extends StatelessWidget {
                   action: 'Publish',
                   send: (v) => api.post('/circulars', {'title': v['title'], 'body': v['body'], 'audience': v['audience'], 'priority': v['priority']}),
                 );
-                if (sent && context.mounted) say(context, 'Circular published. Pull down to refresh.');
+                if (sent && context.mounted) say(context, 'Notice published. Pull down to refresh.');
               },
             ),
           ),
@@ -279,7 +279,7 @@ class PublishScreen extends StatelessWidget {
         children: (context, d, reload) {
           final list = rows(d['items']);
           return [
-            if (list.isEmpty) const Empty('No circulars yet. Tap + to publish one.'),
+            if (list.isEmpty) const Empty('No notices yet. Tap + to publish one.'),
             for (final c in list)
               Item(
                 leading: const Icon(Icons.campaign_outlined),

@@ -30,7 +30,7 @@ class _CircularsScreenState extends State<CircularsScreen> {
     final api = widget.api;
     return LoadPage<Json>(
       key: ValueKey('$_search|$_unread'),
-      title: 'Circulars',
+      title: 'Notices',
       load: () async => await api.get('/circulars', {'pageSize': '50', if (_search.isNotEmpty) 'q': _search, if (_unread) 'unread': 'true'}) as Json,
       children: (context, d, reload) {
         final items = rows(d['items']);
@@ -46,7 +46,7 @@ class _CircularsScreenState extends State<CircularsScreen> {
                 style: inter(16, color: t.text),
                 textInputAction: TextInputAction.search,
                 onSubmitted: (v) => setState(() => _search = v.trim()),
-                decoration: InputDecoration(hintText: 'Search circulars', prefixIcon: Icon(Icons.search_rounded, size: 16, color: t.text3)),
+                decoration: InputDecoration(hintText: 'Search notices', prefixIcon: Icon(Icons.search_rounded, size: 16, color: t.text3)),
               ),
             ),
           ]),
@@ -56,7 +56,7 @@ class _CircularsScreenState extends State<CircularsScreen> {
           CardBox(
             pad: false,
             child: items.isEmpty
-                ? Empty(_unread ? 'All caught up. You have read every circular.' : 'No circulars. Circulars from school appear here.')
+                ? Empty(_unread ? 'All caught up. You have read every notice.' : 'No notices. Notices from school appear here.')
                 : RowList([
                     for (final c in items)
                       ListRow(
@@ -97,7 +97,7 @@ class CircularScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Tk.of(context);
     return LoadPage<Json>(
-      title: 'Circular',
+      title: 'Notice',
       load: () async => await api.get('/circulars/$id') as Json,
       children: (context, c, reload) => [
         Surface(
@@ -167,7 +167,7 @@ class NotificationsScreen extends StatelessWidget {
           CardBox(
             pad: false,
             child: items.isEmpty
-                ? const Empty('No notifications. Absence alerts, payments and circulars will appear here.')
+                ? const Empty('No notifications. Absence alerts, payments and notices will appear here.')
                 : RowList([
                     for (final n in items)
                       ListRow(

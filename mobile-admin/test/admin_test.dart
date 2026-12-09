@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vidyaos_admin/api.dart';
+import 'package:vidyaos_admin/screens/home.dart';
 import 'package:vidyaos_admin/screens/office.dart';
 import 'package:vidyaos_admin/theme.dart';
 
@@ -45,6 +46,20 @@ void main() {
 
   Widget app(Widget home) => MaterialApp(theme: buildTheme(Tk.light(Tk.defaultBrand)), home: home);
   setUp(posts.clear);
+
+  test('the menu groups screens under plain headings, each name used once', () {
+    final byGroup = <String, List<String>>{};
+    for (final f in features) {
+      (byGroup[f.group] ??= []).add(f.label);
+    }
+    expect(byGroup, {
+      'Daily work': ['Attendance', 'Leave requests'],
+      'School': ['Students', 'Notices'],
+      'Money': ['Fees'],
+    });
+    final labels = features.map((f) => f.label).toList();
+    expect(labels.toSet().length, labels.length);
+  });
 
   testWidgets('a student leave is approved with a note', (tester) async {
     tester.view.physicalSize = const Size(412 * 3, 892 * 3);

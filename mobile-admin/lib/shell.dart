@@ -114,7 +114,7 @@ class _ShellState extends State<Shell> {
   void _openFeature(Feature f) {
     if (f.label == 'Attendance') return _goTab(1);
     if (f.label == 'Fees') return _goTab(2);
-    if (f.label == 'Circulars') return _goTab(3);
+    if (f.label == 'Notices') return _goTab(3);
     _open(f.page(api), f.label);
   }
 
@@ -187,7 +187,7 @@ class _TabWatcher extends NavigatorObserver {
   final ValueNotifier<int> active;
   final ValueNotifier<String> label;
 
-  static const _tabLabels = ['Home', 'Attendance', 'Fees', 'Circulars'];
+  static const _tabLabels = ['Home', 'Attendance', 'Fees', 'Notices'];
 
   void _set(Route<dynamic>? r) => WidgetsBinding.instance.addPostFrameCallback((_) {
         final n = r?.settings.name ?? '';
@@ -424,12 +424,13 @@ class _LauncherState extends State<_Launcher> {
     final role = '${(me?['role'] as Map?)?['name'] ?? 'School admin'}';
     final school = (me?['school'] as Map?)?['name'];
 
-    // (label, icon, action) in the order the web app lists a parent's screens.
-    final items = <(String, IconData, VoidCallback)>[
-      ('Home', Icons.home_outlined, widget.onHome),
-      for (final f in features.where((f) => api.hasModule(f.module))) (f.label, f.icon, () => widget.onFeature(f)),
-      ('Notifications', Icons.notifications_none_rounded, widget.onNotifications),
+    // (label, icon, action, heading). The headings follow the web app: Overview, then the day's work, school and money.
+    final items = <(String, IconData, VoidCallback, String)>[
+      ('Home', Icons.home_outlined, widget.onHome, 'Overview'),
+      ('Notifications', Icons.notifications_none_rounded, widget.onNotifications, 'Overview'),
+      for (final f in features.where((f) => api.hasModule(f.module))) (f.label, f.icon, () => widget.onFeature(f), f.group),
     ];
+    final headings = <String>[for (final i in items) i.$4].toSet().toList();
     final shown = items.where((i) => i.$1.toLowerCase().contains(_q.trim().toLowerCase())).toList();
     final theme = themeMode.value;
 
@@ -495,23 +496,35 @@ class _LauncherState extends State<_Launcher> {
                       padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
                       child: shown.isEmpty
                           ? Padding(padding: const EdgeInsets.all(16), child: Text('Nothing matches “$_q”.', style: inter(12.5, color: t.text2)))
-                          : GridView.count(
-                              crossAxisCount: 4,
-                              mainAxisSpacing: 2,
-                              crossAxisSpacing: 2,
-                              mainAxisExtent: 100,
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                for (var i = 0; i < shown.length; i++)
-                                  _Tile(
-                                    label: shown[i].$1,
-                                    icon: shown[i].$2,
-                                    tone: _tones[items.indexOf(shown[i]) % _tones.length],
-                                    current: widget.current.value == shown[i].$1,
-                                    count: switch (shown[i].$1) { 'Circulars' => widget.counts.value.notices, 'Notifications' => widget.counts.value.alerts, _ => 0 },
-                                    onTap: shown[i].$3,
-                                  ),
+                                for (final h in headings)
+                                  if (shown.any((i) => i.$4 == h)) ...[
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 2),
+                                      child: Text(h.toUpperCase(), style: inter(11, weight: 700, color: t.text3, spacing: 0.8)),
+                                    ),
+                                    GridView.count(
+                                      crossAxisCount: 4,
+                                      mainAxisSpacing: 2,
+                                      crossAxisSpacing: 2,
+                                      mainAxisExtent: 100,
+                                      shrinkWrap: true,
+                                      physics: const NeverScrollableScrollPhysics(),
+                                      children: [
+                                        for (final i in shown.where((i) => i.$4 == h))
+                                          _Tile(
+                                            label: i.$1,
+                                            icon: i.$2,
+                                            tone: _tones[items.indexOf(i) % _tones.length],
+                                            current: widget.current.value == i.$1,
+                                            count: switch (i.$1) { 'Notices' => widget.counts.value.notices, 'Notifications' => widget.counts.value.alerts, _ => 0 },
+                                            onTap: i.$3,
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                               ],
                             ),
                     ),
