@@ -171,28 +171,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
         return [
           Padding(padding: const EdgeInsets.fromLTRB(2, 0, 2, 12), child: Text(longDate(data['today']), style: inter(12.5, color: t.text2, height: 1.4))),
-          if (kids.length > 1)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: [
-                  for (final k in kids)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: _ChildPill(
-                        kid: k,
-                        selected: k['id'] == kid['id'],
-                        onTap: () {
-                          api.activeChildId = k['id'] as String;
-                          widget.onChild?.call();
-                          setState(() {});
-                        },
-                      ),
-                    ),
-                ]),
-              ),
-            ),
+          ChildSwitcher(
+            kids: kids,
+            selectedId: kid['id'] as String?,
+            onPick: (k) {
+              api.activeChildId = k['id'] as String;
+              widget.onChild?.call();
+              setState(() {});
+            },
+          ),
           if (holiday != null)
             Padding(padding: const EdgeInsets.only(bottom: 12), child: Note('School is closed today for $holiday.')),
           // Hero
@@ -341,33 +328,4 @@ class _HeroStat extends StatelessWidget {
           ]),
         ),
       );
-}
-
-class _ChildPill extends StatelessWidget {
-  const _ChildPill({required this.kid, required this.selected, required this.onTap});
-  final Json kid;
-  final bool selected;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) {
-    final t = Tk.of(context);
-    final cls = '${kid['className'] ?? ''}'.replaceFirst('Class ', '');
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
-        decoration: BoxDecoration(
-          color: selected ? t.brand50 : t.surface,
-          borderRadius: BorderRadius.circular(99),
-          border: Border.all(color: selected ? t.brand : t.border),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Avatar('${kid['firstName']} ${kid['lastName']}', size: 28),
-          const SizedBox(width: 8),
-          Text('${kid['firstName']}', style: inter(13, weight: 600, color: selected ? t.brand : t.text, height: 1.2)),
-          if (cls.isNotEmpty) ...[const SizedBox(width: 8), Text('$cls-${kid['sectionName'] ?? ''}', style: inter(11.5, color: t.text2, height: 1.2))],
-        ]),
-      ),
-    );
-  }
 }

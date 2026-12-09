@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../theme.dart';
 import '../ui.dart';
 
 class FlashcardsScreen extends StatelessWidget {
@@ -67,24 +68,21 @@ class _PracticeScreenState extends State<_PracticeScreen> {
           final card = cards.first;
           return [
             Text('${cards.length} left today'),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(children: [
-                  Text('${card['front']}', style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
+            CardBox(
+              child: Column(children: [
+                  Text('${card['front']}', style: display(20, weight: 700, color: Tk.of(context).text), textAlign: TextAlign.center),
                   const SizedBox(height: 20),
                   if (!_shown)
                     FilledButton(onPressed: () => setState(() => _shown = true), child: const Text('Show answer'))
                   else ...[
-                    Text('${card['back']}', style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+                    Text('${card['back']}', style: inter(17, color: Tk.of(context).text2), textAlign: TextAlign.center),
                     const SizedBox(height: 20),
                     Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                       OutlinedButton(onPressed: () => _mark(card, false, reload), child: const Text('Not yet')),
                       FilledButton(onPressed: () => _mark(card, true, reload), child: const Text('I knew it')),
                     ]),
                   ],
-                ]),
-              ),
+              ]),
             ),
           ];
         },
@@ -191,17 +189,16 @@ class _CareerScreenState extends State<CareerScreen> {
               FilledButton.tonal(onPressed: () => setState(() => _retake = true), child: const Text('Take it again')),
             ] else ...[
               for (var i = 0; i < questions.length; i++)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${i + 1}. ${questions[i]}'),
-                      Wrap(spacing: 6, children: [
-                        for (var n = 0; n < scale.length; n++)
-                          ChoiceChip(label: Text(scale[n]), selected: _answers[i] == n + 1, onSelected: (_) => setState(() => _answers[i] = n + 1)),
-                      ]),
+                CardBox(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${i + 1}. ${questions[i]}', style: inter(14, weight: 600, color: Tk.of(context).text)),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 6, children: [
+                      for (var n = 0; n < scale.length; n++)
+                        ChoiceChip(label: Text(scale[n]), selected: _answers[i] == n + 1, onSelected: (_) => setState(() => _answers[i] = n + 1)),
                     ]),
-                  ),
+                  ]),
                 ),
               FilledButton(
                 onPressed: _answers.length != questions.length

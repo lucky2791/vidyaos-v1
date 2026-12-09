@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -46,14 +47,42 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   final _nav = GlobalKey<NavigatorState>();
   final _active = ValueNotifier<int>(0);
-  late final _watch = _TabWatcher(_active);
+  final _label = ValueNotifier<String>('Home');
+  late final _watch = _TabWatcher(_active, _label);
+  final _counts = ValueNotifier<({int notices, int alerts})>((notices: 0, alerts: 0));
+  Timer? _poll;
   bool _menu = false;
 
   Api get api => widget.api;
 
   @override
+  void initState() {
+    super.initState();
+    _refreshCounts();
+    // Same rhythm as the web app: alerts every minute, circulars every two.
+    _poll = Timer.periodic(const Duration(seconds: 60), (_) => _refreshCounts());
+  }
+
+  Future<void> _refreshCounts() async {
+    try {
+      final n = await api.get('/notifications', {'pageSize': '1'});
+      final c = await api.get('/circulars', {'pageSize': '1'});
+      if (!mounted) return;
+      _counts.value = (
+        alerts: n is Map ? numberOf(n['unread']).toInt() : 0,
+        notices: c is Map ? numberOf(c['unread']).toInt() : 0,
+      );
+    } catch (_) {
+      // The badges just stay as they were.
+    }
+  }
+
+  @override
   void dispose() {
+    _poll?.cancel();
     _active.dispose();
+    _label.dispose();
+    _counts.dispose();
     super.dispose();
   }
 
@@ -80,9 +109,10 @@ class _ShellState extends State<Shell> {
     _nav.currentState?.pushAndRemoveUntil(_tabRoute(i), (_) => false);
   }
 
-  void _open(Widget page) {
+  void _open(Widget page, String label) {
     setState(() => _menu = false);
-    _nav.currentState?.push(MaterialPageRoute<void>(builder: (_) => page));
+    _nav.currentState?.push(MaterialPageRoute<void>(settings: RouteSettings(name: 'page:$label'), builder: (_) => page));
+    _refreshCounts();
   }
 
   void _openFeature(Feature f) {
@@ -91,7 +121,7 @@ class _ShellState extends State<Shell> {
     if (f.label == 'Attendance') return _goTab(1);
     if (f.label == 'Fees') return _goTab(2);
     if (f.label == 'Circulars') return _goTab(3);
-    _open(f.page(api, kid));
+    _open(f.page(api, kid), f.label);
   }
 
   @override
@@ -133,20 +163,22 @@ class _ShellState extends State<Shell> {
               Positioned.fill(
                 child: _Launcher(
                   api: api,
+                  current: _label,
+                  counts: _counts,
                   bottomGap: 96 + safe,
                   onClose: () => setState(() => _menu = false),
                   onHome: () => _goTab(0),
                   onFeature: _openFeature,
-                  onNotifications: () => _open(NotificationsScreen(api: api)),
-                  onAccount: () => _open(AccountScreen(api: api, onSignedOut: widget.onSignedOut)),
+                  onNotifications: () => _open(NotificationsScreen(api: api), 'Notifications'),
+                  onAccount: () => _open(AccountScreen(api: api, onSignedOut: widget.onSignedOut), 'My account'),
                   onSignedOut: widget.onSignedOut,
                 ),
               ),
-            Positioned(left: 0, right: 0, bottom: 0, height: bar, child: _Bar(active: _active, menuOpen: _menu, safe: safe, onTab: _goTab)),
+            Positioned(left: 0, right: 0, bottom: 0, height: bar, child: _Bar(active: _active, counts: _counts, menuOpen: _menu, safe: safe, onTab: _goTab)),
             Positioned(
               left: (w - 58) / 2,
               bottom: safe + _barHeight - 34,
-              child: _MenuButton(open: _menu, onTap: () => setState(() => _menu = !_menu)),
+              child: _MenuButton(open: _menu, counts: _counts, onTap: () => setState(() => _menu = !_menu)),
             ),
           ]),
         ),
@@ -157,15 +189,23 @@ class _ShellState extends State<Shell> {
 
 /// Keeps the highlighted tab in step with the page on top.
 class _TabWatcher extends NavigatorObserver {
-  _TabWatcher(this.active);
+  _TabWatcher(this.active, this.label);
   final ValueNotifier<int> active;
+  final ValueNotifier<String> label;
 
-  int _of(Route<dynamic>? r) {
-    final n = r?.settings.name ?? '';
-    return n.startsWith('tab') ? int.parse(n.substring(3)) : -1;
-  }
+  static const _tabLabels = ['Home', 'Attendance', 'Fees', 'Circulars'];
 
-  void _set(Route<dynamic>? r) => WidgetsBinding.instance.addPostFrameCallback((_) => active.value = _of(r));
+  void _set(Route<dynamic>? r) => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final n = r?.settings.name ?? '';
+        if (n.startsWith('tab')) {
+          final i = int.parse(n.substring(3));
+          active.value = i;
+          label.value = _tabLabels[i];
+        } else {
+          active.value = -1;
+          label.value = n.startsWith('page:') ? n.substring(5) : '';
+        }
+      });
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _set(route);
@@ -175,11 +215,31 @@ class _TabWatcher extends NavigatorObserver {
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _set(previousRoute);
 }
 
+/// The red number on a tab or tile (the web app's .count).
+class _Count extends StatelessWidget {
+  const _Count(this.n);
+  final int n;
+  @override
+  Widget build(BuildContext context) {
+    if (n <= 0) return const SizedBox.shrink();
+    final t = Tk.of(context);
+    return Container(
+      constraints: const BoxConstraints(minWidth: 20),
+      height: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: t.bad, borderRadius: BorderRadius.circular(99), border: Border.all(color: t.surface, width: 2)),
+      child: Text(n > 9 ? '9+' : '$n', style: inter(10, weight: 700, color: Colors.white, height: 1)),
+    );
+  }
+}
+
 // ── Bottom bar ───────────────────────────────────────────────────────────
 
 class _Bar extends StatelessWidget {
-  const _Bar({required this.active, required this.menuOpen, required this.safe, required this.onTab});
+  const _Bar({required this.active, required this.counts, required this.menuOpen, required this.safe, required this.onTab});
   final ValueNotifier<int> active;
+  final ValueNotifier<({int notices, int alerts})> counts;
   final bool menuOpen;
   final double safe;
   final void Function(int) onTab;
@@ -196,7 +256,12 @@ class _Bar extends StatelessWidget {
           builder: (_, a, __) => Row(children: [
             for (var i = 0; i < 4; i++) ...[
               if (i == 2) SizedBox(width: 84, child: Align(alignment: Alignment.bottomCenter, child: Padding(padding: const EdgeInsets.only(bottom: 7), child: Text('Menu', style: inter(10.5, weight: 600, color: t.text3, height: 1.2))))),
-              Expanded(child: _TabButton(tab: _tabs[i], on: !menuOpen && a == i, onTap: () => onTab(i))),
+              Expanded(
+                child: ValueListenableBuilder(
+                  valueListenable: counts,
+                  builder: (_, c, __) => _TabButton(tab: _tabs[i], on: !menuOpen && a == i, count: i == 3 ? c.notices : 0, onTap: () => onTab(i)),
+                ),
+              ),
             ],
           ]),
         ),
@@ -206,8 +271,9 @@ class _Bar extends StatelessWidget {
 }
 
 class _TabButton extends StatelessWidget {
-  const _TabButton({required this.tab, required this.on, required this.onTap});
+  const _TabButton({required this.tab, required this.on, required this.onTap, this.count = 0});
   final _Tab tab;
+  final int count;
   final bool on;
   final VoidCallback onTap;
   @override
@@ -228,7 +294,10 @@ class _TabButton extends StatelessWidget {
             width: 46,
             height: 30,
             decoration: BoxDecoration(color: on ? t.brand100 : Colors.transparent, borderRadius: BorderRadius.circular(99)),
-            child: Icon(tab.icon, size: 22, color: color),
+            child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+              Icon(tab.icon, size: 22, color: color),
+              Positioned(top: -3, right: 2, child: _Count(count)),
+            ]),
           ),
           const SizedBox(height: 2),
           Padding(
@@ -277,8 +346,9 @@ class _BarPainter extends CustomPainter {
 }
 
 class _MenuButton extends StatelessWidget {
-  const _MenuButton({required this.open, required this.onTap});
+  const _MenuButton({required this.open, required this.counts, required this.onTap});
   final bool open;
+  final ValueNotifier<({int notices, int alerts})> counts;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
@@ -300,7 +370,21 @@ class _MenuButton extends StatelessWidget {
               color: open ? t.text : null,
               boxShadow: open ? null : [BoxShadow(color: t.brand.withValues(alpha: 0.7), blurRadius: 22, spreadRadius: -6, offset: const Offset(0, 10))],
             ),
-            child: Icon(open ? Icons.close_rounded : Icons.grid_view_rounded, size: 25, color: open ? t.surface : Colors.white),
+            child: Stack(alignment: Alignment.center, children: [
+              Icon(open ? Icons.close_rounded : Icons.grid_view_rounded, size: 25, color: open ? t.surface : Colors.white),
+              // Unread alerts have no tab of their own, so the menu button shows a dot.
+              if (!open)
+                Positioned(
+                  top: 5,
+                  right: 6,
+                  child: ValueListenableBuilder(
+                    valueListenable: counts,
+                    builder: (_, c, __) => c.alerts > 0
+                        ? Container(width: 11, height: 11, decoration: BoxDecoration(color: t.bad, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)))
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+            ]),
           ),
         ),
       ),
@@ -313,6 +397,8 @@ class _MenuButton extends StatelessWidget {
 class _Launcher extends StatefulWidget {
   const _Launcher({
     required this.api,
+    required this.current,
+    required this.counts,
     required this.bottomGap,
     required this.onClose,
     required this.onHome,
@@ -322,6 +408,8 @@ class _Launcher extends StatefulWidget {
     required this.onSignedOut,
   });
   final Api api;
+  final ValueNotifier<String> current;
+  final ValueNotifier<({int notices, int alerts})> counts;
   final double bottomGap;
   final VoidCallback onClose, onHome, onNotifications, onAccount, onSignedOut;
   final void Function(Feature) onFeature;
@@ -422,7 +510,14 @@ class _LauncherState extends State<_Launcher> {
                               physics: const NeverScrollableScrollPhysics(),
                               children: [
                                 for (var i = 0; i < shown.length; i++)
-                                  _Tile(label: shown[i].$1, icon: shown[i].$2, tone: _tones[items.indexOf(shown[i]) % _tones.length], onTap: shown[i].$3),
+                                  _Tile(
+                                    label: shown[i].$1,
+                                    icon: shown[i].$2,
+                                    tone: _tones[items.indexOf(shown[i]) % _tones.length],
+                                    current: widget.current.value == shown[i].$1,
+                                    count: switch (shown[i].$1) { 'Circulars' => widget.counts.value.notices, 'Notifications' => widget.counts.value.alerts, _ => 0 },
+                                    onTap: shown[i].$3,
+                                  ),
                               ],
                             ),
                     ),
@@ -467,15 +562,20 @@ class _LauncherState extends State<_Launcher> {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile({required this.label, required this.icon, required this.tone, required this.onTap});
+  const _Tile({required this.label, required this.icon, required this.tone, required this.onTap, this.current = false, this.count = 0});
   final String label;
   final IconData icon;
   final Color tone;
+  final bool current;
+  final int count;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
     final t = Tk.of(context);
-    return InkWell(
+    return Material(
+      color: current ? t.surface3 : Colors.transparent,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
       borderRadius: BorderRadius.circular(16),
       onTap: onTap,
       child: Padding(
@@ -484,12 +584,16 @@ class _Tile extends StatelessWidget {
           Container(
             width: 50,
             height: 50,
-            decoration: BoxDecoration(color: Color.lerp(t.surface, tone, 0.12), borderRadius: BorderRadius.circular(17)),
-            child: Icon(icon, size: 23, color: tone),
+            decoration: BoxDecoration(color: current ? tone : Color.lerp(t.surface, tone, 0.12), borderRadius: BorderRadius.circular(17)),
+            child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+              Icon(icon, size: 23, color: current ? Colors.white : tone),
+              Positioned(top: -3, right: 2, child: _Count(count)),
+            ]),
           ),
           const SizedBox(height: 6),
           Text(label, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: inter(11, weight: 600, color: t.text, height: 1.25)),
         ]),
+      ),
       ),
     );
   }

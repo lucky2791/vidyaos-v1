@@ -58,6 +58,9 @@ String timeAgo(dynamic v) {
 const _longMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+/// "December 2026".
+String monthTitle(DateTime d) => '${_longMonths[d.month - 1]} ${d.year}';
+
 /// "Tuesday, 9 December 2026".
 String longDate(dynamic v) {
   final d = DateTime.tryParse('${v ?? ''}');
@@ -769,5 +772,164 @@ class GradientButton extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+// ── Cards, meter and child switcher (the web app's Card, Meter, ChildSwitcher) ──
+
+/// A card with an optional title bar.
+class CardBox extends StatelessWidget {
+  const CardBox({super.key, this.title, required this.child, this.pad = true, this.margin});
+  final String? title;
+  final Widget child;
+  final bool pad;
+  final EdgeInsetsGeometry? margin;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    return Container(
+      margin: margin,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(Tk.rLg), border: Border.all(color: t.border), boxShadow: t.shadowSm),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (title != null)
+          Container(
+            constraints: const BoxConstraints(minHeight: 54),
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border))),
+            child: Text(title!, style: display(14.5, weight: 700, color: t.text)),
+          ),
+        Padding(padding: pad ? (title != null ? const EdgeInsets.symmetric(horizontal: 18, vertical: 16) : const EdgeInsets.all(18)) : EdgeInsets.zero, child: child),
+      ]),
+    );
+  }
+}
+
+/// A thin progress bar.
+class Meter extends StatelessWidget {
+  const Meter(this.value, {super.key, this.tone});
+  final num value;
+  final Tone? tone;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    final color = switch (tone) { Tone.bad => t.bad, Tone.warn => t.warn, Tone.ok => t.ok, _ => null };
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(99),
+      child: SizedBox(
+        height: 6,
+        child: Stack(children: [
+          Container(color: t.surface3),
+          FractionallySizedBox(
+            widthFactor: (value / 100).clamp(0, 1).toDouble(),
+            child: Container(decoration: BoxDecoration(color: color, gradient: color == null ? t.meter : null)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// The row of child pills. Hidden when there is only one child.
+class ChildSwitcher extends StatelessWidget {
+  const ChildSwitcher({super.key, required this.kids, required this.selectedId, required this.onPick});
+  final List<Json> kids;
+  final String? selectedId;
+  final void Function(Json kid) onPick;
+  @override
+  Widget build(BuildContext context) {
+    if (kids.length < 2) return const SizedBox.shrink();
+    final t = Tk.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          for (final k in kids)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: GestureDetector(
+                onTap: () => onPick(k),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
+                  decoration: BoxDecoration(
+                    color: k['id'] == selectedId ? t.brand50 : t.surface,
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: k['id'] == selectedId ? t.brand : t.border),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Avatar('${k['firstName']} ${k['lastName']}', size: 28),
+                    const SizedBox(width: 8),
+                    Text('${k['firstName']}', style: inter(13, weight: 600, color: k['id'] == selectedId ? t.brand : t.text, height: 1.2)),
+                    if ('${k['className'] ?? ''}'.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Text('${'${k['className']}'.replaceFirst('Class ', '')}-${k['sectionName'] ?? ''}', style: inter(11.5, color: t.text2, height: 1.2)),
+                    ],
+                  ]),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// A row inside a [CardBox] list (the web app's .m-item), with room for any content.
+class ListRow extends StatelessWidget {
+  const ListRow({super.key, required this.child, this.leading, this.trailing, this.onTap, this.tint, this.top = false});
+  final Widget child;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final Color? tint;
+  final bool top;
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Container(
+          color: tint,
+          constraints: const BoxConstraints(minHeight: 60),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(crossAxisAlignment: top ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 12)],
+            Expanded(child: child),
+            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+          ]),
+        ),
+      );
+}
+
+/// Rows with a line between them.
+class RowList extends StatelessWidget {
+  const RowList(this.rows, {super.key});
+  final List<Widget> rows;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    return Material(
+      color: Colors.transparent,
+      child: Column(children: [
+        for (var i = 0; i < rows.length; i++) ...[if (i > 0) Divider(height: 1, color: t.border), rows[i]],
+      ]),
+    );
+  }
+}
+
+/// Title and small lines under it, in the web app's list-row type.
+class RowText extends StatelessWidget {
+  const RowText(this.title, {super.key, this.lines = const [], this.bold = true, this.titleLines = 3});
+  final String title;
+  final List<String> lines;
+  final bool bold;
+  final int titleLines;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, maxLines: titleLines, overflow: TextOverflow.ellipsis, style: inter(14.5, weight: bold ? 600 : 550, color: t.text, height: 1.35)),
+      for (final l in lines) Text(l, style: inter(12.5, color: t.text2, height: 1.4)),
+    ]);
   }
 }

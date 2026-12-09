@@ -91,7 +91,7 @@ void main() {
     await show(tester, MessagesScreen(api: api, child: server.children.first));
 
     await tester.enterText(find.byType(TextField), 'Namaste');
-    await tester.tap(find.byTooltip('Send'));
+    await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
 
     expect(server.posts.single.$2, {'body': 'Namaste'});
