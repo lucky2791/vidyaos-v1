@@ -2,7 +2,6 @@
 
 The teacher app for Android: attendance, homework, marks entry, timetable, notice to parents, messages with parents, my leave, circulars, notifications. It uses the same API as the web app (`/api/...`). Only the matching role can sign in.
 
-# VidyaOS mobile (Flutter)
 
 
 Screens the school's plan leaves out are hidden.

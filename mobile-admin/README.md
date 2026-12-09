@@ -2,7 +2,6 @@
 
 The school admin and principal app for Android: today's attendance and fees, students, leave approvals for students and staff, circulars (read and publish), notifications. It uses the same API as the web app (`/api/...`). Only the matching role can sign in.
 
-# VidyaOS mobile (Flutter)
 
 
 Screens the school's plan leaves out are hidden.

@@ -2,7 +2,6 @@
 
 The staff app for Android (accountant, counsellor and other non-teaching staff): my leave, payments, circulars, notifications. It uses the same API as the web app (`/api/...`). Only the matching role can sign in.
 
-# VidyaOS mobile (Flutter)
 
 
 Screens the school's plan leaves out are hidden.
