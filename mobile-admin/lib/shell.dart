@@ -28,7 +28,7 @@ const _tabs = [
   _Tab('Home', Icons.home_outlined),
   _Tab('Attendance', Icons.event_available_outlined),
   _Tab('Fees', Icons.currency_rupee_rounded),
-  _Tab('Notices', Icons.campaign_outlined),
+  _Tab('Circulars', Icons.campaign_outlined),
 ];
 
 const _barHeight = 64.0;
@@ -114,7 +114,7 @@ class _ShellState extends State<Shell> {
   void _openFeature(Feature f) {
     if (f.label == 'Attendance') return _goTab(1);
     if (f.label == 'Fees') return _goTab(2);
-    if (f.label == 'Notices') return _goTab(3);
+    if (f.label == 'Circulars') return _goTab(3);
     _open(f.page(api), f.label);
   }
 
@@ -187,7 +187,7 @@ class _TabWatcher extends NavigatorObserver {
   final ValueNotifier<int> active;
   final ValueNotifier<String> label;
 
-  static const _tabLabels = ['Home', 'Attendance', 'Fees', 'Notices'];
+  static const _tabLabels = ['Home', 'Attendance', 'Fees', 'Circulars'];
 
   void _set(Route<dynamic>? r) => WidgetsBinding.instance.addPostFrameCallback((_) {
         final n = r?.settings.name ?? '';
@@ -424,7 +424,7 @@ class _LauncherState extends State<_Launcher> {
     final role = '${(me?['role'] as Map?)?['name'] ?? 'School admin'}';
     final school = (me?['school'] as Map?)?['name'];
 
-    // (label, icon, action, heading). The headings follow the web app: Overview, then the day's work, school and money.
+    // (label, icon, action, heading). The headings use the same names as the web app's menu.
     final items = <(String, IconData, VoidCallback, String)>[
       ('Home', Icons.home_outlined, widget.onHome, 'Overview'),
       ('Notifications', Icons.notifications_none_rounded, widget.onNotifications, 'Overview'),
@@ -519,7 +519,7 @@ class _LauncherState extends State<_Launcher> {
                                             icon: i.$2,
                                             tone: _tones[items.indexOf(i) % _tones.length],
                                             current: widget.current.value == i.$1,
-                                            count: switch (i.$1) { 'Notices' => widget.counts.value.notices, 'Notifications' => widget.counts.value.alerts, _ => 0 },
+                                            count: switch (i.$1) { 'Circulars' => widget.counts.value.notices, 'Notifications' => widget.counts.value.alerts, _ => 0 },
                                             onTap: i.$3,
                                           ),
                                       ],

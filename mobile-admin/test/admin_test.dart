@@ -47,15 +47,15 @@ void main() {
   Widget app(Widget home) => MaterialApp(theme: buildTheme(Tk.light(Tk.defaultBrand)), home: home);
   setUp(posts.clear);
 
-  test('the menu groups screens under plain headings, each name used once', () {
+  test('the menu groups screens under the web menu headings, each name used once', () {
     final byGroup = <String, List<String>>{};
     for (final f in features) {
       (byGroup[f.group] ??= []).add(f.label);
     }
     expect(byGroup, {
-      'Daily work': ['Attendance', 'Leave requests'],
-      'School': ['Students', 'Notices'],
-      'Money': ['Fees'],
+      'Academics': ['Attendance', 'Leave requests', 'Students'],
+      'Fees & Accounts': ['Fees'],
+      'Communication': ['Circulars'],
     });
     final labels = features.map((f) => f.label).toList();
     expect(labels.toSet().length, labels.length);
