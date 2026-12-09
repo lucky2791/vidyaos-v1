@@ -1,8 +1,9 @@
+# VidyaOS teacher app (Flutter)
+
+The teacher app for Android: attendance, homework, marks entry, timetable, notice to parents, messages with parents, my leave, circulars, notifications. It uses the same API as the web app (`/api/...`). Only the matching role can sign in.
+
 # VidyaOS mobile (Flutter)
 
-The parent app for Android. It uses the same API as the web app (`/api/...`).
-
-**Has:** password and OTP sign-in, choosing a school, several children, home, attendance, fees with invoice and receipt PDFs, homework, timetable, leave, results and report cards, messages with the class teacher, pickup pass, school bus, library, ask a teacher, counsellor, practice cards, e-books, house and clubs, career quiz, surveys, scholarship, school store, circulars, notifications, feedback, change password.
 
 Screens the school's plan leaves out are hidden.
 

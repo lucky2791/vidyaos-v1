@@ -1,0 +1,83 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:vidyaos_admin/api.dart';
+import 'package:vidyaos_admin/screens/office.dart';
+import 'package:vidyaos_admin/theme.dart';
+
+http.Response _json(Object body) => http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+
+void main() {
+  final posts = <(String, Object?)>[];
+  final answers = <String, Object>{
+    '/auth/me': {'role': {'key': 'school_admin', 'name': 'School Admin'}, 'user': {'id': 'u1', 'name': 'Rajiv'}, 'school': {'name': 'KVP'}, 'settings': {}},
+    '/leaves': {
+      'items': [
+        {'id': 'l1', 'firstName': 'Aarav', 'lastName': 'Singh', 'sectionLabel': '5-A', 'fromDate': '2026-12-10', 'toDate': '2026-12-11', 'reason': 'Fever', 'status': 'pending'},
+      ],
+    },
+    '/hr/leaves': [],
+    '/dashboard': {
+      'today': '2026-12-09',
+      'fees': {'collectedTodayPaise': 150000, 'collectedMonthPaise': 900000, 'outstandingPaise': 5000000, 'overduePaise': 120000, 'monthly': [], 'recent': [], 'defaulters': []},
+    },
+  };
+
+  Future<Api> api(String role) async {
+    final store = MemoryStore()..values.addAll({'vos.server': 'http://t.test', 'vos.token': 't', 'vos.refresh': 'r'});
+    final a = Api(store, server: 'http://t.test', client: MockClient((r) async {
+      final path = r.url.path.replaceFirst('/api', '');
+      if (r.method == 'POST') {
+        posts.add((path, jsonDecode(r.body)));
+        return _json({'ok': true});
+      }
+      if (path == '/auth/me') return _json({...(answers['/auth/me']! as Map), 'role': {'key': role}});
+      final body = answers[path];
+      return body == null ? http.Response('{"error":{"message":"none"}}', 404) : _json(body);
+    }));
+    await a.restore();
+    await a.loadMe();
+    return a;
+  }
+
+  Widget app(Widget home) => MaterialApp(theme: buildTheme(Tk.light(Tk.defaultBrand)), home: home);
+  setUp(posts.clear);
+
+  testWidgets('a student leave is approved with a note', (tester) async {
+    tester.view.physicalSize = const Size(412 * 3, 892 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app(ApprovalsScreen(api: await api('school_admin'))));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Aarav Singh'), findsOneWidget);
+    await tester.tap(find.text('Approve'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Get well soon');
+    await tester.tap(find.text('Approve').last);
+    await tester.pumpAndSettle();
+    expect(posts.single.$1, '/leaves/l1/decide');
+    expect(posts.single.$2, {'decision': 'approved', 'note': 'Get well soon'});
+  });
+
+  testWidgets('the fees screen shows the money figures', (tester) async {
+    tester.view.physicalSize = const Size(412 * 3, 892 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app(FeesScreen(api: await api('principal'))));
+    await tester.pumpAndSettle();
+    expect(find.text('Collected today'), findsOneWidget);
+    expect(find.textContaining('1,500'), findsWidgets);
+  });
+
+  test('a teacher account is refused by the admin app', () async {
+    final a = await api('school_admin');
+    expect(a.me, isNotNull);
+    final store = MemoryStore()..values.addAll({'vos.server': 'http://t.test', 'vos.token': 't'});
+    final t = Api(store, server: 'http://t.test', client: MockClient((r) async => _json({'role': {'key': 'teacher'}})));
+    await t.restore();
+    expect(t.loadMe(), throwsA(isA<ApiException>()));
+  });
+}
