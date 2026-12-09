@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../theme.dart';
 import '../ui.dart';
 
 class MessagesScreen extends StatefulWidget {
@@ -351,16 +352,16 @@ const _areas = {
   'Safety': 'safety', 'Fees': 'fees', 'Something else': 'other',
 };
 
-class FeedbackScreen extends StatefulWidget {
-  const FeedbackScreen({super.key, required this.api, required this.child});
+class FeedbackCard extends StatefulWidget {
+  const FeedbackCard({super.key, required this.api, required this.child});
   final Api api;
   final Json child;
 
   @override
-  State<FeedbackScreen> createState() => _FeedbackScreenState();
+  State<FeedbackCard> createState() => _FeedbackCardState();
 }
 
-class _FeedbackScreenState extends State<FeedbackScreen> {
+class _FeedbackCardState extends State<FeedbackCard> {
   final _body = TextEditingController();
   String _area = _areas.keys.first;
   int _rating = 0;
@@ -395,30 +396,67 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('How are we doing?')),
-        body: SafeArea(
-          child: ListView(padding: const EdgeInsets.all(16), children: [
-            Wrap(spacing: 8, children: [
-              for (final a in _areas.keys) ChoiceChip(label: Text(a), selected: _area == a, onSelected: (_) => setState(() => _area = a)),
-            ]),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    return Surface(
+      padding: EdgeInsets.zero,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          constraints: const BoxConstraints(minHeight: 54),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          alignment: Alignment.centerLeft,
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border))),
+          child: Text('How are we doing?', style: display(14.5, weight: 700, color: t.text)),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            DropdownButtonFormField<String>(
+              initialValue: _area,
+              isExpanded: true,
+              icon: Icon(Icons.keyboard_arrow_down_rounded, color: t.text3),
+              style: inter(16, color: t.text),
+              items: [for (final a in _areas.keys) DropdownMenuItem(value: a, child: Text(a))],
+              onChanged: (v) => setState(() => _area = v ?? _area),
+            ),
+            const SizedBox(height: 8),
+            Row(children: [
               for (var i = 1; i <= 5; i++)
                 IconButton(
                   tooltip: '$i of 5',
-                  iconSize: 36,
-                  icon: Icon(i <= _rating ? Icons.star : Icons.star_border),
+                  iconSize: 24,
+                  icon: Icon(i <= _rating ? Icons.star_rounded : Icons.star_outline_rounded, color: i <= _rating ? t.brand : t.text2),
                   onPressed: () => setState(() => _rating = i),
                 ),
             ]),
             TextField(
               controller: _body,
+              minLines: 2,
               maxLines: 3,
               maxLength: 500,
-              decoration: const InputDecoration(labelText: 'Anything to add? (optional)'),
+              style: inter(16, color: t.text),
+              decoration: const InputDecoration(hintText: 'Anything to add? (optional)', counterText: ''),
             ),
+            const SizedBox(height: 8),
             FilledButton(onPressed: _rating == 0 || _busy ? null : _send, child: const Text('Send')),
           ]),
         ),
+      ]),
+    );
+  }
+}
+
+class FeedbackScreen extends StatelessWidget {
+  const FeedbackScreen({super.key, required this.api, required this.child});
+  final Api api;
+  final Json child;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: Tk.of(context).bg,
+        body: Column(children: [
+          const PageHeader(title: 'How are we doing?'),
+          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 40), children: [FeedbackCard(api: api, child: child)])),
+        ]),
       );
 }

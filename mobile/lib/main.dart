@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
-import 'screens/home.dart';
 import 'screens/login.dart';
+import 'shell.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -12,6 +13,7 @@ Future<void> main() async {
   } catch (_) {
     // A damaged key store must not stop the app: sign in again.
   }
+  await restoreTheme(api.store);
   runApp(VidyaApp(api: api));
 }
 
@@ -35,22 +37,23 @@ class _VidyaAppState extends State<VidyaApp> {
 
   void _signedOut() {
     _nav.currentState?.popUntil((r) => r.isFirst);
+    brandColor.value = Tk.defaultBrand;
     if (mounted) setState(() => _in = false);
   }
 
-  ThemeData _theme(Brightness b) => ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2D5BFF), brightness: b),
-        useMaterial3: true,
-      );
-
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'VidyaOS',
-        navigatorKey: _nav,
-        theme: _theme(Brightness.light),
-        darkTheme: _theme(Brightness.dark),
-        home: _in
-            ? HomeScreen(api: widget.api, onSignedOut: _signedOut)
-            : LoginScreen(api: widget.api, onSignedIn: () => setState(() => _in = true)),
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([brandColor, themeMode]),
+        builder: (context, _) => MaterialApp(
+          title: 'VidyaOS',
+          debugShowCheckedModeBanner: false,
+          navigatorKey: _nav,
+          themeMode: themeMode.value,
+          theme: buildTheme(Tk.light(brandColor.value)),
+          darkTheme: buildTheme(Tk.night(brandColor.value)),
+          home: _in
+              ? Shell(api: widget.api, onSignedOut: _signedOut)
+              : LoginScreen(api: widget.api, onSignedIn: () => setState(() => _in = true)),
+        ),
       );
 }

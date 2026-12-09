@@ -70,6 +70,15 @@ class Api {
   /// Profile from /auth/me; set once the person is signed in as a parent.
   Json? me;
 
+  /// The child shown on the home screen and used by the tabs.
+  String? activeChildId;
+
+  Json? get activeChild {
+    final kids = children;
+    if (kids.isEmpty) return null;
+    return kids.firstWhere((k) => k['id'] == activeChildId, orElse: () => kids.first);
+  }
+
   /// Called when the sign-in ends by itself (expired or revoked).
   void Function()? onSignedOut;
 

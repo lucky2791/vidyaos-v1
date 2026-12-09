@@ -4,6 +4,7 @@ import 'package:vidyaos_mobile/screens/contact.dart';
 import 'package:vidyaos_mobile/screens/extras.dart';
 import 'package:vidyaos_mobile/screens/home.dart';
 import 'package:vidyaos_mobile/screens/school.dart';
+import 'package:vidyaos_mobile/theme.dart';
 
 import 'fake_server.dart';
 
@@ -15,7 +16,7 @@ void phone(WidgetTester tester) {
 }
 
 Future<void> show(WidgetTester tester, Widget screen) async {
-  await tester.pumpWidget(MaterialApp(home: screen));
+  await tester.pumpWidget(MaterialApp(theme: buildTheme(Tk.light(Tk.defaultBrand)), home: screen));
   await tester.pumpAndSettle();
 }
 
@@ -28,8 +29,9 @@ void main() {
     await show(tester, HomeScreen(api: api, onSignedOut: () {}));
 
     expect(find.textContaining(server.children.first['firstName'] as String), findsWidgets);
-    for (final f in features.where((f) => api.hasModule(f.module))) {
-      expect(find.text(f.label), findsWidgets, reason: f.label);
+    // The quick links; every other screen is in the menu.
+    for (final label in ['Attendance', 'Fees', 'Leave', 'Ask teacher', 'Latest from school']) {
+      expect(find.text(label), findsWidgets, reason: label);
     }
   });
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
 import 'api.dart';
+import 'theme.dart';
 
 // ── Values from the server ────────────────────────────────────────────────
 
@@ -42,14 +43,138 @@ String dateTime(dynamic v) {
 String isoDay(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+/// "5m ago", "2h ago", "3d ago", then the date.
+String timeAgo(dynamic v) {
+  final d = DateTime.tryParse('${v ?? ''}');
+  if (d == null) return '—';
+  final s = DateTime.now().difference(d).inSeconds;
+  if (s < 60) return 'just now';
+  if (s < 3600) return '${s ~/ 60}m ago';
+  if (s < 86400) return '${s ~/ 3600}h ago';
+  if (s < 7 * 86400) return '${s ~/ 86400}d ago';
+  return date(v);
+}
+
+const _longMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/// "Tuesday, 9 December 2026".
+String longDate(dynamic v) {
+  final d = DateTime.tryParse('${v ?? ''}');
+  return d == null ? '' : '${_days[d.weekday - 1]}, ${d.day} ${_longMonths[d.month - 1]} ${d.year}';
+}
+
+String initialsOf(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  final a = parts.first.characters.first;
+  final b = parts.length > 1 ? parts.last.characters.first : '';
+  return (a + b).toUpperCase();
+}
+
+// ── Small parts (the web app's .avatar, .badge, .m-icon, .card …) ────────
+
+class Avatar extends StatelessWidget {
+  const Avatar(this.name, {super.key, this.size = 36});
+  final String name;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [t.brand50, t.brand100]),
+        border: Border.all(color: t.brand.withValues(alpha: 0.14)),
+      ),
+      child: Text(initialsOf(name), style: display(size * 0.34, weight: 700, color: t.brand, spacing: 0.4, height: 1)),
+    );
+  }
+}
+
+/// The rounded square that carries an icon in lists.
+class IconBox extends StatelessWidget {
+  const IconBox(this.icon, {super.key, this.size = 38, this.color, this.bg});
+  final IconData icon;
+  final double size;
+  final Color? color, bg;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: bg ?? t.brand50, borderRadius: BorderRadius.circular(11)),
+      child: Icon(icon, size: 20, color: color ?? t.brand),
+    );
+  }
+}
+
+class Surface extends StatelessWidget {
+  const Surface({super.key, required this.child, this.padding = const EdgeInsets.all(18), this.margin});
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? margin;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    return Container(
+      margin: margin,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(Tk.rLg),
+        border: Border.all(color: t.border),
+        boxShadow: t.shadowSm,
+      ),
+      child: child,
+    );
+  }
+}
+
 // ── Pages ────────────────────────────────────────────────────────────────
 
 typedef Reload = Future<void> Function();
 
+/// The page header the web app shows on a phone: back arrow, big title, actions.
+class PageHeader extends StatelessWidget {
+  const PageHeader({super.key, required this.title, this.actions, this.scrolled = false, this.topInset = true});
+  final String title;
+  final List<Widget>? actions;
+  final bool scrolled;
+  final bool topInset;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    final canPop = Navigator.of(context).canPop();
+    return Container(
+      padding: EdgeInsets.fromLTRB(canPop ? 8 : 16, (topInset ? MediaQuery.paddingOf(context).top : 0) + 10, 16, 10),
+      decoration: BoxDecoration(color: t.bg, border: Border(bottom: BorderSide(color: scrolled ? t.border : Colors.transparent))),
+      child: Row(children: [
+        if (canPop)
+          IconButton(
+            tooltip: 'Back',
+            icon: Icon(Icons.arrow_back_rounded, color: t.text2),
+            onPressed: () => Navigator.maybePop(context),
+          ),
+        Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: display(20, weight: 800, color: t.text, spacing: -0.5))),
+        ...?actions,
+      ]),
+    );
+  }
+}
+
 /// A screen that loads something, with pull-to-refresh and a retry on failure.
 class LoadPage<T> extends StatefulWidget {
-  const LoadPage({super.key, required this.title, required this.load, required this.children, this.actions, this.footer});
+  const LoadPage({super.key, required this.title, required this.load, required this.children, this.actions, this.footer, this.above, this.sub});
   final String title;
+
+  /// Shown over the header (the home screen's school name) and under it (the date).
+  final Widget? above;
+  final String? sub;
   final Future<T> Function() load;
   final List<Widget> Function(BuildContext context, T data, Reload reload) children;
   final List<Widget>? actions;
@@ -65,6 +190,7 @@ class _LoadPageState<T> extends State<LoadPage<T>> {
   T? _data;
   bool _loaded = false;
   Object? _error;
+  bool _scrolled = false;
 
   @override
   void initState() {
@@ -86,46 +212,113 @@ class _LoadPageState<T> extends State<LoadPage<T>> {
     }
   }
 
+  /// Runs of [Item] become one rounded list, like the web app's .m-list.
+  List<Widget> _grouped(List<Widget> kids) {
+    final out = <Widget>[];
+    var run = <Item>[];
+    void flush() {
+      if (run.isNotEmpty) out.add(ItemList(run));
+      run = <Item>[];
+    }
+
+    for (final k in kids) {
+      if (k is Item) {
+        run.add(k);
+      } else {
+        flush();
+        out.add(k);
+      }
+    }
+    flush();
+    return out;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final t = Tk.of(context);
     final Widget body;
     if (_loaded) {
       body = RefreshIndicator(
+        color: t.brand,
         onRefresh: _reload,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: widget.children(context, _data as T, _reload),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            final s = n.metrics.pixels > 4;
+            if (n.depth == 0 && s != _scrolled) setState(() => _scrolled = s);
+            return false;
+          },
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              if (widget.sub != null) Padding(padding: const EdgeInsets.fromLTRB(2, 0, 2, 12), child: Text(widget.sub!, style: inter(12.5, color: t.text2, height: 1.4))),
+              ..._grouped(widget.children(context, _data as T, _reload)),
+            ],
+          ),
         ),
       );
     } else if (_error != null) {
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('$_error', textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            FilledButton.tonal(
-              onPressed: () {
-                setState(() => _error = null);
-                _reload();
-              },
-              child: const Text('Try again'),
-            ),
-          ]),
+      body = ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
+        Note('$_error', tone: Tone.bad),
+        const SizedBox(height: 12),
+        OutlinedButton(
+          onPressed: () {
+            setState(() => _error = null);
+            _reload();
+          },
+          child: const Text('Try again'),
         ),
-      );
+      ]);
     } else {
-      body = const Center(child: CircularProgressIndicator());
+      body = const _Skeletons();
     }
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title), actions: widget.actions),
-      body: SafeArea(
-        child: Column(children: [
-          Expanded(child: body),
-          if (_loaded && widget.footer != null) widget.footer!(_reload),
-        ]),
-      ),
+      backgroundColor: t.bg,
+      body: Column(children: [
+        if (widget.above != null) widget.above!,
+        PageHeader(title: widget.title, actions: widget.actions, scrolled: _scrolled, topInset: widget.above == null),
+        Expanded(child: body),
+        if (_loaded && widget.footer != null) widget.footer!(_reload),
+      ]),
+    );
+  }
+}
+
+/// Grey shimmering blocks while a page loads.
+class _Skeletons extends StatefulWidget {
+  const _Skeletons();
+  @override
+  State<_Skeletons> createState() => _SkeletonsState();
+}
+
+class _SkeletonsState extends State<_Skeletons> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300))..repeat();
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    Widget block(double h, double r) => AnimatedBuilder(
+          animation: _c,
+          builder: (_, __) => Container(
+            height: h,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(r),
+              gradient: LinearGradient(
+                begin: Alignment(-2 + _c.value * 4, 0),
+                end: Alignment(-1 + _c.value * 4, 0),
+                colors: [t.surface3, t.surface2, t.surface3],
+              ),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Column(children: [block(150, 22), const SizedBox(height: 12), block(80, 16), const SizedBox(height: 12), block(140, 16)]),
     );
   }
 }
@@ -134,34 +327,82 @@ class Empty extends StatelessWidget {
   const Empty(this.text, {super.key});
   final String text;
   @override
-  Widget build(BuildContext context) =>
-      Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(text, textAlign: TextAlign.center)));
-}
-
-class Heading extends StatelessWidget {
-  const Heading(this.text, {super.key});
-  final String text;
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
-        child: Text(text, style: Theme.of(context).textTheme.titleSmall),
-      );
-}
-
-class Note extends StatelessWidget {
-  const Note(this.text, {super.key, this.warn = false});
-  final String text;
-  final bool warn;
-  @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    return Card(
-      color: warn ? c.errorContainer : c.secondaryContainer,
-      child: Padding(padding: const EdgeInsets.all(12), child: Text(text)),
+    final t = Tk.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+      child: Column(children: [
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(color: t.surface3, borderRadius: BorderRadius.circular(14)),
+          child: Icon(Icons.inbox_outlined, size: 24, color: t.text3),
+        ),
+        const SizedBox(height: 10),
+        Text(text, textAlign: TextAlign.center, style: inter(13.75, color: t.text2)),
+      ]),
     );
   }
 }
 
+/// A section title, like the web app's .m-section-title.
+class Heading extends StatelessWidget {
+  const Heading(this.text, {super.key, this.trailing});
+  final String text;
+  final Widget? trailing;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
+      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Expanded(child: Text(text, style: inter(13, weight: 650, color: t.text2, height: 1.4))),
+        if (trailing != null) trailing!,
+      ]),
+    );
+  }
+}
+
+/// A message box. [tone] is info, ok, warn or bad.
+class Note extends StatelessWidget {
+  const Note(this.text, {super.key, this.warn = false, this.tone, this.title});
+  final String text;
+  final bool warn;
+  final Tone? tone;
+  final String? title;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    final which = tone ?? (warn ? Tone.warn : Tone.plain);
+    final (fg, bg, ic) = switch (which) {
+      Tone.ok => (t.ok, t.okBg, Icons.check_circle_outline),
+      Tone.warn => (t.warn, t.warnBg, Icons.warning_amber_rounded),
+      Tone.bad => (t.bad, t.badBg, Icons.error_outline),
+      Tone.plain => (t.info, t.infoBg, Icons.info_outline),
+    };
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.all(14).copyWith(top: 12, bottom: 12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(Tk.r),
+        border: Border.all(color: Color.lerp(bg, fg, 0.2)!),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: const EdgeInsets.only(top: 1), child: Icon(ic, size: 18, color: fg)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (title != null) Text(title!, style: inter(13.5, weight: 700, color: t.text, height: 1.4)),
+            Text(text, style: inter(13.5, color: t.text, height: 1.45)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// One row of a list. Runs of rows are drawn together in a single rounded box.
 class Item extends StatelessWidget {
   const Item({super.key, required this.title, this.subtitle, this.leading, this.trailing, this.onTap});
   final String title;
@@ -169,55 +410,129 @@ class Item extends StatelessWidget {
   final Widget? leading;
   final Widget? trailing;
   final VoidCallback? onTap;
+
   @override
-  Widget build(BuildContext context) => Card(
-        child: ListTile(
-          leading: leading,
-          title: Text(title),
-          subtitle: subtitle == null || subtitle!.isEmpty ? null : Text(subtitle!),
-          trailing: trailing,
-          onTap: onTap,
+  Widget build(BuildContext context) => ItemList([this]);
+
+  Widget _row(BuildContext context) {
+    final t = Tk.of(context);
+    final lead = leading is Icon ? IconBox((leading as Icon).icon!, color: (leading as Icon).color) : leading;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 60),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(children: [
+            if (lead != null) ...[lead, const SizedBox(width: 12)],
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: inter(14.5, weight: 600, color: t.text, height: 1.35)),
+                if (subtitle != null && subtitle!.isNotEmpty) Text(subtitle!, style: inter(12.5, color: t.text2, height: 1.4)),
+              ]),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+            if (trailing == null && onTap != null) Icon(Icons.chevron_right_rounded, size: 18, color: t.text3),
+          ]),
         ),
-      );
+      ),
+    );
+  }
+}
+
+class ItemList extends StatelessWidget {
+  const ItemList(this.items, {super.key});
+  final List<Item> items;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(Tk.rLg),
+        border: Border.all(color: t.border),
+        boxShadow: t.shadowSm,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Column(children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: t.border),
+            items[i]._row(context),
+          ],
+        ]),
+      ),
+    );
+  }
 }
 
 enum Tone { ok, warn, bad, plain }
 
+/// A small coloured pill, like the web app's .badge.
 class Tag extends StatelessWidget {
   const Tag(this.text, {super.key, this.tone = Tone.plain});
   final String text;
   final Tone tone;
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final color = switch (tone) {
-      Tone.ok => dark ? Colors.green.shade300 : Colors.green.shade800,
-      Tone.warn => dark ? Colors.orange.shade300 : Colors.orange.shade900,
-      Tone.bad => Theme.of(context).colorScheme.error,
-      Tone.plain => Theme.of(context).colorScheme.onSurfaceVariant,
+    final t = Tk.of(context);
+    final (fg, bg) = switch (tone) {
+      Tone.ok => (t.ok, t.okBg),
+      Tone.warn => (t.warn, t.warnBg),
+      Tone.bad => (t.bad, t.badBg),
+      Tone.plain => (t.text2, t.surface3),
     };
-    return Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w600));
+    return Container(
+      height: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 9),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: fg.withValues(alpha: 0.14)),
+      ),
+      // A row, so the pill is as wide as its text even where the space is unbounded.
+      child: Row(mainAxisSize: MainAxisSize.min, children: [Text(text, style: inter(11.5, weight: 600, color: fg, height: 1))]),
+    );
   }
 }
 
+/// Total tiles, like the web app's .m-kpis.
 class Stats extends StatelessWidget {
   const Stats(this.items, {super.key});
   final List<(String, String)> items;
   @override
-  Widget build(BuildContext context) => Row(children: [
-        for (final (label, value) in items)
-          Expanded(
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(children: [
-                  FittedBox(child: Text(value, style: Theme.of(context).textTheme.titleLarge)),
-                  Text(label, style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.center),
-                ]),
-              ),
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    Widget tile((String, String) s) => Surface(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(s.$2, maxLines: 1, style: display(21, weight: 750, color: t.text, spacing: -0.4, height: 1.2)
+                  .copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
             ),
-          ),
-      ]);
+            const SizedBox(height: 2),
+            Text(s.$1, style: inter(12, weight: 550, color: t.text2, height: 1.35)),
+          ]),
+        );
+    final cols = items.length >= 3 ? 2 : items.length;
+    final lines = <Widget>[];
+    for (var i = 0; i < items.length; i += cols) {
+      final part = items.skip(i).take(cols).toList();
+      lines.add(Padding(
+        padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
+        child: Row(children: [
+          for (var j = 0; j < cols; j++) ...[
+            if (j > 0) const SizedBox(width: 10),
+            Expanded(child: j < part.length ? tile(part[j]) : const SizedBox()),
+          ],
+        ]),
+      ));
+    }
+    return Padding(padding: const EdgeInsets.only(bottom: 4), child: Column(children: lines));
+  }
 }
 
 // ── Actions ──────────────────────────────────────────────────────────────
@@ -318,13 +633,14 @@ class _FormPageState extends State<_FormPage> {
     }
   }
 
-  Widget _field(Field f) {
+  Widget _input(Field f) {
     final c = _text[f.key]!;
     if (f.options != null) {
       return DropdownButtonFormField<String>(
         initialValue: c.text.isEmpty ? null : c.text,
         isExpanded: true,
-        decoration: InputDecoration(labelText: f.label),
+        icon: Icon(Icons.keyboard_arrow_down_rounded, color: Tk.of(context).text3),
+        style: inter(16, color: Tk.of(context).text),
         items: [for (final o in f.options!) DropdownMenuItem(value: o, child: Text(o))],
         onChanged: (v) => c.text = v ?? '',
       );
@@ -335,7 +651,8 @@ class _FormPageState extends State<_FormPage> {
       readOnly: f.isDate,
       minLines: f.lines,
       maxLines: f.lines,
-      decoration: InputDecoration(labelText: f.label, suffixIcon: f.isDate ? const Icon(Icons.event) : null),
+      style: inter(16, color: Tk.of(context).text),
+      decoration: InputDecoration(suffixIcon: f.isDate ? const Icon(Icons.event) : null),
       onTap: !f.isDate
           ? null
           : () async {
@@ -352,18 +669,105 @@ class _FormPageState extends State<_FormPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(widget.title)),
-        body: SafeArea(
-          child: ListView(padding: const EdgeInsets.all(16), children: [
-            for (final f in widget.fields) Padding(padding: const EdgeInsets.only(bottom: 12), child: _field(f)),
-            if (_error != null)
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    return Scaffold(
+      backgroundColor: t.bg,
+      body: Column(children: [
+        PageHeader(title: widget.title),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+            for (final f in widget.fields)
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(f.label, style: inter(12.5, weight: 600, color: t.text, height: 1.3))),
+                  _input(f),
+                ]),
               ),
+            if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Note(_error!, tone: Tone.bad)),
             FilledButton(onPressed: _busy ? null : _submit, child: Text(widget.action)),
           ]),
         ),
-      );
+      ]),
+    );
+  }
+}
+
+// ── Controls used by sign-in ─────────────────────────────────────────────
+
+/// Two or three choices in a grey track (the web app's .seg).
+class Segmented extends StatelessWidget {
+  const Segmented({super.key, required this.value, required this.labels, required this.onChanged, this.icons});
+  final int value;
+  final List<String> labels;
+  final List<IconData>? icons;
+  final void Function(int) onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tk.of(context);
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: t.surface3, borderRadius: BorderRadius.circular(10)),
+      child: Row(children: [
+        for (var i = 0; i < labels.length; i++)
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onChanged(i),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: value == i ? t.surface : Colors.transparent,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: value == i ? t.border : Colors.transparent),
+                  boxShadow: value == i ? t.shadowSm : null,
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (icons != null) ...[Icon(icons![i], size: 14, color: value == i ? t.text : t.text2), const SizedBox(width: 4)],
+                  Text(labels[i], style: inter(12.5, weight: 600, color: value == i ? t.text : t.text2, height: 1.2)),
+                ]),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// The blue-to-violet sign-in button of the web app.
+class GradientButton extends StatelessWidget {
+  const GradientButton({super.key, required this.label, required this.onPressed, this.busy = false});
+  final String label;
+  final VoidCallback? onPressed;
+  final bool busy;
+  @override
+  Widget build(BuildContext context) {
+    final off = onPressed == null;
+    return Opacity(
+      opacity: off ? 0.5 : 1,
+      child: Container(
+        height: 46,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          gradient: const LinearGradient(colors: [Color(0xFF1E63F0), Color(0xFF4F46E5), Color(0xFF7C3AED)], stops: [0, 0.5, 1]),
+          boxShadow: const [BoxShadow(color: Color(0xB34F46E5), blurRadius: 24, spreadRadius: -10, offset: Offset(0, 12))],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: busy ? null : onPressed,
+            child: Center(
+              child: busy
+                  ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : Text(label, style: inter(15.5, weight: 560, color: Colors.white, height: 1.2)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
