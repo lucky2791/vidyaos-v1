@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vidyaos_mobile/screens/login.dart';
-import 'package:vidyaos_mobile/shell.dart';
-import 'package:vidyaos_mobile/theme.dart';
+import 'package:vidyaos_parent/screens/login.dart';
+import 'package:vidyaos_parent/shell.dart';
+import 'package:vidyaos_parent/theme.dart';
 
 import 'fake_server.dart';
 

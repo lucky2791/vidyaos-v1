@@ -1,4 +1,4 @@
-# VidyaOS mobile (Flutter)
+# VidyaOS parent app (Flutter)
 
 The parent app for Android. It uses the same API as the web app (`/api/...`).
 
@@ -11,7 +11,7 @@ Screens the school's plan leaves out are hidden.
 Needs the Flutter SDK, JDK 17 and the Android SDK.
 
 ```powershell
-cd mobile
+cd mobile-parent
 flutter pub get
 flutter analyze
 flutter test

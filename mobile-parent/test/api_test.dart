@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
-import 'package:vidyaos_mobile/api.dart';
-import 'package:vidyaos_mobile/ui.dart';
+import 'package:vidyaos_parent/api.dart';
+import 'package:vidyaos_parent/ui.dart';
 
 import 'fake_server.dart';
 

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:vidyaos_mobile/api.dart';
+import 'package:vidyaos_parent/api.dart';
 
 /// Answers like the demo server did when test/fixtures/api.json was captured.
 class FakeServer {

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vidyaos_mobile/screens/contact.dart';
-import 'package:vidyaos_mobile/screens/extras.dart';
-import 'package:vidyaos_mobile/screens/home.dart';
-import 'package:vidyaos_mobile/screens/school.dart';
-import 'package:vidyaos_mobile/theme.dart';
+import 'package:vidyaos_parent/screens/contact.dart';
+import 'package:vidyaos_parent/screens/extras.dart';
+import 'package:vidyaos_parent/screens/home.dart';
+import 'package:vidyaos_parent/screens/school.dart';
+import 'package:vidyaos_parent/theme.dart';
 
 import 'fake_server.dart';
 
