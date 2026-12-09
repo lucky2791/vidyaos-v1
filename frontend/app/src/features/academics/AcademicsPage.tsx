@@ -38,7 +38,8 @@ function useSaver() {
 function Classes() {
   const { can } = useAuth();
   const q = useClasses();
-  const teachers = useApi<any>(['users', 'all-staff'], '/users', { pageSize: 200, status: 'active' });
+  // Only people who may list staff can pick a class teacher; others would get a 403.
+  const teachers = useApi<any>(['users', 'all-staff'], '/users', { pageSize: 200, status: 'active' }, { enabled: can('users.read') });
   const confirm = useConfirm();
   const s = useSaver();
   const [cls, setCls] = useState<Partial<ClassLite> | null>(null);
