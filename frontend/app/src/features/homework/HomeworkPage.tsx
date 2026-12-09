@@ -9,6 +9,8 @@ import { fmtDate, todayLocal } from '@/lib/format';
 import { Alert, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Pager, Select, SkeletonList, Textarea, errorMessage, useConfirm, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
 import { ChildSwitcher, useChild } from '../parent/common';
+import { useClasses } from '../shared';
+import { SubjectField } from '../master/SubjectField';
 
 interface Homework { id: string; subject: string; title: string; details: string; dueDate: string; createdBy: string | null; author: string | null; sectionLabel: string }
 type SectionOption = { id: string; label: string };
@@ -116,6 +118,7 @@ function HomeworkForm({ sections, initialSection, onClose }: { sections: Section
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const sectionId = f.sectionId || sections[0]?.id || '';
+  const classId = useClasses().data?.find((c) => c.sections.some((s) => s.id === sectionId))?.id;
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null);
     try {
@@ -133,7 +136,7 @@ function HomeworkForm({ sections, initialSection, onClose }: { sections: Section
         {sections.length === 0 && <Alert tone="info">No section is assigned to you. Ask the school admin to add you to the timetable.</Alert>}
         <div className="form-grid">
           <Field label="Class" htmlFor="h-sec"><Select id="h-sec" value={sectionId} onChange={(e) => setF({ ...f, sectionId: e.target.value })}>{sections.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</Select></Field>
-          <Field label="Subject" htmlFor="h-sub"><Input id="h-sub" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} required maxLength={40} placeholder="e.g. Mathematics" /></Field>
+          <Field label="Subject" htmlFor="h-sub"><SubjectField id="h-sub" classId={classId} value={f.subject} onChange={(subject) => setF((now) => ({ ...now, subject }))} placeholder="e.g. Mathematics" /></Field>
         </div>
         <Field label="Title" htmlFor="h-title"><Input id="h-title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required minLength={3} maxLength={140} placeholder="e.g. Exercise 7.2, questions 1 to 10" /></Field>
         <Field label="Details (optional)" htmlFor="h-det"><Textarea id="h-det" value={f.details} onChange={(e) => setF({ ...f, details: e.target.value })} rows={4} maxLength={4000} /></Field>

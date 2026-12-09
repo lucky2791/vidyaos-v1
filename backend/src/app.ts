@@ -80,6 +80,8 @@ import { lifecycleRoutes } from './modules/students/lifecycle.routes.js';
 import { controlsRoutes } from './modules/accounts/controls.routes.js';
 import { teacherRoutes } from './modules/teachers/teacher.routes.js';
 import { platformAccountsRoutes } from './modules/platform/accounts.routes.js';
+import { subjectRoutes } from './modules/academics/subjects.routes.js';
+import { cardRoutes } from './modules/cards/cards.routes.js';
 import { biometricRoutes } from './modules/biometric/biometric.routes.js';
 import { iclockRoutes } from './modules/biometric/iclock.routes.js';
 
@@ -115,6 +117,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
     if (req.url.startsWith('/api/') && !reply.getHeader('cache-control')) reply.header('Cache-Control', 'no-store');
     // A running bus sends its position every few seconds; no cached summary depends on it.
     const changes = req.method !== 'GET' && !req.routeOptions.url?.endsWith('/location');
+    if (changes && reply.statusCode < 400) signedIn.clear();
     if (changes && reply.statusCode < 400 && req.auth?.schoolId) cache.clear(req.auth.schoolId);
     return payload;
   });
@@ -148,6 +151,27 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
 
   // ── Authentication: verify JWT, then load the current user fresh from the DB ──
   app.decorateRequest('auth', null as unknown as AuthContext);
+  const lookup = (userId: string) => db.system((tx) => orm(tx).select({
+    id: users.id, schoolId: users.schoolId, name: users.name, status: users.status, isPlatformAdmin: users.isPlatformAdmin, totpEnabledAt: users.totpEnabledAt,
+    paidUntil: schools.paidUntil, excludedModules: plans.excludedModules, disabledModules: schools.disabledModules, roleKey: roles.key,
+    permissions: sql<string[]>`coalesce(${roles.permissions}, '{}')`, schoolStatus: schools.status,
+  }).from(users)
+    .leftJoin(roles, eq(roles.id, users.roleId))
+    .leftJoin(schools, eq(schools.id, users.schoolId))
+    .leftJoin(plans, eq(plans.key, schools.plan))
+    .where(eq(users.id, userId)));
+  // Off by default. A change made through this server clears it, so only changes made elsewhere wait.
+  const signedIn = new Map<string, { until: number; row: Awaited<ReturnType<typeof lookup>>[number] | undefined }>();
+  const signedInFor = async (userId: string) => {
+    const hit = signedIn.get(userId);
+    if (hit && hit.until > Date.now()) return hit.row;
+    const [row] = await lookup(userId);
+    if (config.AUTH_CACHE_SECONDS > 0) {
+      if (signedIn.size > 2000) signedIn.clear();
+      signedIn.set(userId, { until: Date.now() + config.AUTH_CACHE_SECONDS * 1000, row });
+    }
+    return row;
+  };
   app.decorate('authenticate', async (req) => {
     let payload: { sub?: string; purpose?: string };
     try {
@@ -158,15 +182,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
     // A ticket for the second sign-in step is not an access token.
     if (!payload.sub || payload.purpose) throw unauthorized();
     const userId = payload.sub;
-    const [row] = await db.system((tx) => orm(tx).select({
-      id: users.id, schoolId: users.schoolId, name: users.name, status: users.status, isPlatformAdmin: users.isPlatformAdmin, totpEnabledAt: users.totpEnabledAt,
-      paidUntil: schools.paidUntil, excludedModules: plans.excludedModules, disabledModules: schools.disabledModules, roleKey: roles.key,
-      permissions: sql<string[]>`coalesce(${roles.permissions}, '{}')`, schoolStatus: schools.status,
-    }).from(users)
-      .leftJoin(roles, eq(roles.id, users.roleId))
-      .leftJoin(schools, eq(schools.id, users.schoolId))
-      .leftJoin(plans, eq(plans.key, schools.plan))
-      .where(eq(users.id, userId)));
+    const row = await signedInFor(userId);
     if (!row || row.status !== 'active') throw unauthorized('Your account is disabled.');
     if (row.schoolId && row.schoolStatus !== 'active') throw new AppError(403, 'SCHOOL_SUSPENDED', 'This school account is suspended.');
     if (config.REQUIRE_PLATFORM_2FA && row.isPlatformAdmin && !row.totpEnabledAt && !req.url.startsWith('/api/auth/')) {
@@ -235,7 +251,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   const modules = [
     authRoutes, schoolsRoutes, settingsRoutes, usersRoutes, academicsRoutes, studentsRoutes,
     attendanceRoutes, feesRoutes, paymentsRoutes, circularsRoutes, notificationsRoutes,
-    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, libraryRoutes, sportsRoutes, canteenRoutes, officeRoutes, hrDeskRoutes, storeRoutes, campusRoutes, leaderRoutes, academicRoutes, counsellorRoutes, counsellorParentRoutes, familyStaffRoutes, familyParentRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes, dataExportRoutes, accountsRoutes, platformAccountsRoutes, studentFeesRoutes, lifecycleRoutes, controlsRoutes, teacherRoutes, biometricRoutes,
+    dashboardRoutes, reportsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, libraryRoutes, sportsRoutes, canteenRoutes, officeRoutes, hrDeskRoutes, storeRoutes, campusRoutes, leaderRoutes, academicRoutes, counsellorRoutes, counsellorParentRoutes, familyStaffRoutes, familyParentRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes, dataExportRoutes, accountsRoutes, platformAccountsRoutes, studentFeesRoutes, lifecycleRoutes, controlsRoutes, teacherRoutes, biometricRoutes, cardRoutes, subjectRoutes,
   ];
   for (const m of modules) await app.register(m, { prefix: '/api' });
   // Attendance machines call fixed addresses of their own.

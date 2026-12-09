@@ -73,6 +73,14 @@ const schema = z.object({
   /** All other API requests allowed per IP per minute. */
   API_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(10).default(600),
 
+  /**
+   * For a computer whose database is far away (every question costs a trip of half a second):
+   * how long the sign-in check of a person may be reused. 0 = always ask the database.
+   * A disabled account or a changed role then takes up to this long to apply, here and nowhere else.
+   */
+  AUTH_CACHE_SECONDS: z.coerce.number().int().min(0).max(120).default(0),
+  /** Connections opened at start (a new one needs several trips), and how long an idle one is kept (0 = for ever). */
+  DB_WARM_CONNECTIONS: z.coerce.number().int().min(0).max(10).default(0),
   RUN_WORKER_IN_PROCESS: bool.default(false),
   WORKER_POLL_MS: z.coerce.number().int().default(2000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),

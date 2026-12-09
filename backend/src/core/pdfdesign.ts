@@ -183,6 +183,7 @@ export function buildPdf(
       draw(doc);
       const { start, count } = doc.bufferedPageRange();
       for (let i = start; i < start + count; i++) {
+        if (!footer.note && !footer.pageNumbers) break;
         doc.switchToPage(i);
         // Writing inside the bottom margin would otherwise start a new page.
         doc.page.margins.bottom = 0;

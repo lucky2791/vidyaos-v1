@@ -10,6 +10,7 @@ import { Page } from '@/layout/Shell';
 import { SectionSelect, useClasses } from '../shared';
 import { ChildSwitcher, useChild } from '../parent/common';
 import Substitutes from './Substitutes';
+import { SubjectField } from '../master/SubjectField';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const todayDay = () => Math.min(6, Math.max(1, new Date().getDay() || 1)); // Sunday shows Monday
@@ -145,6 +146,7 @@ function SlotForm({ sectionId, slot, onClose }: { sectionId: string; slot: Slot;
   const qc = useQueryClient();
   const toast = useToast();
   const teachers = useApi<{ id: string; name: string }[]>(['timetable', 'teachers'], '/timetable/teachers');
+  const classId = useClasses().data?.find((c) => c.sections.some((s) => s.id === sectionId))?.id;
   const [subject, setSubject] = useState(slot.entry?.subject ?? '');
   const [teacherId, setTeacherId] = useState(slot.entry?.teacherId ?? '');
   const [busy, setBusy] = useState(false);
@@ -163,7 +165,7 @@ function SlotForm({ sectionId, slot, onClose }: { sectionId: string; slot: Slot;
       footer={<>{slot.entry && <Button variant="danger" disabled={busy} onClick={() => save('')}>Clear</Button>}<Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="slot-form" loading={busy}>Save</Button></>}>
       <form id="slot-form" className="col gap-12" onSubmit={(e: FormEvent) => { e.preventDefault(); void save(subject.trim()); }}>
         {err && <Alert tone="bad">{err}</Alert>}
-        <Field label="Subject" htmlFor="s-sub"><Input id="s-sub" value={subject} onChange={(e) => setSubject(e.target.value)} required maxLength={40} placeholder="e.g. Mathematics" /></Field>
+        <Field label="Subject" htmlFor="s-sub"><SubjectField id="s-sub" classId={classId} value={subject} onChange={setSubject} placeholder="e.g. Mathematics" /></Field>
         <Field label="Teacher" htmlFor="s-t">
           <Select id="s-t" value={teacherId} onChange={(e) => setTeacherId(e.target.value)}>
             <option value="">Not assigned</option>

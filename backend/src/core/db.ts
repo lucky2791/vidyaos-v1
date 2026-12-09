@@ -20,7 +20,7 @@ export interface TenantContext {
 export function createSql(url: string, max = 10): Sql {
   return postgres(url, {
     max,
-    idle_timeout: 30,
+    idle_timeout: Number(process.env.DB_IDLE_TIMEOUT_SECONDS ?? 30),
     transform: postgres.camel,
     onnotice: () => {},
     types: {

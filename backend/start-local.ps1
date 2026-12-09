@@ -125,6 +125,10 @@ if ($UseEnv) {
     # Settings left over from a demo run in the same window must not reach the real database.
     Remove-Item env:FEE_TEST_PAYMENTS, env:SIGNUP_TEST_PAYMENTS -ErrorAction SilentlyContinue
     if ($Lan) { $env:OTP_DEV_ECHO = 'false' }
+    # A database far away costs half a second a question: keep connections open and reuse the sign-in check for 20 seconds.
+    $env:DB_IDLE_TIMEOUT_SECONDS = '0'
+    $env:DB_WARM_CONNECTIONS = '4'
+    $env:AUTH_CACHE_SECONDS = '20'
 } else {
     $env:VITE_DEMO_MODE = 'true'
 }

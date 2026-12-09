@@ -8,7 +8,7 @@ import { audit, todayIn } from '../../core/util.js';
 import * as schema from '../../db/schema.js';
 
 // Not part of a school's records: secrets, device keys and internal queues.
-const SKIP_TABLES = new Set(['school_logos', 'school_gateways', 'push_subscriptions', 'outbox', 'counters']);
+const SKIP_TABLES = new Set(['school_logos', 'person_photos', 'school_gateways', 'push_subscriptions', 'outbox', 'counters']);
 const SECRET_COLUMNS = new Set(['passwordHash', 'totpSecret', 'totpLastStep', 'tokenHash', 'codeHash']);
 // Every table that holds a school's rows, including ones added later (the definitions are generated).
 const SCHOOL_TABLES = (Object.values(schema) as PgTable[])

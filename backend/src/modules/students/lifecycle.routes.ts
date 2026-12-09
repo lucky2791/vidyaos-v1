@@ -8,10 +8,10 @@ import { badRequest, conflict, notFound } from '../../core/errors.js';
 import { audit, isoDate, todayIn } from '../../core/util.js';
 import { getSettings } from '../settings/settings.service.js';
 import { schoolHead, withLogo } from '../schools/branding.js';
-import { admitCardsPdf, certificatePdf, idCardsPdf, type CertificateData } from './documents.js';
-import { and, asc, desc, eq, getTableColumns, inArray, notExists, sql, type SQL } from 'drizzle-orm';
+import { certificatePdf, type CertificateData } from './documents.js';
+import { and, desc, eq, getTableColumns, inArray, notExists, sql, type SQL } from 'drizzle-orm';
 import { orm, report } from '../../core/orm.js';
-import { academicYears, certificates, classes, examPapers, exams, guardians, invoices, sections, studentHistory, students, users } from '../../db/schema.js';
+import { academicYears, certificates, classes, guardians, invoices, sections, studentHistory, students, users } from '../../db/schema.js';
 
 const id = z.object({ id: z.string().uuid() });
 const TITLES = { transfer: ['Transfer Certificate', 'TC'], bonafide: ['Bonafide Certificate', 'BON'], character: ['Character Certificate', 'CHR'] } as const;
@@ -24,13 +24,6 @@ async function today(tx: Tx, schoolId: string) {
   return todayIn(s['school.timezone']);
 }
 
-// Printed on identity and admit cards.
-const cardColumns = {
-  firstName: students.firstName, lastName: students.lastName, admissionNo: students.admissionNo, rollNo: students.rollNo,
-  className: classes.name, sectionName: sections.name,
-};
-const inSection = (sectionId: string) => and(eq(students.sectionId, sectionId), eq(students.status, 'active'));
-const byRoll = [sql`${students.rollNo} nulls last`, asc(students.firstName)];
 
 export const lifecycleRoutes: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', app.authenticate);
@@ -188,47 +181,5 @@ export const lifecycleRoutes: FastifyPluginAsyncZod = async (app) => {
     });
     await withLogo(req.server.deps.db, req.server.deps.config, found.school);
     return sendPdf(reply, found.number, await certificatePdf(found.school, found.number, found.issuedOn, found.data));
-  });
-
-  // ── Identity cards ────────────────────────────────────────────────────────
-  app.get('/students/id-cards.pdf', { preHandler: write, schema: { tags, summary: 'Identity cards of a section, eight to a page', querystring: z.object({ sectionId: z.string().uuid() }) } }, async (req, reply) => {
-    const found = await withTenant(req, async (tx) => {
-      const q = orm(tx);
-      const first = q.select({ guardian: sql<string | null>`${users.name}`.as('guardian_name'), phone: sql<string | null>`${users.phone}`.as('guardian_phone') })
-        .from(guardians).innerJoin(users, eq(users.id, guardians.userId))
-        .where(eq(guardians.studentId, students.id)).orderBy(desc(guardians.isPrimary)).limit(1).as('pg');
-      const pupils = await q.select({
-        ...cardColumns, dob: students.dob, bloodGroup: students.bloodGroup, address: students.address, guardian: first.guardian, phone: first.phone,
-      }).from(students)
-        .innerJoin(classes, eq(classes.id, students.classId))
-        .innerJoin(sections, eq(sections.id, students.sectionId))
-        .leftJoinLateral(first, sql`true`)
-        .where(inSection(req.query.sectionId)).orderBy(...byRoll);
-      if (!pupils.length) throw badRequest('This section has no students.');
-      const [year] = await q.select({ name: academicYears.name }).from(academicYears).where(eq(academicYears.isCurrent, true));
-      return { students: pupils, year: year?.name ?? '', school: await schoolHead(tx, schoolOf(req)) };
-    });
-    await withLogo(req.server.deps.db, req.server.deps.config, found.school);
-    return sendPdf(reply, 'id-cards', await idCardsPdf(found.school, found.year, found.students));
-  });
-
-  app.get('/exams/:id/admit-cards.pdf', { preHandler: requirePerm('exams.manage'), schema: { tags: ['Exams'], summary: 'Admit cards of a section', params: id, querystring: z.object({ sectionId: z.string().uuid() }) } }, async (req, reply) => {
-    const found = await withTenant(req, async (tx) => {
-      const q = orm(tx);
-      const [exam] = await q.select({ name: exams.name }).from(exams).where(eq(exams.id, req.params.id));
-      if (!exam) throw notFound('Exam');
-      const subjects = await q.select({ subject: examPapers.subject }).from(examPapers)
-        .innerJoin(sections, eq(sections.classId, examPapers.classId))
-        .where(and(eq(examPapers.examId, req.params.id), eq(sections.id, req.query.sectionId))).orderBy(asc(examPapers.subject));
-      if (!subjects.length) throw badRequest('Add the subjects of this class to the exam first.');
-      const pupils = await q.select(cardColumns).from(students)
-        .innerJoin(classes, eq(classes.id, students.classId))
-        .innerJoin(sections, eq(sections.id, students.sectionId))
-        .where(inSection(req.query.sectionId)).orderBy(...byRoll);
-      if (!pupils.length) throw badRequest('This section has no students.');
-      return { exam: exam.name, subjects: subjects.map((s) => s.subject), students: pupils, school: await schoolHead(tx, schoolOf(req)) };
-    });
-    await withLogo(req.server.deps.db, req.server.deps.config, found.school);
-    return sendPdf(reply, 'admit-cards', await admitCardsPdf(found.school, found.exam, found.subjects, found.students));
   });
 };

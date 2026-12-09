@@ -1,5 +1,5 @@
 import {
-  Bell, BookOpen, Boxes, ScanLine, BedDouble, HeartPulse, ShieldAlert, Gauge, HelpCircle, Layers, Trophy, UtensilsCrossed, Fuel, PhoneCall, UserCheck, BookOpenCheck, Building2, CalendarCheck, CalendarClock, NotebookPen, CalendarOff, Award, MessageSquare, Briefcase, QrCode, KeyRound, Bus, Sparkles, Activity, Tags, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
+  Bell, BookOpen, Boxes, ScanLine, IdCard, ListChecks, BedDouble, HeartPulse, ShieldAlert, Gauge, HelpCircle, Layers, Trophy, UtensilsCrossed, Fuel, PhoneCall, UserCheck, BookOpenCheck, Building2, CalendarCheck, CalendarClock, NotebookPen, CalendarOff, Award, MessageSquare, Briefcase, QrCode, KeyRound, Bus, Sparkles, Activity, Tags, ClipboardList, FileBarChart, GraduationCap, Home, IndianRupee,
   LayoutDashboard, Megaphone, Settings, ShieldCheck, User, Users, type LucideIcon, Globe, CreditCard, ReceiptText } from 'lucide-react';
 import type { useAuth } from '@/lib/auth';
 
@@ -108,8 +108,10 @@ function allNav(auth: Auth): NavItem[] {
     { to: '/desk', label: 'Staff desk', icon: UserCheck, group: 'Administration' },
     { to: '/hr', label: 'Staff leave', icon: Briefcase, group: 'Administration' },
     c('users.read') && { to: '/staff', label: 'Staff & roles', icon: Users, group: 'Administration' },
+    c('academics.write') && { to: '/master', label: 'Master entry', icon: ListChecks, group: 'Administration' },
     c('academics.read') && { to: '/academics', label: 'Classes & calendar', icon: BookOpenCheck, group: 'Administration' },
     c('settings.read') && { to: '/settings', label: 'Settings', icon: Settings, group: 'Administration' },
+    (c('settings.write') || c('students.write') || c('users.write') || c('exams.manage')) && { to: '/id-cards', label: 'ID & admit cards', icon: IdCard, group: 'Administration' },
     c('settings.write') && { to: '/biometric', label: 'Attendance machines', icon: ScanLine, group: 'Administration' },
     c('settings.write') && { to: '/subscription', label: 'Plan & billing', icon: CreditCard, group: 'Administration' },
     c('audit.read') && { to: '/audit', label: 'Audit log', icon: ShieldCheck, group: 'Administration' },

@@ -254,6 +254,13 @@ export const canteenSales = pgTable('canteen_sales', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
 });
 
+export const cardDesigns = pgTable('card_designs', {
+  schoolId: uuid('school_id').notNull(),
+  kind: text().notNull(),
+  design: jsonb().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(sql``),
+});
+
 export const careerResults = pgTable('career_results', {
   id: uuid().notNull().default(sql``),
   schoolId: uuid('school_id').notNull(),
@@ -306,6 +313,12 @@ export const circulars = pgTable('circulars', {
   publishedAt: timestamp('published_at', { withTimezone: true }).notNull().default(sql``),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
   sectionIds: uuid('section_ids').array().notNull().default(sql``),
+});
+
+export const classSubjects = pgTable('class_subjects', {
+  schoolId: uuid('school_id').notNull(),
+  classId: uuid('class_id').notNull(),
+  subjectId: uuid('subject_id').notNull(),
 });
 
 export const classes = pgTable('classes', {
@@ -479,6 +492,9 @@ export const examPapers = pgTable('exam_papers', {
   classId: uuid('class_id').notNull(),
   subject: text().notNull(),
   maxMarks: integer('max_marks').notNull(),
+  examDate: date('exam_date', { mode: 'string' }),
+  startTime: text('start_time'),
+  endTime: text('end_time'),
 });
 
 export const examRemarks = pgTable('exam_remarks', {
@@ -976,6 +992,18 @@ export const payments = pgTable('payments', {
   batchId: uuid('batch_id'),
 });
 
+export const personPhotos = pgTable('person_photos', {
+  id: uuid().notNull().default(sql``),
+  schoolId: uuid('school_id').notNull(),
+  studentId: uuid('student_id'),
+  userId: uuid('user_id'),
+  mime: text().notNull(),
+  storage: text().notNull().default(sql``),
+  objectKey: text('object_key'),
+  data: bytea(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(sql``),
+});
+
 export const pettyCash = pgTable('petty_cash', {
   id: uuid().notNull().default(sql``),
   schoolId: uuid('school_id').notNull(),
@@ -1376,6 +1404,13 @@ export const students = pgTable('students', {
   apaarId: text('apaar_id'),
   pen: text(),
   previousSchool: text('previous_school'),
+});
+
+export const subjects = pgTable('subjects', {
+  id: uuid().notNull().default(sql``),
+  schoolId: uuid('school_id').notNull(),
+  name: text().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
 });
 
 export const subscriptionPayments = pgTable('subscription_payments', {

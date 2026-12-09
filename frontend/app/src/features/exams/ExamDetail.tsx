@@ -8,6 +8,8 @@ import { api, openPdf } from '@/lib/api';
 import { Alert, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Select, SkeletonList, errorMessage, useConfirm, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
 import { useClasses } from '../shared';
+import DateSheet from './DateSheet';
+import { subjectsFor, useSubjects } from '../master/SubjectField';
 
 interface Sheet { paperId: string; subject: string; maxMarks: number; classId: string; sectionId: string; sectionLabel: string; total: number; entered: number }
 interface ExamData { id: string; name: string; status: 'draft' | 'published'; sheets: Sheet[] }
@@ -22,6 +24,7 @@ export default function ExamDetail() {
   const { ask, dialog } = useConfirm();
   const [adding, setAdding] = useState(false);
   const [section, setSection] = useState('');
+  const [dating, setDating] = useState(false);
   const q = useApi<ExamData>(['exams', id], `/exams/${id}`, undefined, { staleTime: 0 });
 
   if (q.error && !q.data) return <Page title="Exam" back="/exams"><ErrorState error={q.error} onRetry={() => q.refetch()} /></Page>;
@@ -73,6 +76,7 @@ export default function ExamDetail() {
                   {sections.map(([sid, label]) => <option key={sid} value={sid}>{label}</option>)}
                 </Select>
               </div>
+              {manage && <Button onClick={() => setDating(true)}>Date sheet</Button>}
               {manage && <Button onClick={() => openPdf(`/exams/${id}/admit-cards.pdf?sectionId=${current}`).catch(toast.error)}>Admit cards (PDF)</Button>}
               {!draft && <Button icon={<FileText />} onClick={() => openPdf(`/exams/${id}/report-cards.pdf?sectionId=${current}`).catch(toast.error)}>Report cards (PDF)</Button>}
             </div>
@@ -93,6 +97,7 @@ export default function ExamDetail() {
         )}
       </div>
       {adding && <SubjectsForm examId={id} onClose={() => setAdding(false)} />}
+      {dating && rows[0] && <DateSheet examId={id} classId={rows[0].classId} onClose={() => setDating(false)} />}
       {dialog}
     </Page>
   );
@@ -103,14 +108,18 @@ function SubjectsForm({ examId, onClose }: { examId: string; onClose: () => void
   const toast = useToast();
   const { data: classes = [] } = useClasses();
   const [classIds, setClassIds] = useState<string[]>([]);
-  const [subjects, setSubjects] = useState('English, Hindi, Mathematics, Science, Social Studies');
+  const master = subjectsFor(useSubjects(), classIds);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [subjects, setSubjects] = useState<string | null>(null);
   const [maxMarks, setMax] = useState('80');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // Without a subject master the usual five are suggested.
+  const typed = subjects ?? (master.length ? '' : 'English, Hindi, Mathematics, Science, Social Studies');
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(null);
     if (!classIds.length) return setErr('Pick at least one class.');
-    const names = [...new Set(subjects.split(',').map((s) => s.trim()).filter(Boolean))];
+    const names = [...new Set([...picked.filter((s) => master.includes(s)), ...typed.split(',').map((s) => s.trim()).filter(Boolean)])];
     if (!names.length) return setErr('Write at least one subject.');
     setBusy(true);
     try {
@@ -132,7 +141,14 @@ function SubjectsForm({ examId, onClose }: { examId: string; onClose: () => void
             {classes.map((c) => <button key={c.id} type="button" className="chip" aria-pressed={classIds.includes(c.id)} onClick={() => setClassIds((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))}>{c.name}</button>)}
           </div>
         </Field>
-        <Field label="Subjects (comma separated)" htmlFor="x-sub"><Input id="x-sub" value={subjects} onChange={(e) => setSubjects(e.target.value)} required /></Field>
+        {master.length > 0 && (
+          <Field label="Subjects">
+            <div className="chips" style={{ flexWrap: 'wrap' }}>
+              {master.map((s) => <button key={s} type="button" className="chip" aria-pressed={picked.includes(s)} onClick={() => setPicked((p) => (p.includes(s) ? p.filter((x) => x !== s) : [...p, s]))}>{s}</button>)}
+            </div>
+          </Field>
+        )}
+        <Field label={master.length ? 'Other subjects (comma separated)' : 'Subjects (comma separated)'} htmlFor="x-sub"><Input id="x-sub" value={typed} onChange={(e) => setSubjects(e.target.value)} required={!master.length} /></Field>
         <Field label="Maximum marks" htmlFor="x-max" hint="Adding an existing subject again changes its maximum marks."><Input id="x-max" type="number" min={1} max={1000} value={maxMarks} onChange={(e) => setMax(e.target.value)} required /></Field>
       </form>
     </Modal>
