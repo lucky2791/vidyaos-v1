@@ -94,7 +94,7 @@ export const studentsRoutes: FastifyPluginAsyncZod = async (app) => {
       .header('Content-Disposition', `attachment; filename="students-${new Date().toISOString().slice(0, 10)}.csv"`).send(csv);
   });
 
-  app.get('/students/import/template.csv', { schema: { tags, summary: 'CSV template for bulk import' } }, async (_req, reply) =>
+  app.get('/students/import/template.csv', { preHandler: requirePerm('students.write'), schema: { tags, summary: 'CSV template for bulk import' } }, async (_req, reply) =>
     reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="students-import-template.csv"')
       .send(`${IMPORT_HEADER}\r\nADM-1001,Aarav,Sharma,M,2015-04-12,Class 5,A,1,Rakesh Sharma,9876543210,Father,"12 MG Road, Varanasi"\r\n`));
 

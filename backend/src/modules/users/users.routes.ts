@@ -168,6 +168,7 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
   }));
 
   app.get('/roles/permissions', {
+    preHandler: requirePerm('users.read'),
     schema: { tags: ['Roles'], summary: 'Permission catalogue' },
   }, async () => Object.entries(PERMISSIONS).map(([key, label]) => ({ key, label, group: key.split('.')[0] })));
 
