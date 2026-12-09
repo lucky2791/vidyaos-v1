@@ -41,12 +41,24 @@ describe('a school\'s own identity and admit cards', () => {
   });
 
   it('saves a design for its own school and refuses one that cannot print', async () => {
-    const design = { template: 'portrait', color: '#0F766E', fields: ['class', 'blood'], photo: true, logo: true, qr: true, signLabel: 'Head' };
+    const design = { template: 'portrait', color: '#0F766E', fields: ['class', 'blood'], photo: true, logo: true, qr: true, signLabel: 'Head', layout: null };
     expect((await call(admin, 'PUT', '/api/cards/designs/student', design)).status).toBe(200);
     expect((await call(admin, 'GET', '/api/cards/designs')).body.student).toEqual(design);
     expect((await call(other, 'GET', '/api/cards/designs')).body.student.template).toBe('classic');
     expect((await call(admin, 'PUT', '/api/cards/designs/student', { ...design, template: 'free' })).status).toBe(400);
     expect((await call(admin, 'PUT', '/api/cards/designs/student', { ...design, fields: ['password'] })).status).toBe(400);
+  });
+
+  it('keeps the places a school dragged its card parts to, and refuses places off the card', async () => {
+    const { student, admit } = (await call(admin, 'GET', '/api/cards/designs')).body;
+    const layout = { photo: { x: 0.6, y: 0.25 }, name: { x: 0.04, y: 0.25 } };
+    expect((await call(admin, 'PUT', '/api/cards/designs/student', { ...student, template: 'classic', layout })).status).toBe(200);
+    expect((await call(admin, 'GET', '/api/cards/designs')).body.student.layout).toEqual(layout);
+    expect(await pdf(admin, '/api/cards/preview/student', { ...student, layout })).toMatchObject({ status: 200, head: '%PDF' });
+    expect(await pdf(admin, '/api/cards/preview/admit', { ...admit, layout: { photo: { x: 0.1, y: 0.2 } } })).toMatchObject({ status: 200, head: '%PDF' });
+    expect((await call(admin, 'PUT', '/api/cards/designs/student', { ...student, layout: { photo: { x: 1.5, y: 0 } } })).status).toBe(400);
+    expect((await call(admin, 'PUT', '/api/cards/designs/student', { ...student, layout: { password: { x: 0, y: 0 } } })).status).toBe(400);
+    expect((await call(admin, 'PUT', '/api/cards/designs/student', { ...student, layout: null })).status).toBe(200);
   });
 
   it('previews every layout before it is saved', async () => {

@@ -263,3 +263,14 @@
 .auth-school { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 18px; text-align: center; }
 .auth-school img { width: 76px; height: 76px; object-fit: contain; }
 .auth-school .n { font-weight: 800; font-size: 18px; line-height: 1.3; }
+
+/* ID and admit card designer: a live card whose parts can be dragged */
+.card-canvas-wrap { overflow-x: auto; padding: 4px; max-width: 100%; }
+.card-canvas { position: relative; background: #fff; color: #111827; border-radius: 12px; box-shadow: var(--shadow-md, 0 4px 14px rgba(15, 23, 42, .15)); overflow: hidden; user-select: none; flex: none; font-family: Inter, system-ui, sans-serif; }
+.card-part { position: absolute; box-sizing: border-box; overflow: hidden; border: 1px dashed transparent; border-radius: 4px; line-height: 1.25; white-space: nowrap; }
+.card-part[data-movable] { cursor: grab; touch-action: none; border-color: rgba(45, 91, 255, .3); }
+.card-part[data-clash] { border-color: #dc2626; background: rgba(220, 38, 38, .08); }
+.card-clash { color: #b91c1c; margin-top: 6px; }
+.card-part[data-movable]:hover, .card-part[data-movable]:focus-visible { border-color: var(--brand, #2d5bff); outline: none; background: rgba(45, 91, 255, .06); }
+.card-part[data-active] { cursor: grabbing; border-color: var(--brand, #2d5bff); background: rgba(45, 91, 255, .1); z-index: 3; }
+.card-photo-box { width: 100%; height: 100%; border: 1px dashed #9ca3af; display: flex; align-items: center; justify-content: center; color: #9ca3af; font-size: .8em; }

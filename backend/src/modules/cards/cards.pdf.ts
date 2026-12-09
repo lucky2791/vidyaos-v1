@@ -1,6 +1,6 @@
 import qrcode from 'qrcode-generator';
 import { buildPdf, colourOf, dateText, line, MUTED, type SchoolHead } from '../../core/pdfdesign.js';
-import type { AdmitDesign, IdDesign } from './design.js';
+import { admitZone, ADMIT_SPOTS, ID_SPOTS, type AdmitDesign, type IdDesign } from './design.js';
 
 export interface CardPerson {
   name: string;
@@ -49,11 +49,60 @@ function qr(doc: Doc, value: string, x: number, y: number, size: number) {
   doc.fill('#000000');
 }
 
+/** An identity card whose parts the school has placed itself. Each part is kept inside the card. */
+function customCard(
+  doc: Doc, box: { x: number; y: number; w: number; h: number }, design: IdDesign, school: SchoolHead, heading: string,
+  p: CardPerson, logo: unknown, _color: string, fields: readonly string[], headH: number,
+) {
+  const { x, y, w, h } = box;
+  const spot = (k: keyof typeof ID_SPOTS) => design.layout?.[k] ?? ID_SPOTS[k];
+  /** Left and top of a part of the given size, pulled back inside the card. */
+  const at = (k: keyof typeof ID_SPOTS, pw: number, ph: number): [number, number] => {
+    const s = spot(k);
+    return [x + Math.min(Math.max(s.x * w, 4), w - pw - 4), y + Math.min(Math.max(s.y * h, 4), h - ph - 4)];
+  };
+  const facts = fields.filter((f) => f !== 'address').map((f) => [LABELS[f]!, p.facts[f] || '-'] as const);
+
+  if (logo) {
+    const [lx, ly] = at('logo', 22, 22);
+    doc.circle(lx + 11, ly + 11, 12).fill('#FFFFFF');
+    doc.image(logo as any, lx + 1.5, ly + 1.5, { fit: [19, 19], align: 'center', valign: 'center' });
+  }
+  const [sx, sy] = at('school', 190, 22);
+  const onBand = design.template !== 'plain' && design.template !== 'stripe' && sy - y < headH - 6;
+  line(doc, school.name, sx, sy, 190, { size: 10, bold: true, color: onBand ? '#FFFFFF' : '#111827' });
+  line(doc, heading, sx, sy + 12, 190, { size: 6.5, color: onBand ? '#FFFFFF' : MUTED });
+  if (design.photo) {
+    const [px, py] = at('photo', 56, 70);
+    photoBox(doc, p.photo, px, py, 56, 70);
+  }
+  const [nx, ny] = at('name', 170, 14);
+  line(doc, p.name, nx, ny, Math.min(170, x + w - 6 - nx), { size: 11, bold: true });
+  const [fx, fy] = at('facts', 170, Math.max(11, facts.length * 11));
+  const fw = Math.min(170, x + w - 6 - fx);
+  facts.forEach(([name, value], n) => {
+    line(doc, name, fx, fy + n * 11, 40, { size: 7, color: MUTED });
+    line(doc, value, fx + 42, fy + n * 11, fw - 42, { size: 8 });
+  });
+  if (design.qr) {
+    const [qx, qy] = at('qr', 32, 32);
+    qr(doc, p.code, qx, qy, 32);
+  }
+  if (fields.includes('address') && p.facts.address) {
+    const [ax, ay] = at('address', 150, 10);
+    line(doc, p.facts.address, ax, ay, Math.min(150, x + w - 6 - ax), { size: 7, color: MUTED });
+  }
+  if (design.signLabel) {
+    const [gx, gy] = at('sign', 80, 10);
+    line(doc, design.signLabel, gx, gy, 80, { size: 7, color: MUTED, align: 'right' });
+  }
+}
+
 /** Identity cards, eight to an A4 page (nine for the upright layout). */
 export function identityPdf(school: SchoolHead, heading: string, design: IdDesign, people: CardPerson[]) {
   const M = 28;
   const gap = 10;
-  const upright = design.template === 'portrait';
+  const upright = design.template === 'portrait' && !design.layout;
   const cols = upright ? 3 : 2;
   const rows = upright ? 3 : 4;
   const color = colourOf(design.color || school.brand);
@@ -83,6 +132,11 @@ export function identityPdf(school: SchoolHead, heading: string, design: IdDesig
       }
       doc.roundedRect(x, y, w, h, 8).lineWidth(1).strokeColor(plain ? '#374151' : color).stroke();
       if (plain) doc.moveTo(x + 8, y + headH).lineTo(x + w - 8, y + headH).lineWidth(0.8).strokeColor('#374151').stroke().lineWidth(1);
+
+      if (design.layout) {
+        customCard(doc, { x, y, w, h }, design, school, heading, p, logo, color, fields, headH);
+        return;
+      }
 
       const left = x + (stripe ? 14 : 8);
       if (logo) {
@@ -130,6 +184,9 @@ export function identityPdf(school: SchoolHead, heading: string, design: IdDesig
   }, { note: '', margin: M, pageNumbers: false });
 }
 
+/** The height the admit card's movable parts are measured against; the table of subjects sits below it. */
+export const ADMIT_REF_H = 340;
+
 export interface Paper { subject: string; date: string | null; startTime: string | null; endTime: string | null }
 
 const paperTime = (p: Paper) => [
@@ -151,15 +208,27 @@ export function admitPdf(school: SchoolHead, exam: string, design: AdmitDesign, 
       if (i && slot === 0) doc.addPage();
       const top = slot ? height + 14 : M;
       const end = slot * height + height - (per === 1 ? M : 22);
-      if (logo) doc.image(logo, M, top, { fit: [40, 40], align: 'center', valign: 'center' });
-      line(doc, school.name, M + 44, top + 2, W - 88, { size: 14, bold: true, color, align: 'center' });
-      line(doc, `${design.title} · ${exam}`, M + 44, top + 22, W - 88, { size: 10, align: 'center' });
+      // Where each part goes: the standard place, or the one the school dragged it to (a fraction of the card).
+      const spot = (k: keyof typeof ADMIT_SPOTS) => (design.layout?.[k] ?? ADMIT_SPOTS[k]);
+      const put = (k: keyof typeof ADMIT_SPOTS, pw: number, ph: number): [number, number] => {
+        const q = spot(k);
+        return [M + Math.min(Math.max(q.x * W, 0), W - pw), top + Math.min(Math.max(q.y * ADMIT_REF_H, 0), Math.max(0, admitZone(design.photo) - ph))];
+      };
+      const [lx, ly] = put('logo', 40, 40);
+      if (logo) doc.image(logo, lx, ly, { fit: [40, 40], align: 'center', valign: 'center' });
+      const [tx, ty] = put('title', W - 88, 36);
+      line(doc, school.name, tx, ty + 2, W - 88, { size: 14, bold: true, color, align: 'center' });
+      line(doc, `${design.title} · ${exam}`, tx, ty + 22, W - 88, { size: 10, align: 'center' });
       doc.moveTo(M, top + 44).lineTo(M + W, top + 44).strokeColor(color).stroke();
 
       const infoW = design.photo ? W - 70 : W;
-      line(doc, s.name, M, top + 54, infoW, { size: 12, bold: true });
-      line(doc, `Class ${s.facts.class ?? '-'}   Roll ${s.facts.rollNo ?? '-'}   Adm. no. ${s.facts.admissionNo ?? '-'}`, M, top + 72, infoW, { size: 9.5 });
-      if (design.photo) photoBox(doc, s.photo, M + W - 56, top + 50, 56, 68);
+      const [ix, iy] = put('student', infoW, 36);
+      line(doc, s.name, ix, iy, Math.min(infoW, M + W - ix), { size: 12, bold: true });
+      line(doc, `Class ${s.facts.class ?? '-'}   Roll ${s.facts.rollNo ?? '-'}   Adm. no. ${s.facts.admissionNo ?? '-'}`, ix, iy + 18, Math.min(infoW, M + W - ix), { size: 9.5 });
+      if (design.photo) {
+        const [px, py] = put('photo', 56, 68);
+        photoBox(doc, s.photo, px, py, 56, 68);
+      }
 
       const signY = end - 26;
       const notesH = design.instructions.length ? 14 + design.instructions.length * 10.5 : 0;
