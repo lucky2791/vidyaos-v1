@@ -8,6 +8,7 @@ import { subscriptionState } from '../../core/subscription.js';
 import { todayIn } from '../../core/util.js';
 import { badRequest, forbidden, tooMany, unauthorized } from '../../core/errors.js';
 import { audit, enqueue } from '../../core/util.js';
+import { resetCodeMail } from '../../jobs/mailtemplates.js';
 import { getSetting, getSettings } from '../settings/settings.service.js';
 import { and, asc, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { orm } from '../../core/orm.js';
@@ -256,10 +257,14 @@ export async function requestEmailCode(db: Db, email: string, devEcho: boolean):
     }
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await storeCode(tx, key, code);
-    await enqueue(tx, accounts.find((a) => a.schoolId)?.schoolId ?? null, 'mail.otp', {
-      to: email.trim().toLowerCase(), subject: `${code} is your VidyaOS password reset code`,
-      text: `Your VidyaOS password reset code is ${code}. It is valid for 5 minutes.\n\nIf you did not ask for it, ignore this email: your password is unchanged.`,
-    });
+    // The school's name and colour only when the address belongs to a single school.
+    const one = new Set(accounts.map((a) => a.schoolId)).size === 1 ? accounts[0]! : null;
+    const school = accounts.find((a) => a.schoolId)?.schoolId ?? null;
+    await enqueue(tx, school, 'mail.otp', { ...resetCodeMail({
+      to: email.trim().toLowerCase(), code, minutes: OTP_TTL_SECONDS / 60,
+      name: accounts.length === 1 ? accounts[0]!.name : null,
+      school: one?.schoolName, color: one?.schoolId ? await getSetting(tx, one.schoolId, 'branding.primary_color') : null,
+    }) });
     return { sent: true as const, expiresIn: OTP_TTL_SECONDS, ...(devEcho ? { devCode: code } : {}) };
   });
 }

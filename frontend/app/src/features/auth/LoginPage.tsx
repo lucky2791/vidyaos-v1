@@ -171,14 +171,14 @@ export function LoginPage() {
               ) : (
                 <form className="col gap-12 mt-16" onSubmit={verify}>
                   <div className="small muted">Enter the code sent to <b>{phone}</b>. <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOtpSent(null)}>Change</button></div>
-                  {otpSent.devCode && <Alert tone="info" title="Demo mode">SMS is not connected on this server. Your code is <b className="mono">{otpSent.devCode}</b>.</Alert>}
+                  {otpSent.devCode && <Alert tone="info" title="Test mode">This server shows the code here. Your code is <b className="mono">{otpSent.devCode}</b>.</Alert>}
                   <OtpBoxes length={otpSent.length} value={code} onChange={setCode} />
                   {forgot && (
                     <Field label="New password" hint="At least 8 characters." htmlFor="new-password">
                       <PasswordInput id="new-password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
                     </Field>
                   )}
-                  <Button type="submit" variant="primary" size="lg" block loading={busy} disabled={code.length < otpSent.length || (forgot && newPassword.length < 8)}>{forgot ? 'Set password & sign in' : 'Verify & sign in'}</Button>
+                  <Button type="submit" variant="primary" size="lg" block loading={busy} disabled={code.length < (otpSent.devCode ? otpSent.length : phone.includes('@') ? 6 : 4) || (forgot && newPassword.length < 8)}>{forgot ? 'Set password & sign in' : 'Verify & sign in'}</Button>
                   <Button variant="ghost" size="sm" disabled={cooldown > 0 || busy} onClick={() => sendOtp()}>{cooldown > 0 ? `Resend OTP in ${cooldown}s` : 'Resend OTP'}</Button>
                 </form>
               )}

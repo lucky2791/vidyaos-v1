@@ -118,6 +118,7 @@ describe('platform settings and email password reset', () => {
     const [job] = await owner.sql<{ payload: any }[]>`select payload from outbox where kind = 'mail.otp' order by id desc limit 1`;
     expect(job!.payload).toMatchObject({ to: email });
     expect(job!.payload.text).toContain(code);
+    expect(job!.payload.html).toContain(code);
     await worker(await getApp()).tick();
 
     const wrong = code === '000000' ? '111111' : '000000';

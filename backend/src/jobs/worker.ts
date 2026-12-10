@@ -203,7 +203,8 @@ export function createWorker(db: Db, base: Config, log: Logger) {
     const jobs = await db.system((tx) => {
       const q = orm(tx);
       const due = q.select({ id: outbox.id }).from(outbox)
-        .where(and(eq(outbox.status, 'pending'), lte(outbox.runAfter, sql`now()`), ne(outbox.kind, 'fees.daily')))
+        .where(and(eq(outbox.status, 'pending'), lte(outbox.runAfter, sql`now()`), ne(outbox.kind, 'fees.daily'),
+          base.WORKER_ONLY_CODES ? inArray(outbox.kind, ['sms.otp', 'mail.otp']) : undefined))
         .orderBy(outbox.id).limit(20).for('update', { skipLocked: true });
       return q.update(outbox).set({ attempts: sql`${outbox.attempts} + 1`, runAfter: sql`now() + interval '10 minutes'` })
         .where(inArray(outbox.id, due))
@@ -235,7 +236,7 @@ export function createWorker(db: Db, base: Config, log: Logger) {
   const loop = async () => {
     while (!stopped) {
       try {
-        if (Date.now() - lastDaily > 10 * 60_000) { lastDaily = Date.now(); await runDailyFees(); await runCleanUp(); }
+        if (!base.WORKER_ONLY_CODES && Date.now() - lastDaily > 10 * 60_000) { lastDaily = Date.now(); await runDailyFees(); await runCleanUp(); }
         const n = await tick();
         if (n > 0) continue; // drain quickly while there is work
       } catch (err: any) {

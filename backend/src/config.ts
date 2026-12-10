@@ -82,6 +82,9 @@ const schema = z.object({
   /** Connections opened at start (a new one needs several trips), and how long an idle one is kept (0 = for ever). */
   DB_WARM_CONNECTIONS: z.coerce.number().int().min(0).max(10).default(0),
   RUN_WORKER_IN_PROCESS: bool.default(false),
+  // For a copy of real data (localhost): the worker sends sign-in and reset codes only,
+  // so no parent or staff member gets reminders or alerts from it.
+  WORKER_ONLY_CODES: bool.default(false),
   WORKER_POLL_MS: z.coerce.number().int().default(2000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
