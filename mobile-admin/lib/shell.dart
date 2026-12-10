@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'ask_dock.dart';
 import 'screens/account.dart';
 import 'screens/attendance.dart';
 import 'screens/contact.dart';
@@ -53,6 +54,7 @@ class _ShellState extends State<Shell> {
   final _counts = ValueNotifier<({int notices, int alerts})>((notices: 0, alerts: 0));
   Timer? _poll;
   bool _menu = false;
+  bool _ask = false;
 
   Api get api => widget.api;
 
@@ -102,7 +104,7 @@ class _ShellState extends State<Shell> {
       );
 
   void _goTab(int i) {
-    setState(() => _menu = false);
+    setState(() => _menu = _ask = false);
     if (_active.value == i && !(_nav.currentState?.canPop() ?? false)) return;
     _nav.currentState?.pushAndRemoveUntil(_tabRoute(i), (_) => false);
   }
@@ -131,6 +133,7 @@ class _ShellState extends State<Shell> {
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         if (_menu) return setState(() => _menu = false);
+        if (_ask) return setState(() => _ask = false);
         final n = _nav.currentState!;
         if (n.canPop()) {
           n.maybePop(); // a web page first goes back inside itself
@@ -156,6 +159,14 @@ class _ShellState extends State<Shell> {
                   observers: [_watch],
                   onGenerateRoute: (_) => _tabRoute(0),
                 ),
+              ),
+            ),
+            // Under the menu, so opening the menu covers the chat.
+            Positioned.fill(
+              key: const ValueKey('ask'),
+              child: ValueListenableBuilder<String>(
+                valueListenable: _label,
+                builder: (_, label, __) => AskDock(api: api, open: _ask, hidden: _menu || label == 'Ask Vidya', bar: bar, onChanged: (v) => setState(() => _ask = v)),
               ),
             ),
             if (_menu)

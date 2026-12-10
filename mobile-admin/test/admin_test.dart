@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vidyaos_admin/api.dart';
+import 'package:vidyaos_admin/shell.dart';
 import 'package:vidyaos_admin/screens/ask.dart';
 import 'package:vidyaos_admin/screens/fees.dart';
 import 'package:vidyaos_admin/screens/home.dart';
@@ -93,6 +94,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(posts.single.$1, '/ai/ask');
     expect(find.text('Class 5-A has the lowest attendance.'), findsOneWidget);
+  });
+
+  testWidgets('the floating Ask Vidya button opens a chat that keeps its answer when closed', (tester) async {
+    tester.view.physicalSize = const Size(412 * 3, 892 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final signedIn = await api('school_admin');
+    // The home screen asks for the profile again, so the server must give the permission too.
+    final before = answers['/auth/me']!;
+    answers['/auth/me'] = {...before as Map<String, Object>, 'permissions': ['reports.read']};
+    addTearDown(() => answers['/auth/me'] = before);
+    signedIn.me = {...?signedIn.me, 'permissions': ['reports.read']};
+    await tester.pumpWidget(app(Shell(api: signedIn, onSignedOut: () {})));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ask Vidya'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Which class has the lowest attendance?');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Class 5-A has the lowest attendance.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Class 5-A has the lowest attendance.'), findsNothing);
+    await tester.tap(find.byTooltip('Ask Vidya'));
+    await tester.pumpAndSettle();
+    expect(find.text('Class 5-A has the lowest attendance.'), findsOneWidget);
+    // Take the shell down so its refresh timer stops.
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('a student leave is approved with a note', (tester) async {
