@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vidyaos_admin/api.dart';
 import 'package:vidyaos_admin/screens/ask.dart';
+import 'package:vidyaos_admin/screens/fees.dart';
 import 'package:vidyaos_admin/screens/home.dart';
 import 'package:vidyaos_admin/screens/office.dart';
 import 'package:vidyaos_admin/theme.dart';
@@ -16,6 +17,16 @@ void main() {
   final posts = <(String, Object?)>[];
   final answers = <String, Object>{
     '/auth/me': {'role': {'key': 'school_admin', 'name': 'School Admin'}, 'user': {'id': 'u1', 'name': 'Rajiv'}, 'school': {'name': 'KVP'}, 'settings': {}},
+    '/fees/invoices': {
+      'total': 1,
+      'totals': {'billedPaise': 250000, 'paidPaise': 0},
+      'items': [{'id': 'i1', 'firstName': 'Diya', 'lastName': 'Sharma', 'className': '5', 'sectionName': 'A', 'periodLabel': 'Dec 2026', 'dueDate': '2026-12-10', 'status': 'due', 'totalPaise': 250000, 'paidPaise': 0}],
+    },
+    '/fees/invoices/i1': {
+      'number': 'INV-1', 'status': 'due', 'periodLabel': 'Dec 2026', 'firstName': 'Diya', 'lastName': 'Sharma', 'className': '5', 'sectionName': 'A', 'admissionNo': 'ADM-1',
+      'issueDate': '2026-12-01', 'dueDate': '2026-12-10', 'totalPaise': 250000, 'paidPaise': 0, 'balancePaise': 250000, 'lateFeePaise': 0, 'discountPaise': 0,
+      'lines': [{'id': 'x', 'description': 'Tuition fee', 'amountPaise': 250000}], 'payments': <Object>[],
+    },
     '/leaves': {
       'items': [
         {'id': 'l1', 'firstName': 'Aarav', 'lastName': 'Singh', 'sectionLabel': '5-A', 'fromDate': '2026-12-10', 'toDate': '2026-12-11', 'reason': 'Fever', 'status': 'pending'},
@@ -100,14 +111,26 @@ void main() {
     expect(posts.single.$2, {'decision': 'approved', 'note': 'Get well soon'});
   });
 
-  testWidgets('the fees screen shows the money figures', (tester) async {
+  testWidgets('an invoice is opened from the list and a payment is collected', (tester) async {
     tester.view.physicalSize = const Size(412 * 3, 892 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(app(FeesScreen(api: await api('principal'))));
+    final a = await api('school_admin');
+    a.me = {...a.me!, 'permissions': ['fees.read', 'fees.collect']};
+    await tester.pumpWidget(app(InvoicesScreen(api: a)));
     await tester.pumpAndSettle();
-    expect(find.text('Collected today'), findsOneWidget);
-    expect(find.textContaining('1,500'), findsWidgets);
+    expect(find.text('Billed'), findsOneWidget);
+    expect(find.text('₹2.5K'), findsNWidgets(2)); // billed and balance
+    await tester.tap(find.text('Diya Sharma'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tuition fee'), findsOneWidget);
+    expect(find.text('Concession'), findsNothing); // needs fees.write
+    await tester.tap(find.text('Collect payment'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Record & print receipt'));
+    await tester.pumpAndSettle();
+    expect(posts.single.$1, '/fees/invoices/i1/payments');
+    expect(posts.single.$2, {'amountPaise': 250000, 'method': 'cash'});
   });
 
   test('a teacher account is refused by the admin app', () async {

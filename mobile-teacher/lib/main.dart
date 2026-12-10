@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'screens/login.dart';
-import 'screens/web.dart';
 import 'shell.dart';
 import 'theme.dart';
 
@@ -37,7 +36,6 @@ class _VidyaAppState extends State<VidyaApp> {
   }
 
   void _signedOut() {
-    forgetWebSession();
     _nav.currentState?.popUntil((r) => r.isFirst);
     brandColor.value = Tk.defaultBrand;
     if (mounted) setState(() => _in = false);

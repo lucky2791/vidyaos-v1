@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'screens/account.dart';
+import 'screens/attendance.dart';
 import 'screens/contact.dart';
+import 'screens/fees.dart';
 import 'screens/home.dart';
 import 'screens/office.dart';
 import 'theme.dart';
@@ -87,7 +89,7 @@ class _ShellState extends State<Shell> {
 
   Widget _tabPage(int i) => switch (i) {
         1 => AttendanceScreen(api: api),
-        2 => FeesScreen(api: api),
+        2 => InvoicesScreen(api: api),
         3 => PublishScreen(api: api),
         _ => HomeScreen(api: api, onSignedOut: widget.onSignedOut),
       };
@@ -113,6 +115,7 @@ class _ShellState extends State<Shell> {
 
   void _openFeature(Feature f) {
     if (f.label == 'Attendance') return _goTab(1);
+    if (f.label == 'Fees & invoices') return _goTab(2);
     if (f.label == 'Circulars') return _goTab(3);
     _open(f.open(api), f.label);
   }

@@ -189,10 +189,19 @@ class Api {
 
   Future<dynamic> put(String path, [Object? body]) async => _decode(await _authed('PUT', path, body: body));
 
+  Future<dynamic> patch(String path, [Object? body]) async => _decode(await _authed('PATCH', path, body: body));
+
   Future<dynamic> delete(String path) async => _decode(await _authed('DELETE', path));
 
   Future<Uint8List> bytes(String path) async {
     final res = await _authed('GET', path);
+    if (res.statusCode >= 400) _decode(res);
+    return res.bodyBytes;
+  }
+
+  /// A POST that answers with a file, for example a sample card.
+  Future<Uint8List> postBytes(String path, Object body) async {
+    final res = await _authed('POST', path, body: body);
     if (res.statusCode >= 400) _decode(res);
     return res.bodyBytes;
   }

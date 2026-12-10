@@ -8,7 +8,7 @@ import 'api.dart';
 import 'screens/account.dart';
 import 'screens/contact.dart';
 import 'screens/home.dart';
-import 'screens/desk.dart';
+import 'screens/people.dart' show HrScreen;
 import 'theme.dart';
 import 'ui.dart';
 
@@ -86,7 +86,7 @@ class _ShellState extends State<Shell> {
   }
 
   Widget _tabPage(int i) => switch (i) {
-        1 => LeaveScreen(api: api),
+        1 => HrScreen(api: api),
         2 => NotificationsScreen(api: api),
         3 => CircularsScreen(api: api),
         _ => HomeScreen(api: api, onSignedOut: widget.onSignedOut),

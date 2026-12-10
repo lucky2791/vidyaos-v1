@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vidyaos_staff/api.dart';
-import 'package:vidyaos_staff/screens/desk.dart';
+import 'package:vidyaos_staff/screens/people.dart';
 import 'package:vidyaos_staff/screens/home.dart';
 import 'package:vidyaos_staff/theme.dart';
 
@@ -39,7 +39,7 @@ void main() {
     addTearDown(tester.view.reset);
     final posts = <(String, Object?)>[];
     final api = await _api('accountant', posts: posts);
-    await tester.pumpWidget(MaterialApp(theme: buildTheme(Tk.light(Tk.defaultBrand)), home: LeaveScreen(api: api)));
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(Tk.light(Tk.defaultBrand)), home: HrScreen(api: api)));
     await tester.pumpAndSettle();
     expect(find.textContaining('Family function'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
