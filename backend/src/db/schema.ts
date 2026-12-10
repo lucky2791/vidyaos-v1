@@ -607,6 +607,17 @@ export const foundItems = pgTable('found_items', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
 });
 
+export const gpsRules = pgTable('gps_rules', {
+  schoolId: uuid('school_id').notNull(),
+  enabled: boolean().notNull().default(sql``),
+  lat: doublePrecision(),
+  lng: doublePrecision(),
+  radiusM: integer('radius_m').notNull().default(sql``),
+  lateAfter: text('late_after').notNull().default(sql``),
+  checkOut: boolean('check_out').notNull().default(sql``),
+  oneDevice: boolean('one_device').notNull().default(sql``),
+});
+
 export const gradingSchemes = pgTable('grading_schemes', {
   schoolId: uuid('school_id').notNull(),
   mode: text().notNull(),
@@ -1313,6 +1324,14 @@ export const staffAttendance = pgTable('staff_attendance', {
   markedAt: timestamp('marked_at', { withTimezone: true }).notNull().default(sql``),
 });
 
+export const staffDevices = pgTable('staff_devices', {
+  schoolId: uuid('school_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  deviceId: text('device_id').notNull(),
+  deviceName: text('device_name').notNull().default(sql``),
+  registeredAt: timestamp('registered_at', { withTimezone: true }).notNull().default(sql``),
+});
+
 export const staffDocuments = pgTable('staff_documents', {
   id: uuid().notNull().default(sql``),
   schoolId: uuid('school_id').notNull(),
@@ -1336,6 +1355,16 @@ export const staffLeaves = pgTable('staff_leaves', {
   decidedAt: timestamp('decided_at', { withTimezone: true }),
   decisionNote: text('decision_note'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
+});
+
+export const staffPunches = pgTable('staff_punches', {
+  schoolId: uuid('school_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  date: date({ mode: 'string' }).notNull(),
+  inAt: timestamp('in_at', { withTimezone: true }).notNull().default(sql``),
+  inDistanceM: integer('in_distance_m').notNull(),
+  outAt: timestamp('out_at', { withTimezone: true }),
+  outDistanceM: integer('out_distance_m'),
 });
 
 export const staffSalaries = pgTable('staff_salaries', {

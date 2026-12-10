@@ -47,6 +47,7 @@ import { dashboardRoutes } from './modules/dashboard/dashboard.routes.js';
 import { reportsRoutes } from './modules/reports/reports.routes.js';
 import { sheetsRoutes } from './modules/reports/sheets.routes.js';
 import { payrollRoutes } from './modules/hr/payroll.routes.js';
+import { gpsRoutes } from './modules/hr/gps.routes.js';
 import { auditRoutes } from './modules/audit/audit.routes.js';
 import { parentRoutes } from './modules/parent/parent.routes.js';
 import { timetableRoutes } from './modules/timetable/timetable.routes.js';
@@ -253,7 +254,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   const modules = [
     authRoutes, schoolsRoutes, settingsRoutes, usersRoutes, academicsRoutes, studentsRoutes,
     attendanceRoutes, feesRoutes, paymentsRoutes, circularsRoutes, notificationsRoutes,
-    dashboardRoutes, reportsRoutes, sheetsRoutes, payrollRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, libraryRoutes, sportsRoutes, canteenRoutes, officeRoutes, hrDeskRoutes, storeRoutes, campusRoutes, leaderRoutes, academicRoutes, counsellorRoutes, counsellorParentRoutes, familyStaffRoutes, familyParentRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes, dataExportRoutes, accountsRoutes, platformAccountsRoutes, studentFeesRoutes, lifecycleRoutes, controlsRoutes, teacherRoutes, biometricRoutes, cardRoutes, subjectRoutes,
+    dashboardRoutes, reportsRoutes, sheetsRoutes, payrollRoutes, gpsRoutes, auditRoutes, parentRoutes, timetableRoutes, homeworkRoutes, leaveRoutes, libraryRoutes, sportsRoutes, canteenRoutes, officeRoutes, hrDeskRoutes, storeRoutes, campusRoutes, leaderRoutes, academicRoutes, counsellorRoutes, counsellorParentRoutes, familyStaffRoutes, familyParentRoutes, examsRoutes, messagesRoutes, hrRoutes, pickupRoutes, integrationsRoutes, aiRoutes, transportRoutes, healthRoutes, platformRoutes, plansRoutes, signupRoutes, leadsRoutes, websiteRoutes, schoolMoneyRoutes, dataExportRoutes, accountsRoutes, platformAccountsRoutes, studentFeesRoutes, lifecycleRoutes, controlsRoutes, teacherRoutes, biometricRoutes, cardRoutes, subjectRoutes,
   ];
   for (const m of modules) await app.register(m, { prefix: '/api' });
   // Attendance machines call fixed addresses of their own.

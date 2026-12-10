@@ -35,6 +35,7 @@ import 'biometric.dart' show BiometricScreen;
 import 'settings.dart' show SettingsScreen, SubscriptionScreen;
 import 'cards.dart' show CardsScreen;
 import 'payroll.dart';
+import 'gps.dart';
 
 /// One screen the staff member can open from the menu or the home grid.
 /// [module] hides it when the school's plan leaves it out.
@@ -96,6 +97,7 @@ final features = <Feature>[
 
   Feature('Staff & roles', Icons.group_outlined, (a) => StaffScreen(api: a), group: 'HR', needs: ['users.read'], home: false),
   Feature('Staff leave', Icons.event_busy, (a) => HrScreen(api: a), group: 'HR', module: 'hr'),
+  Feature('Check in', Icons.location_on_outlined, (a) => GpsScreen(api: a), group: 'HR', module: 'hr'),
   Feature('Salary', Icons.account_balance_wallet_outlined, (a) => PayrollScreen(api: a), group: 'HR', module: 'hr', home: false),
   Feature('Staff desk', Icons.how_to_reg_outlined, (a) => StaffDeskScreen(api: a), group: 'HR', module: 'hr', home: false),
   Feature('Leadership', Icons.speed_outlined, (a) => LeaderScreen(api: a), group: 'Administration', module: 'leader', needs: ['leader.read'], home: false),

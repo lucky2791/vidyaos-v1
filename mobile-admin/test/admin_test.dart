@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vidyaos_admin/screens/gps.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vidyaos_admin/api.dart';
@@ -69,11 +70,11 @@ void main() {
     }
     expect(byGroup.keys.toList(), ['Overview', 'Academics', 'Fees & Accounts', 'Communication', 'Transport', 'Campus', 'Reports', 'HR', 'Administration']);
     expect(byGroup['Fees & Accounts'], ['Fees & invoices', 'Payments', 'Accounts']);
-    expect(byGroup['HR'], ['Staff & roles', 'Staff leave', 'Salary', 'Staff desk']);
+    expect(byGroup['HR'], ['Staff & roles', 'Staff leave', 'Check in', 'Salary', 'Staff desk']);
     expect(byGroup['Administration'], hasLength(8));
     final labels = features.map((f) => f.label).toList();
     expect(labels.toSet().length, labels.length);
-    expect(features, hasLength(40)); // the web menu without Dashboard and Notifications, which the menu adds itself
+    expect(features, hasLength(41)); // the web menu without Dashboard and Notifications, which the menu adds itself
   });
 
   test('a menu entry is shown only with the permission the web asks for', () async {
@@ -170,5 +171,23 @@ void main() {
     final t = Api(store, server: 'http://t.test', client: MockClient((r) async => _json({'role': {'key': 'teacher'}})));
     await t.restore();
     expect(t.loadMe(), throwsA(isA<ApiException>()));
+  });
+
+  testWidgets('check-in sends where the phone is, with a name for the phone', (tester) async {
+    final sent = <Object?>[];
+    final a = Api(MemoryStore()..values['vos.token'] = 't', server: 'http://t.test', client: MockClient((r) async {
+      if (r.method == 'POST') sent.add(jsonDecode(r.body));
+      return http.Response(jsonEncode(r.method == 'POST' ? {'time': '08:05'} : {'enabled': true, 'checkOut': true, 'radiusM': 150, 'inTime': null, 'outTime': null, 'status': null}), 200, headers: {'content-type': 'application/json'});
+    }));
+    await a.restore();
+    a.me = {'permissions': <String>[]};
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(Tk.light(Tk.defaultBrand)), home: GpsScreen(api: a, place: () async => {'lat': 25.1, 'lng': 82.9, 'accuracy': 8.0, 'mocked': false})));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Check in').last);
+    await tester.pumpAndSettle();
+    final body = sent.single as Map;
+    expect(body['kind'], 'in');
+    expect(body['lat'], 25.1);
+    expect((body['deviceId'] as String).length, 32);
   });
 }

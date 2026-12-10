@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { fmtDate, STATUS_LABEL, todayLocal } from '@/lib/format';
 import { Alert, Badge, Button, Card, Empty, ErrorState, Field, Input, Modal, Select, SkeletonList, Tabs, Textarea, errorMessage, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
+import GpsSetup from './GpsSetup';
 
 type Status = 'P' | 'A' | 'L' | 'H';
 interface Leave { id: string; userId: string; kind: string; fromDate: string; toDate: string; reason: string; status: string; decisionNote: string | null; name: string; designation: string | null; decidedByName: string | null }
@@ -44,12 +45,12 @@ function LeaveRow({ leave: l, title, children }: { leave: Leave; title: string; 
 export default function HrPage() {
   const { can } = useAuth();
   const manage = can('hr.manage');
-  const [tab, setTab] = useState<'mine' | 'requests' | 'attendance'>('mine');
+  const [tab, setTab] = useState<'mine' | 'requests' | 'attendance' | 'gps'>('mine');
   return (
     <Page title="Staff leave" sub={manage ? 'Leave and staff attendance' : 'My leave and attendance'}>
       <div className="col gap-12">
-        {manage && <Tabs value={tab} onChange={setTab} items={[{ value: 'mine', label: 'Mine' }, { value: 'requests', label: 'Requests' }, { value: 'attendance', label: 'Attendance' }]} />}
-        {tab === 'mine' ? <Mine /> : tab === 'requests' ? <Requests /> : <StaffAttendance />}
+        {manage && <Tabs value={tab} onChange={setTab} items={[{ value: 'mine', label: 'Mine' }, { value: 'requests', label: 'Requests' }, { value: 'attendance', label: 'Attendance' }, { value: 'gps', label: 'Phone check-in' }]} />}
+        {tab === 'mine' ? <Mine /> : tab === 'requests' ? <Requests /> : tab === 'gps' ? <GpsSetup /> : <StaffAttendance />}
       </div>
     </Page>
   );
