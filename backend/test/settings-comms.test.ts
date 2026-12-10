@@ -89,7 +89,10 @@ describe('dashboards & reports', () => {
 
   it('reports return JSON and CSV', async () => {
     const a = await login('admin@kvp.school');
-    expect((await call(a, 'GET', '/api/reports/attendance')).body.items.length).toBeGreaterThan(400);
+    const att = (await call(a, 'GET', '/api/reports/attendance')).body;
+    expect(att.items.length).toBeGreaterThan(400);
+    expect(att.summary.markedStudents).toBe(att.items.filter((i: any) => i.days > 0).length);
+    expect(att.summary.markedDays).toBeGreaterThanOrEqual(Math.max(...att.items.map((i: any) => i.days)));
     expect((await call(a, 'GET', '/api/reports/collection')).body.total.count).toBeGreaterThan(0);
     const d = await call(a, 'GET', '/api/reports/defaulters?format=csv');
     expect(d.headers['content-type']).toMatch(/text\/csv/);

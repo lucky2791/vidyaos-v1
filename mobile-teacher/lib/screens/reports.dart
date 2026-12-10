@@ -103,6 +103,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
       _exportButton,
       _gap,
       Stats([('Students', '${s['students']}'), ('Average attendance', pct(s['averagePercent'])), ('Below ${d['threshold']}%', '${s['low']}')]),
+      if (s['markedDays'] != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('Marked: ${s['markedStudents']} of ${s['students']} students, ${s['markedDays']} ${s['markedDays'] == 1 ? 'day' : 'days'}', style: inter(12.5, color: Tk.of(context).text2)),
+        ),
       _gap,
       if (items.isEmpty)
         const Empty('No students')

@@ -57,7 +57,8 @@ function AttendanceReport({ f, setF }: FP) {
       {d && (
         <div className="grid grid-3">
           <Stat label="Students" value={d.summary.students} sub={`${fmtDate(d.from)} – ${fmtDate(d.to)}`} />
-          <Stat label="Average attendance" value={pct(d.summary.averagePercent)} />
+          <Stat label="Average attendance" value={pct(d.summary.averagePercent)}
+            sub={d.summary.markedDays === undefined ? undefined : `Marked: ${d.summary.markedStudents} of ${d.summary.students} students, ${d.summary.markedDays} ${d.summary.markedDays === 1 ? 'day' : 'days'}`} />
           <Stat label={`Below ${d.threshold}%`} value={<span style={{ color: d.summary.low ? 'var(--bad)' : undefined }}>{d.summary.low}</span>} sub="Need follow-up with parents" />
         </div>
       )}

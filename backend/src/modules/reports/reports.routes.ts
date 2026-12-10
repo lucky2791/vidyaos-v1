@@ -33,6 +33,11 @@ export const reportsRoutes: FastifyPluginAsyncZod = async (app) => {
       const to = req.query.to ?? todayIn(s['school.timezone']);
       const from = req.query.from ?? addDays(to, -29);
       const marks = (status: string) => sql<number>`count(${attendance.id}) filter (where ${attendance.status} = ${status})::int`;
+      const chosen = and(
+        eq(students.status, 'active'), visibleSections(tx, authOf(req)),
+        req.query.classId ? eq(students.classId, req.query.classId) : undefined,
+        req.query.sectionId ? eq(students.sectionId, req.query.sectionId) : undefined,
+      );
       const rows = await orm(tx).select({
         id: students.id, admissionNo: students.admissionNo, firstName: students.firstName, lastName: students.lastName, rollNo: students.rollNo,
         className: classes.name, sectionName: sections.name, days: sql<number>`count(${attendance.id})::int`,
@@ -41,20 +46,20 @@ export const reportsRoutes: FastifyPluginAsyncZod = async (app) => {
         .innerJoin(classes, eq(classes.id, students.classId))
         .innerJoin(sections, eq(sections.id, students.sectionId))
         .leftJoin(attendance, and(eq(attendance.studentId, students.id), between(attendance.date, from, to)))
-        .where(and(
-          eq(students.status, 'active'), visibleSections(tx, authOf(req)),
-          req.query.classId ? eq(students.classId, req.query.classId) : undefined,
-          req.query.sectionId ? eq(students.sectionId, req.query.sectionId) : undefined,
-        ))
+        .where(chosen)
         .groupBy(students.id, classes.name, classes.grade, sections.name)
         .orderBy(asc(classes.grade), asc(sections.name), sql`${students.rollNo} nulls last`, asc(students.firstName));
+      // How many days of the period have any mark: without it an average of one day reads like the whole period.
+      const [span] = await orm(tx).select({ days: sql<number>`count(distinct ${attendance.date})::int` }).from(students)
+        .innerJoin(attendance, and(eq(attendance.studentId, students.id), between(attendance.date, from, to)))
+        .where(chosen);
       const items = rows.map((r) => {
         const percent = attendancePercent(r, s['attendance.count_late_as_present']);
         return { ...r, percent, low: percent !== null && percent < s['attendance.low_threshold_percent'] };
       });
       const marked = items.filter((i) => i.days > 0);
       const avg = marked.length ? Math.round((10 * marked.reduce((t, i) => t + (i.percent ?? 0), 0)) / marked.length) / 10 : null;
-      return { from, to, threshold: s['attendance.low_threshold_percent'], summary: { students: items.length, averagePercent: avg, low: items.filter((i) => i.low).length }, items };
+      return { from, to, threshold: s['attendance.low_threshold_percent'], summary: { students: items.length, markedStudents: marked.length, markedDays: span!.days, averagePercent: avg, low: items.filter((i) => i.low).length }, items };
     });
     if (req.query.format === 'csv') {
       return sendCsv(reply, `attendance-${data.from}-to-${data.to}`, data.items.map((i) => ({ ...i, name: `${i.firstName} ${i.lastName}`.trim() })), [
