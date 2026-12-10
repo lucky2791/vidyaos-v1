@@ -145,7 +145,7 @@ void main() {
     expect(features.where((f) => f.allowed(a)).map((f) => f.label).toList(), [
       'My class', 'Students', 'Attendance', 'Timetable', 'Homework', 'Exams & marks', 'Academic desk', 'Leave requests',
       'Circulars', 'Notice to parents', 'Messages', 'Parent services', 'Pickup check', 'Sports & clubs', 'Reports',
-      'Staff desk', 'Staff leave', 'Classes & calendar',
+      'Staff leave', 'Salary', 'Staff desk', 'Classes & calendar',
     ]);
   });
 

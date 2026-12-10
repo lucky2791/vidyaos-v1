@@ -17,7 +17,7 @@ type Auth = ReturnType<typeof useAuth>;
 /** Menu entries of parts the school's plan leaves out are not shown. */
 const MODULE_OF: Record<string, string> = {
   '/timetable': 'timetable', '/homework': 'homework', '/exams': 'exams', '/results': 'exams', '/messages': 'messages',
-  '/transport': 'transport', '/bus': 'transport', '/pickup': 'pickup', '/hr': 'hr', '/desk': 'hr', '/fuel': 'transport', '/store': 'store', '/leader': 'leader', '/academic': 'exams', '/family': 'comms', '/patrol': 'security', '/hostel': 'hostel', '/camp': 'health', '/incidents': 'exams', '/ask': 'ai',
+  '/transport': 'transport', '/bus': 'transport', '/pickup': 'pickup', '/hr': 'hr', '/desk': 'hr', '/payroll': 'hr', '/fuel': 'transport', '/store': 'store', '/leader': 'leader', '/academic': 'exams', '/family': 'comms', '/patrol': 'security', '/hostel': 'hostel', '/camp': 'health', '/incidents': 'exams', '/ask': 'ai',
   '/library': 'library', '/sports': 'sports', '/canteen': 'canteen', '/counsellor': 'counsellor', '/counselling': 'counsellor', '/activities': 'sports', '/biometric': 'biometric',
 };
 const inPlan = (auth: Auth) => (item: NavItem) => !auth.me?.excludedModules?.includes(MODULE_OF[item.to] ?? '');
@@ -104,10 +104,11 @@ function allNav(auth: Auth): NavItem[] {
     c('health.manage') && { to: '/camp', label: 'Health camp', icon: HeartPulse, group: 'Campus' },
     c('security.patrol') && { to: '/patrol', label: 'Security patrol', icon: ScanLine, group: 'Campus' },
     (c('reports.read') || c('attendance.read')) && { to: '/reports', label: 'Reports', icon: FileBarChart, group: 'Reports' },
+    c('users.read') && { to: '/staff', label: 'Staff & roles', icon: Users, group: 'HR' },
+    { to: '/hr', label: 'Staff leave', icon: Briefcase, group: 'HR' },
+    { to: '/payroll', label: c('hr.manage') ? 'Salary' : 'My salary', icon: IndianRupee, group: 'HR' },
+    { to: '/desk', label: 'Staff desk', icon: UserCheck, group: 'HR' },
     c('leader.read') && { to: '/leader', label: 'Leadership', icon: Gauge, group: 'Administration' },
-    { to: '/desk', label: 'Staff desk', icon: UserCheck, group: 'Administration' },
-    { to: '/hr', label: 'Staff leave', icon: Briefcase, group: 'Administration' },
-    c('users.read') && { to: '/staff', label: 'Staff & roles', icon: Users, group: 'Administration' },
     c('academics.write') && { to: '/master', label: 'Master entry', icon: ListChecks, group: 'Administration' },
     c('academics.read') && { to: '/academics', label: 'Classes & calendar', icon: BookOpenCheck, group: 'Administration' },
     c('settings.read') && { to: '/settings', label: 'Settings', icon: Settings, group: 'Administration' },

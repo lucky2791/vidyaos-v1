@@ -10,22 +10,27 @@ import { BarChart, Donut } from '@/ui/charts';
 import { Page } from '@/layout/Shell';
 import { DataTable } from '@/ui/DataTable';
 import { ClassSelect, SectionSelect } from '../shared';
+import SheetReport, { type SheetKind } from './SheetReport';
 
-type Tab = 'attendance' | 'collection' | 'defaulters';
+type Tab = 'attendance' | 'collection' | 'defaulters' | SheetKind;
 
 export default function ReportsPage() {
   const { can } = useAuth();
-  const [f, setF] = useSearchState({ tab: 'attendance', from: '', to: '', classId: '', sectionId: '' });
-  const tabs: { value: Tab; label: string }[] = [{ value: 'attendance', label: 'Attendance' }];
+  const [f, setF] = useSearchState({ tab: 'attendance', from: '', to: '', classId: '', sectionId: '', month: '', examId: '' });
+  const tabs: { value: Tab; label: string }[] = [{ value: 'attendance', label: 'Attendance' }, { value: 'register', label: 'Monthly register' }];
+  if (can('reports.read') || can('exams.manage')) tabs.push({ value: 'results', label: 'Exam results' });
+  if (can('reports.read')) tabs.push({ value: 'strength', label: 'Student strength' });
+  if (can('hr.manage')) tabs.push({ value: 'staff-attendance', label: 'Staff attendance' });
   if (can('reports.read')) tabs.push({ value: 'collection', label: 'Fee collection' }, { value: 'defaulters', label: 'Fee defaulters' });
   const tab = (tabs.find((t) => t.value === f.tab)?.value ?? 'attendance') as Tab;
   return (
-    <Page title="Reports" sub="Filter, review and export to Excel or PDF">
+    <Page title="Reports" sub="Filter, review, print and export">
       <div className="stack">
         <Tabs value={tab} onChange={(v) => setF({ tab: v })} items={tabs} />
         {tab === 'attendance' && <AttendanceReport f={f} setF={setF} />}
         {tab === 'collection' && <CollectionReport f={f} setF={setF} />}
         {tab === 'defaulters' && <DefaultersReport f={f} setF={setF} />}
+        {(tab === 'register' || tab === 'results' || tab === 'strength' || tab === 'staff-attendance') && <SheetReport key={tab} kind={tab} f={f} setF={setF} />}
       </div>
     </Page>
   );

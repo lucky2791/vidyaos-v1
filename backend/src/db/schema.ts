@@ -530,6 +530,7 @@ export const expenseClaims = pgTable('expense_claims', {
   decidedBy: uuid('decided_by'),
   decidedAt: timestamp('decided_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
+  payslipId: uuid('payslip_id'),
 });
 
 export const feeHeads = pgTable('fee_heads', {
@@ -1009,6 +1010,30 @@ export const payments = pgTable('payments', {
   batchId: uuid('batch_id'),
 });
 
+export const payrollRules = pgTable('payroll_rules', {
+  schoolId: uuid('school_id').notNull(),
+  latesPerDay: integer('lates_per_day').notNull().default(sql``),
+});
+
+export const payslips = pgTable('payslips', {
+  id: uuid().notNull().default(sql``),
+  schoolId: uuid('school_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  month: text().notNull(),
+  earnings: jsonb().notNull(),
+  deductions: jsonb().notNull(),
+  claims: jsonb().notNull().default(sql``),
+  counts: jsonb().notNull(),
+  grossPaise: bigint('gross_paise', { mode: 'number' }).notNull(),
+  lopDays: numeric('lop_days').notNull(),
+  lopPaise: bigint('lop_paise', { mode: 'number' }).notNull(),
+  adjustmentPaise: bigint('adjustment_paise', { mode: 'number' }).notNull().default(sql``),
+  note: text().notNull().default(sql``),
+  netPaise: bigint('net_paise', { mode: 'number' }).notNull(),
+  finalisedBy: uuid('finalised_by'),
+  finalisedAt: timestamp('finalised_at', { withTimezone: true }).notNull().default(sql``),
+});
+
 export const personPhotos = pgTable('person_photos', {
   id: uuid().notNull().default(sql``),
   schoolId: uuid('school_id').notNull(),
@@ -1311,6 +1336,17 @@ export const staffLeaves = pgTable('staff_leaves', {
   decidedAt: timestamp('decided_at', { withTimezone: true }),
   decisionNote: text('decision_note'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
+});
+
+export const staffSalaries = pgTable('staff_salaries', {
+  schoolId: uuid('school_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  earnings: jsonb().notNull(),
+  deductions: jsonb().notNull().default(sql``),
+  bankAccount: text('bank_account'),
+  bankIfsc: text('bank_ifsc'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql``),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(sql``),
 });
 
 export const storeIssues = pgTable('store_issues', {

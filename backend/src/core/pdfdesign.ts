@@ -111,11 +111,12 @@ export interface Column { label: string; width: number; align?: 'left' | 'right'
  */
 export function table(
   doc: PDFKit.PDFDocument, columns: Column[], rows: string[][], x: number, y: number, width: number,
-  o: { brand: string; footer?: string[]; rowHeight?: number; size?: number; bottom?: number },
+  o: { brand: string; footer?: string[]; rowHeight?: number; size?: number; bottom?: number; pad?: number },
 ) {
   const brand = colourOf(o.brand);
   const rowH = o.rowHeight ?? 18;
   const size = o.size ?? 9;
+  const pad = o.pad ?? 6;
   const total = columns.reduce((s, c) => s + c.width, 0);
   const widths = columns.map((c) => (c.width / total) * width);
   const limit = () => doc.page.height - (o.bottom ?? 60);
@@ -125,7 +126,7 @@ export function table(
     else if (zebra) doc.rect(x, top, width, rowH).fill('#F7F8FA');
     let cx = x;
     cells.forEach((cell, i) => {
-      line(doc, cell, cx + 6, top + (rowH - size) / 2, widths[i]! - 12, { size: style === 'head' ? size - 1 : size, bold: style !== 'row', align: columns[i]!.align });
+      line(doc, cell, cx + pad, top + (rowH - size) / 2, widths[i]! - pad * 2, { size: style === 'head' ? size - 1 : size, bold: style !== 'row', align: columns[i]!.align });
       cx += widths[i]!;
     });
     doc.moveTo(x, top + rowH).lineTo(x + width, top + rowH).lineWidth(0.6).strokeColor(LINE).stroke().lineWidth(1);

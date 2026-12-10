@@ -30,7 +30,7 @@ const PATHS: [Module, RegExp][] = [
   ['messages', new RegExp(`^(/api/messages|${child}/messages)(/|$)`)],
   ['transport', new RegExp(`^(/api/transport|/api/driver|${child}/bus)(/|$)`)],
   ['pickup', new RegExp(`^(/api/pickup|/api/parent/pickup-passes|${child}/pickup-passes)(/|$)`)],
-  ['hr', /^\/api\/hr(\/|$)/],
+  ['hr', /^\/api\/(hr|payroll)(\/|$)/],
   ['ai', /^\/api\/ai(\/|$)/],
   ['library', new RegExp(`^(/api/library|${child}/library)(/|$)`)],
   ['sports', new RegExp(`^(/api/sports|${child}/activities)(/|$)`)],

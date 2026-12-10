@@ -64,6 +64,7 @@ const MarksEntry = lazy(() => import('./features/exams/MarksEntry'));
 const ParentResults = lazy(() => import('./features/exams/ParentResults'));
 const MessagesPage = lazy(() => import('./features/messages/MessagesPage'));
 const HrPage = lazy(() => import('./features/hr/HrPage'));
+const PayrollPage = lazy(() => import('./features/payroll/PayrollPage'));
 const PickupPage = lazy(() => import('./features/pickup/PickupPage'));
 const IntegrationsPage = lazy(() => import('./features/platform/IntegrationsPage'));
 const DriverPage = lazy(() => import('./features/transport/DriverPage'));
@@ -217,6 +218,7 @@ export function App() {
       <Route path="/messages" element={<Guard perm={['messages.use']}><MessagesPage /></Guard>} />
       <Route path="/messages/:studentId" element={<Guard perm={['messages.use']}><MessagesPage /></Guard>} />
       <Route path="/hr" element={<HrPage />} />
+      <Route path="/payroll" element={<PayrollPage />} />
       <Route path="/pickup" element={<Guard perm={['pickup.verify']}><PickupPage /></Guard>} />
       <Route path="/reports" element={<Guard perm={['reports.read', 'attendance.read']}><ReportsPage /></Guard>} />
       <Route path="/staff" element={<Guard perm={['users.read']}><StaffPage /></Guard>} />

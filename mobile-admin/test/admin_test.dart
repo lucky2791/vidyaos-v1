@@ -67,12 +67,13 @@ void main() {
     for (final f in features) {
       (byGroup[f.group] ??= []).add(f.label);
     }
-    expect(byGroup.keys.toList(), ['Overview', 'Academics', 'Fees & Accounts', 'Communication', 'Transport', 'Campus', 'Reports', 'Administration']);
+    expect(byGroup.keys.toList(), ['Overview', 'Academics', 'Fees & Accounts', 'Communication', 'Transport', 'Campus', 'Reports', 'HR', 'Administration']);
     expect(byGroup['Fees & Accounts'], ['Fees & invoices', 'Payments', 'Accounts']);
-    expect(byGroup['Administration'], hasLength(11));
+    expect(byGroup['HR'], ['Staff & roles', 'Staff leave', 'Salary', 'Staff desk']);
+    expect(byGroup['Administration'], hasLength(8));
     final labels = features.map((f) => f.label).toList();
     expect(labels.toSet().length, labels.length);
-    expect(features, hasLength(39)); // the web menu without Dashboard and Notifications, which the menu adds itself
+    expect(features, hasLength(40)); // the web menu without Dashboard and Notifications, which the menu adds itself
   });
 
   test('a menu entry is shown only with the permission the web asks for', () async {

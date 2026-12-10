@@ -34,6 +34,7 @@ import 'classes.dart' show ClassesScreen;
 import 'biometric.dart' show BiometricScreen;
 import 'settings.dart' show SettingsScreen, SubscriptionScreen;
 import 'cards.dart' show CardsScreen;
+import 'payroll.dart';
 
 /// One screen the staff member can open from the menu or the home grid.
 /// [module] hides it when the school's plan leaves it out.
@@ -93,10 +94,11 @@ final features = <Feature>[
 
   Feature('Reports', Icons.bar_chart_outlined, (a) => ReportsScreen(api: a), group: 'Reports', needs: ['reports.read', 'attendance.read'], home: false),
 
+  Feature('Staff & roles', Icons.group_outlined, (a) => StaffScreen(api: a), group: 'HR', needs: ['users.read'], home: false),
+  Feature('Staff leave', Icons.event_busy, (a) => HrScreen(api: a), group: 'HR', module: 'hr'),
+  Feature('Salary', Icons.account_balance_wallet_outlined, (a) => PayrollScreen(api: a), group: 'HR', module: 'hr', home: false),
+  Feature('Staff desk', Icons.how_to_reg_outlined, (a) => StaffDeskScreen(api: a), group: 'HR', module: 'hr', home: false),
   Feature('Leadership', Icons.speed_outlined, (a) => LeaderScreen(api: a), group: 'Administration', module: 'leader', needs: ['leader.read'], home: false),
-  Feature('Staff desk', Icons.how_to_reg_outlined, (a) => StaffDeskScreen(api: a), group: 'Administration', module: 'hr', home: false),
-  Feature('Staff leave', Icons.event_busy, (a) => HrScreen(api: a), group: 'Administration', module: 'hr'),
-  Feature('Staff & roles', Icons.group_outlined, (a) => StaffScreen(api: a), group: 'Administration', needs: ['users.read'], home: false),
   Feature('Master entry', Icons.checklist_outlined, (a) => MasterScreen(api: a), group: 'Administration', needs: ['academics.write'], home: false),
   Feature('Classes & calendar', Icons.calendar_month_outlined, (a) => ClassesScreen(api: a), group: 'Administration', needs: ['academics.read'], home: false),
   Feature('Settings', Icons.settings_outlined, (a) => SettingsScreen(api: a), group: 'Administration', needs: ['settings.read'], home: false),

@@ -9,8 +9,10 @@ import '../ui.dart';
 import 'fees.dart' show methodLabel;
 import 'students.dart';
 
-/// Attendance, fee collection and defaulter reports, and the leadership desk, as
-/// the web app shows them on a phone.
+/// School reports and the leadership desk, as the web app shows them on a phone.
+
+/// Reports that arrive as ready tables and print the same way.
+const _sheets = {'register', 'results', 'strength', 'staff-attendance'};
 
 const _gap = SizedBox(height: 10);
 
@@ -34,6 +36,8 @@ class ReportsScreen extends StatefulWidget {
 class _ReportsScreenState extends State<ReportsScreen> {
   String _tab = 'attendance', _from = '', _to = '', _classId = '', _sectionId = '';
   List<Json> _classes = const [];
+  List<Json> _exams = const [];
+  String _examId = '', _month = isoDay(DateTime.now()).substring(0, 7);
   Api get api => widget.api;
 
   @override
@@ -46,6 +50,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
     try {
       final c = await loadClasses(api);
       if (mounted) setState(() => _classes = c);
+      final e = rows(await api.get('/exams'));
+      if (mounted) {
+        setState(() {
+          _exams = e;
+          if (e.isNotEmpty) _examId = '${e.first['id']}';
+        });
+      }
     } on ApiException {
       // The class filter stays empty; the report itself still shows.
     }
@@ -54,6 +65,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Map<String, String> get _params => switch (_tab) {
         'collection' => {'from': _from, 'to': _to},
         'defaulters' => {'classId': _classId},
+        'register' => {'sectionId': _sectionId, 'month': _month},
+        'results' => {'examId': _examId, 'sectionId': _sectionId},
+        'staff-attendance' => {'month': _month},
+        'strength' => <String, String>{},
         _ => {'from': _from, 'to': _to, 'classId': _classId, 'sectionId': _sectionId},
       };
 
@@ -78,17 +93,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) => LoadPage<Json>(
-        key: ValueKey('$_tab $_from $_to $_classId $_sectionId'),
+        key: ValueKey('$_tab $_from $_to $_classId $_sectionId $_month $_examId'),
         title: 'Reports',
         sub: 'Filter, review and export',
-        load: () async => await api.get('/reports/$_tab', _set(_params)) as Json,
+        // A sheet is asked for only once everything it needs has been chosen.
+        load: () async => _sheets.contains(_tab) && _params.values.any((v) => v.isEmpty) ? <String, dynamic>{} : await api.get('/reports/$_tab', _set(_params)) as Json,
         children: (context, d, reload) => [
           Tabs(
-            items: {'attendance': 'Attendance', if (api.can('reports.read')) ...{'collection': 'Fee collection', 'defaulters': 'Fee defaulters'}},
+            items: {
+              'attendance': 'Attendance',
+              'register': 'Monthly register',
+              if (api.can('reports.read') || api.can('exams.manage')) 'results': 'Exam results',
+              if (api.can('reports.read')) ...{'strength': 'Student strength', 'collection': 'Fee collection', 'defaulters': 'Fee defaulters'},
+              if (api.can('hr.manage')) 'staff-attendance': 'Staff attendance',
+            },
             value: _tab,
+            // The section chosen for one report stays only where it means the same.
             onChanged: (v) => setState(() => _tab = v),
           ),
-          ...switch (_tab) { 'collection' => _collection(d), 'defaulters' => _defaulters(d), _ => _attendance(d) },
+          ...switch (_tab) { 'collection' => _collection(d), 'defaulters' => _defaulters(d), 'attendance' => _attendance(d), _ => _sheet(d) },
         ],
       );
 
@@ -123,6 +146,61 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
           ]),
         ),
+    ];
+  }
+
+  /// Register, results, strength and staff attendance.
+  List<Widget> _sheet(Json d) {
+    final t = Tk.of(context);
+    final now = DateTime.now();
+    final months = {
+      for (var i = 0; i < 12; i++) isoDay(DateTime(now.year, now.month - i)).substring(0, 7): date(isoDay(DateTime(now.year, now.month - i))).replaceFirst(RegExp(r'^\d+\s+'), ''),
+    };
+    final needsSection = _tab == 'register' || _tab == 'results';
+    String path(String format) => '/reports/$_tab?${_query({..._params, 'format': format})}';
+    return [
+      if (_tab == 'results') Labelled('Exam', Pick(value: _examId, options: {for (final e in _exams) '${e['id']}': '${e['name']}'}, onChanged: (v) => setState(() => _examId = v))),
+      if (needsSection) Labelled('Section', Pick(value: _sectionId, options: sectionOptions(_classes), onChanged: (v) => setState(() => _sectionId = v))),
+      if (_tab == 'register' || _tab == 'staff-attendance') Labelled('Month', Pick(value: _month, options: months, onChanged: (v) => setState(() => _month = v))),
+      if (d['tables'] == null)
+        Empty(_tab == 'results' ? 'Pick an exam and a section' : 'Pick a section')
+      else ...[
+        Row(children: [
+          Expanded(child: FilledButton.icon(icon: const Icon(Icons.print_outlined, size: 18), label: const Text('Print (PDF)'), onPressed: () => openPdf(context, api, path('pdf'), '$_tab.pdf'))),
+          const SizedBox(width: 8),
+          Expanded(child: _exportButton),
+        ]),
+        _gap,
+        Stats([for (final x in rows(d['summary'])) ('${x['label']}', '${x['value']}')]),
+        _gap,
+        for (final table in rows(d['tables']))
+          CardBox(
+            title: table['title'] as String?,
+            pad: false,
+            margin: const EdgeInsets.only(bottom: 10),
+            child: rows(table['rows']).isEmpty
+                ? const Empty('Nothing to show')
+                : SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      columnSpacing: 14,
+                      horizontalMargin: 12,
+                      headingRowHeight: 40,
+                      dataRowMinHeight: 34,
+                      dataRowMaxHeight: 34,
+                      columns: [
+                        for (final c in rows(table['columns']))
+                          DataColumn(numeric: c['align'] == 'right', label: Text('${c['label']}', style: inter(12, weight: 700, color: t.text2))),
+                      ],
+                      rows: [
+                        for (final r in [...rows(table['rows']), if (table['footer'] != null) table['footer'] as Json])
+                          DataRow(cells: [for (final c in rows(table['columns'])) DataCell(Text('${r[c['key']] ?? ''}', style: inter(12.5, color: t.text)))]),
+                      ],
+                    ),
+                  ),
+          ),
+        if (d['note'] != null) Text('${d['note']}', style: inter(11.5, color: t.text3)),
+      ],
     ];
   }
 
