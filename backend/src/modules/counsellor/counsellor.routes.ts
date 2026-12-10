@@ -138,7 +138,12 @@ export const counsellorRoutes: FastifyPluginAsyncZod = async (app) => {
           (select round(100.0 * count(*) filter (where a.status in ('P','L','H')) / nullif(count(*), 0), 0) from attendance a where a.student_id = st.id and a.date between ${addDays(today, -29)}::date and ${today}::date) as attendance,
           (select count(*)::int from attendance a where a.student_id = st.id and a.date between ${addDays(today, -29)}::date and ${today}::date) as days,
           (select count(*)::int from exam_marks m join exam_papers p on p.id = m.paper_id join exams e on e.id = p.exam_id
-             where m.student_id = st.id and e.status = 'published' and not m.absent and 100.0 * m.marks / p.max_marks < 33) as failed,
+             where m.student_id = st.id and e.status = 'published' and not m.absent
+               -- The pass mark the result was published with: the class group's, else the school's.
+               and round(100.0 * m.marks / p.max_marks) < coalesce(
+                 (select (g->>'passPercent')::int from jsonb_array_elements(coalesce(e.grading->'groups', '[]'::jsonb)) g
+                    where cl.grade between (g->>'fromGrade')::int and (g->>'toGrade')::int limit 1),
+                 (e.grading->>'passPercent')::int, 33)) as failed,
           (select count(*)::int from exam_incidents i where i.student_id = st.id and i.created_at > now() - interval '90 days') as incidents,
           (select count(*)::int from leave_requests l where l.student_id = st.id and l.status = 'approved' and l.from_date >= ${addDays(today, -29)}::date) as leaves
         from students st join classes cl on cl.id = st.class_id join sections s on s.id = st.section_id

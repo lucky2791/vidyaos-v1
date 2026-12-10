@@ -81,6 +81,11 @@ class MarkSheetScreen extends StatefulWidget {
 class _MarkSheetScreenState extends State<MarkSheetScreen> {
   final Map<String, TextEditingController> _marks = {};
   final Map<String, bool> _absent = {};
+
+  /// The paper's parts; empty when the subject has one total. A box is keyed by
+  /// the student, or by student and part.
+  List<Json> _parts = const [];
+  List<String> _keys(String id) => _parts.isEmpty ? [id] : [for (var i = 0; i < _parts.length; i++) '$id:$i'];
   bool _ready = false;
   bool _busy = false;
 
@@ -96,15 +101,20 @@ class _MarkSheetScreenState extends State<MarkSheetScreen> {
     final entries = <Json>[];
     for (final s in students) {
       final id = '${s['id']}';
-      final text = _marks[id]!.text.trim();
       final absent = _absent[id] == true;
-      final v = double.tryParse(text);
-      if (!absent && text.isNotEmpty) {
-        if (v == null || v < 0 || v > max || (v * 2) % 1 != 0) {
-          return say(context, '${s['firstName']}: marks must be between 0 and $max, in steps of 0.5.');
+      final keys = _keys(id);
+      final values = <double?>[];
+      for (var i = 0; i < keys.length; i++) {
+        final top = _parts.isEmpty ? max : numberOf(_parts[i]['max']);
+        final text = _marks[keys[i]]!.text.trim();
+        final v = double.tryParse(text);
+        if (!absent && text.isNotEmpty && (v == null || v < 0 || v > top || (v * 2) % 1 != 0)) {
+          return say(context, '${s['firstName']}: ${_parts.isEmpty ? 'marks' : _parts[i]['name']} must be between 0 and $top, in steps of 0.5.');
         }
+        values.add(absent || text.isEmpty ? null : v);
       }
-      entries.add({'studentId': id, 'marks': absent || text.isEmpty ? null : v, 'absent': absent});
+      if (!absent && values.any((v) => v != null) && values.contains(null)) return say(context, '${s['firstName']}: enter every part, or leave all of them empty.');
+      entries.add({'studentId': id, 'marks': _parts.isEmpty ? values.first : null, 'absent': absent, if (_parts.isNotEmpty) 'parts': values});
     }
     setState(() => _busy = true);
     final ok = await attempt(
@@ -115,6 +125,18 @@ class _MarkSheetScreenState extends State<MarkSheetScreen> {
     if (mounted) setState(() => _busy = false);
     if (ok && mounted) Navigator.pop(context);
   }
+
+  Widget _box(Tk t, String id, String key, String? label) => SizedBox(
+        width: label == null ? 72 : 96,
+        child: TextField(
+          controller: _marks[key],
+          enabled: !widget.locked && _absent[id] != true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textAlign: TextAlign.center,
+          style: inter(15, weight: 700, color: t.text),
+          decoration: InputDecoration(isDense: true, hintText: '—', labelText: label, contentPadding: const EdgeInsets.symmetric(vertical: 10)),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -136,9 +158,14 @@ class _MarkSheetScreenState extends State<MarkSheetScreen> {
       children: (context, d, reload) {
         students = rows(d['students']);
         if (!_ready) {
+          _parts = rows(d['parts']);
           for (final s in students) {
-            final m = s['marks'];
-            _marks['${s['id']}'] = TextEditingController(text: m == null ? '' : numberOf(m) % 1 == 0 ? '${numberOf(m).toInt()}' : '${numberOf(m)}');
+            final given = s['parts'] as List?;
+            final keys = _keys('${s['id']}');
+            for (var i = 0; i < keys.length; i++) {
+              final m = _parts.isEmpty ? s['marks'] : (given != null && i < given.length ? given[i] : null);
+              _marks[keys[i]] = TextEditingController(text: m == null ? '' : numberOf(m) % 1 == 0 ? '${numberOf(m).toInt()}' : '${numberOf(m)}');
+            }
             _absent['${s['id']}'] = s['absent'] == true;
           }
           _ready = true;
@@ -158,18 +185,19 @@ class _MarkSheetScreenState extends State<MarkSheetScreen> {
                   decoration: BoxDecoration(border: i == 0 ? null : Border(top: BorderSide(color: t.border))),
                   child: Row(children: [
                     SizedBox(width: 26, child: Text('${students[i]['rollNo'] ?? '–'}', style: inter(12, weight: 700, color: t.text3))),
-                    Expanded(child: Text('${students[i]['firstName']} ${students[i]['lastName']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(14, weight: 600, color: t.text))),
-                    SizedBox(
-                      width: 72,
-                      child: TextField(
-                        controller: _marks['${students[i]['id']}'],
-                        enabled: !widget.locked && _absent['${students[i]['id']}'] != true,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        textAlign: TextAlign.center,
-                        style: inter(15, weight: 700, color: t.text),
-                        decoration: InputDecoration(isDense: true, hintText: '—', suffixText: '', contentPadding: const EdgeInsets.symmetric(vertical: 10)),
-                      ),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${students[i]['firstName']} ${students[i]['lastName']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(14, weight: 600, color: t.text)),
+                        if (_parts.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Wrap(spacing: 8, runSpacing: 8, children: [
+                              for (var k = 0; k < _parts.length; k++) _box(t, '${students[i]['id']}', '${students[i]['id']}:$k', '${_parts[k]['name']} ${numberOf(_parts[k]['max'])}'),
+                            ]),
+                          ),
+                      ]),
                     ),
+                    if (_parts.isEmpty) _box(t, '${students[i]['id']}', '${students[i]['id']}', null),
                     const SizedBox(width: 8),
                     GestureDetector(
                       onTap: widget.locked
@@ -177,7 +205,11 @@ class _MarkSheetScreenState extends State<MarkSheetScreen> {
                           : () => setState(() {
                                 final id = '${students[i]['id']}';
                                 _absent[id] = !(_absent[id] == true);
-                                if (_absent[id] == true) _marks[id]!.clear();
+                                if (_absent[id] == true) {
+                                  for (final key in _keys(id)) {
+                                    _marks[key]!.clear();
+                                  }
+                                }
                               }),
                       child: Container(
                         width: 34,

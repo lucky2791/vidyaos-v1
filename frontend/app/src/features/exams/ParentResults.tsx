@@ -8,7 +8,7 @@ import { ChildSwitcher, useChild } from '../parent/common';
 
 interface Result {
   examId: string; examName: string; publishedAt: string;
-  subjects: { subject: string; maxMarks: number; marks: number | null; absent: boolean; grade: string | null; passed: boolean }[];
+  subjects: { subject: string; maxMarks: number; marks: number | null; absent: boolean; grade: string | null; passed: boolean; parts?: { name: string; max: number; marks: number | null }[] | null }[];
   total: { marks: number; maxMarks: number; percent: number; grade: string | null; passed: boolean };
 }
 
@@ -31,7 +31,7 @@ export default function ParentResults() {
                   <tbody>
                     {r.subjects.map((s) => (
                       <tr key={s.subject}>
-                        <td>{s.subject}</td>
+                        <td>{s.subject}{s.parts && !s.absent && <div className="tiny muted">{s.parts.map((p) => `${p.name} ${p.marks}/${p.max}`).join(' · ')}</div>}</td>
                         <td className="t-right num nowrap">{s.absent ? 'Absent' : `${s.marks} / ${s.maxMarks}`}</td>
                         <td className="t-right">{s.passed ? s.grade ?? '—' : <Badge tone="bad">{s.grade ?? 'Not passed'}</Badge>}</td>
                       </tr>

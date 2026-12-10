@@ -9,9 +9,9 @@ import { fullName } from '@/lib/format';
 import { Alert, Button, Card, Empty, ErrorState, Input, SkeletonList, useConfirm, useToast } from '@/ui';
 import { Page } from '@/layout/Shell';
 
-interface Student { id: string; firstName: string; lastName: string; rollNo: number | null; admissionNo: string; marks: number | null; absent: boolean }
-interface SheetData { examName: string; status: 'draft' | 'published'; subject: string; maxMarks: number; sectionLabel: string; students: Student[] }
-type Draft = { marks: string; absent: boolean };
+interface Student { id: string; firstName: string; lastName: string; rollNo: number | null; admissionNo: string; marks: number | null; absent: boolean; parts: number[] | null }
+interface SheetData { examName: string; status: 'draft' | 'published'; subject: string; maxMarks: number; parts: { name: string; max: number }[] | null; sectionLabel: string; students: Student[] }
+type Draft = { marks: string; absent: boolean; parts: string[] };
 
 export default function MarksEntry() {
   const { id = '', paperId = '', sectionId = '' } = useParams();
@@ -30,15 +30,21 @@ export default function MarksEntry() {
 
   const sheet = q.data;
   const editable = sheet.status === 'draft';
-  const valueOf = (s: Student): Draft => edits[s.id] ?? { marks: s.marks === null ? '' : String(s.marks), absent: s.absent };
-  const invalid = (d: Draft) => !d.absent && d.marks !== '' && !(Number(d.marks) >= 0 && Number(d.marks) <= sheet.maxMarks && Number.isInteger(Number(d.marks) * 2));
+  const split = sheet.parts;
+  const valueOf = (s: Student): Draft => edits[s.id] ?? { marks: s.marks === null ? '' : String(s.marks), absent: s.absent, parts: split?.map((_, i) => (s.parts?.[i] === undefined ? '' : String(s.parts[i]))) ?? [] };
+  const wrong = (value: string, max: number) => value !== '' && !(Number(value) >= 0 && Number(value) <= max && Number.isInteger(Number(value) * 2));
+  /** A split subject needs every part, or none. */
+  const unfinished = (d: Draft) => !!split && d.parts.some((v) => v !== '') && d.parts.some((v) => v === '');
+  const invalid = (d: Draft) => !d.absent && (split ? unfinished(d) || split.some((p, i) => wrong(d.parts[i] ?? '', p.max)) : wrong(d.marks, sheet.maxMarks));
   const changed = Object.keys(edits).length;
   const bad = sheet.students.filter((s) => invalid(valueOf(s))).length;
 
   const save = async () => {
     setSaving(true);
     try {
-      const entries = Object.entries(edits).map(([studentId, d]) => ({ studentId, absent: d.absent, marks: d.absent || d.marks === '' ? null : Number(d.marks) }));
+      const entries = Object.entries(edits).map(([studentId, d]) => (split
+        ? { studentId, absent: d.absent, marks: null, parts: d.parts.map((v) => (d.absent || v === '' ? null : Number(v))) }
+        : { studentId, absent: d.absent, marks: d.absent || d.marks === '' ? null : Number(d.marks) }));
       await api(`/exams/papers/${paperId}/marks`, { method: 'PUT', body: { sectionId, entries } });
       await q.refetch();
       setEdits({});
@@ -56,11 +62,11 @@ export default function MarksEntry() {
   };
 
   return (
-    <Page title={`${sheet.subject} · ${sheet.sectionLabel}`} back={back} sub={`${sheet.examName} · out of ${sheet.maxMarks}`}
+    <Page title={`${sheet.subject} · ${sheet.sectionLabel}`} back={back} sub={`${sheet.examName} · out of ${sheet.maxMarks}${split ? ` (${split.map((p) => `${p.name} ${p.max}`).join(' + ')})` : ''}`}
       actions={editable && can('exams.manage') && <Button variant="ghost" icon={<Trash2 />} onClick={removePaper}>Remove subject</Button>}>
       <div className="stack">
         {!editable && <Alert tone="info">Results are published, so marks are locked.</Alert>}
-        {bad > 0 && <Alert tone="bad">Marks must be between 0 and {sheet.maxMarks}, in steps of 0.5.</Alert>}
+        {bad > 0 && <Alert tone="bad">{split ? 'Enter every part, each within its maximum, in steps of 0.5.' : `Marks must be between 0 and ${sheet.maxMarks}, in steps of 0.5.`}</Alert>}
         <Card pad={false}>
           {sheet.students.length === 0 ? <Empty title="No students in this section" /> : (
             <div className="roster">
@@ -71,10 +77,16 @@ export default function MarksEntry() {
                   <div key={s.id} className="roster-row">
                     <span className="roll">{s.rollNo ?? '–'}</span>
                     <div className="grow" style={{ minWidth: 0 }}><div className="bold ellipsis">{fullName(s)}</div><div className="tiny muted ellipsis">{s.admissionNo}</div></div>
-                    <Input type="number" inputMode="decimal" min={0} max={sheet.maxMarks} step={0.5} style={{ width: 84 }} invalid={invalid(d)}
-                      aria-label={`Marks for ${fullName(s)}`} value={d.absent ? '' : d.marks} disabled={!editable || d.absent} onChange={(e) => set({ marks: e.target.value, absent: false })} />
+                    {split ? split.map((p, i) => (
+                      <Input key={p.name} type="number" inputMode="decimal" min={0} max={p.max} step={0.5} style={{ width: 70 }} placeholder={p.name} title={`${p.name} out of ${p.max}`}
+                        invalid={!d.absent && (wrong(d.parts[i] ?? '', p.max) || (unfinished(d) && !d.parts[i]))} aria-label={`${p.name} marks for ${fullName(s)}`}
+                        value={d.absent ? '' : d.parts[i] ?? ''} disabled={!editable || d.absent} onChange={(e) => set({ ...d, parts: split.map((_, k) => (k === i ? e.target.value : d.parts[k] ?? '')), absent: false })} />
+                    )) : (
+                      <Input type="number" inputMode="decimal" min={0} max={sheet.maxMarks} step={0.5} style={{ width: 84 }} invalid={invalid(d)}
+                        aria-label={`Marks for ${fullName(s)}`} value={d.absent ? '' : d.marks} disabled={!editable || d.absent} onChange={(e) => set({ ...d, marks: e.target.value, absent: false })} />
+                    )}
                     <label className="row small" style={{ gap: 4 }}>
-                      <input type="checkbox" aria-label={`${fullName(s)} absent`} checked={d.absent} disabled={!editable} onChange={(e) => set({ marks: '', absent: e.target.checked })} />AB
+                      <input type="checkbox" aria-label={`${fullName(s)} absent`} checked={d.absent} disabled={!editable} onChange={(e) => set({ marks: '', parts: split?.map(() => '') ?? [], absent: e.target.checked })} />AB
                     </label>
                   </div>
                 );

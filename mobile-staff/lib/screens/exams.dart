@@ -10,6 +10,86 @@ import '../ui.dart';
 
 String _hhmm(TimeOfDay v) => '${v.hour.toString().padLeft(2, '0')}:${v.minute.toString().padLeft(2, '0')}';
 
+/// "Theory 80 + Internal 20" for a subject marked in parts, else nothing.
+String _partsLine(dynamic parts) => rows(parts).map((p) => '${p['name']} ${numberOf(p['max'])}').join(' + ');
+
+/// "Theory 80, Internal 20" as typed, or null when a part has no number.
+List<Map<String, Object>>? _readParts(String text) {
+  final out = <Map<String, Object>>[];
+  for (final piece in text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty)) {
+    final m = RegExp(r'^(.*\S)\s+(\d+)$').firstMatch(piece);
+    if (m == null) return null;
+    out.add({'name': m[1]!, 'max': int.parse(m[2]!)});
+  }
+  return out;
+}
+
+const _stages = [('Pre-primary', -5, 0), ('Class 1 to 5', 1, 5), ('Class 6 to 8', 6, 8), ('Class 9 and 10', 9, 10), ('Class 11 and 12', 11, 12)];
+
+/// One set of grading rules as typed in the sheet: the school's, or one class group's.
+class _Rules {
+  _Rules(Json r, {String name = '', this.from = 0, this.to = 0})
+      : name = TextEditingController(text: name),
+        mode = '${r['mode']}',
+        pass = TextEditingController(text: '${r['passPercent']}'),
+        bands = [for (final b in rows(r['bands'])) (grade: TextEditingController(text: '${b['grade']}'), min: TextEditingController(text: '${b['minPercent']}'))];
+
+  final TextEditingController name, pass;
+  int from, to;
+  String mode;
+  final List<({TextEditingController grade, TextEditingController min})> bands;
+
+  Map<String, Object> body() {
+    final p = num.tryParse(pass.text.trim());
+    if (p == null) throw ApiException(0, 'Please give the pass percentage.');
+    return {
+      'mode': mode,
+      'passPercent': p,
+      'bands': mode == 'custom' ? [for (final b in bands) {'grade': b.grade.text.trim(), 'minPercent': num.tryParse(b.min.text.trim()) ?? 0}] : <Object>[],
+    };
+  }
+
+  List<Widget> fields(BuildContext context, void Function(VoidCallback) refresh) => [
+        Labelled(
+          'Grading system',
+          Pick(
+            value: mode,
+            options: const {'cbse': 'CBSE grades (A1 to E)', 'custom': 'Custom grade table', 'atoe': 'Start from A to E', 'marks': 'Marks and percentage only'},
+            onChanged: (v) => refresh(() {
+              if (v == 'atoe') {
+                bands
+                  ..clear()
+                  ..addAll([for (final (g, m) in const [('A', '81'), ('B', '61'), ('C', '41'), ('D', '33'), ('E', '0')]) (grade: TextEditingController(text: g), min: TextEditingController(text: m))]);
+              }
+              mode = v == 'atoe' ? 'custom' : v;
+            }),
+          ),
+        ),
+        Labelled('Pass percentage (each subject)', Input(pass, number: true)),
+        if (mode == 'custom') ...[
+          Text('Each grade starts at the given percentage and runs up to the next one. The lowest must start at 0.', style: inter(12.5, color: Tk.of(context).text2)),
+          const SizedBox(height: 8),
+          for (final b in bands)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(children: [
+                Expanded(child: Input(b.grade, hint: 'Grade')),
+                const SizedBox(width: 8),
+                Expanded(child: Input(b.min, hint: 'From %', number: true)),
+                IconButton(tooltip: 'Remove grade', icon: const Icon(Icons.delete_outline), onPressed: () => refresh(() => bands.remove(b))),
+              ]),
+            ),
+          if (bands.length < 20)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add grade'),
+              onPressed: () => refresh(() => bands.add((grade: TextEditingController(), min: TextEditingController(text: bands.isEmpty ? '0' : '')))),
+            ),
+          const SizedBox(height: 12),
+        ],
+      ];
+}
+
 class ExamsScreen extends StatelessWidget {
   const ExamsScreen({super.key, required this.api});
   final Api api;
@@ -33,53 +113,77 @@ class ExamsScreen extends StatelessWidget {
 
   Future<void> _grading(BuildContext context) async {
     final Json g;
+    final List<Json> classes;
     try {
       g = await api.get('/grading') as Json;
+      classes = await loadClasses(api);
     } on ApiException catch (e) {
       if (context.mounted) say(context, e.message);
       return;
     }
     if (!context.mounted) return;
-    var mode = '${g['mode']}';
-    final pass = TextEditingController(text: '${g['passPercent']}');
-    final bands = [for (final b in rows(g['bands'])) (grade: TextEditingController(text: '${b['grade']}'), min: TextEditingController(text: '${b['minPercent']}'))];
+    final school = _Rules(g);
+    final groups = [for (final x in rows(g['groups'])) _Rules(x, name: '${x['name']}', from: numberOf(x['fromGrade']).toInt(), to: numberOf(x['toGrade']).toInt())];
+    final names = {for (final c in classes) numberOf(c['grade']).toInt(): '${c['name']}'};
+    final grades = names.keys.toList()..sort();
+    final options = {for (final n in grades) '$n': names[n]!};
     await showSheet(
       context,
       title: 'Grading',
       action: 'Save',
-      body: (context, refresh) => [
-        Labelled('Grading system', Pick(value: mode, options: const {'cbse': 'CBSE grades (A1 to E)', 'custom': 'Custom grade table', 'marks': 'Marks and percentage only'}, onChanged: (v) => refresh(() => mode = v))),
-        Labelled('Pass percentage (each subject)', Input(pass, number: true)),
-        if (mode == 'custom') ...[
-          Text('Each grade starts at the given percentage and runs up to the next one. The lowest must start at 0.', style: inter(12.5, color: Tk.of(context).text2)),
+      body: (context, refresh) {
+        // Stages this school has classes for and that no group covers yet.
+        final free = [
+          for (final (name, from, to) in _stages)
+            if (grades.any((n) => n >= from && n <= to) && !groups.any((x) => x.from <= to && from <= x.to)) (name, from, to),
+        ];
+        return [
+          Text('Whole school', style: inter(14, weight: 700, color: Tk.of(context).text)),
           const SizedBox(height: 8),
-          for (final b in bands)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(children: [
-                Expanded(child: Input(b.grade, hint: 'Grade')),
-                const SizedBox(width: 8),
-                Expanded(child: Input(b.min, hint: 'From %', number: true)),
-                IconButton(tooltip: 'Remove grade', icon: const Icon(Icons.delete_outline), onPressed: () => refresh(() => bands.remove(b))),
+          ...school.fields(context, refresh),
+          for (final x in groups) ...[
+            const Divider(),
+            Row(children: [
+              Expanded(child: Input(x.name, hint: 'Group name')),
+              IconButton(tooltip: 'Remove group', icon: const Icon(Icons.delete_outline), onPressed: () => refresh(() => groups.remove(x))),
+            ]),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: Pick(value: '${x.from}', options: options, onChanged: (v) => refresh(() => x.from = int.parse(v)))),
+              const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('to')),
+              Expanded(child: Pick(value: '${x.to}', options: options, onChanged: (v) => refresh(() => x.to = int.parse(v)))),
+            ]),
+            const SizedBox(height: 8),
+            ...x.fields(context, refresh),
+          ],
+          if (free.isNotEmpty && groups.length < 8)
+            Labelled(
+              'Different grading for some classes',
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                for (final (name, from, to) in free)
+                  ActionChip(
+                    avatar: const Icon(Icons.add, size: 16),
+                    label: Text(name),
+                    onPressed: () => refresh(() {
+                      final inside = grades.where((n) => n >= from && n <= to).toList();
+                      final copy = _Rules(g, name: name, from: inside.first, to: inside.last);
+                      copy.mode = school.mode;
+                      copy.pass.text = school.pass.text;
+                      copy.bands
+                        ..clear()
+                        ..addAll([for (final b in school.bands) (grade: TextEditingController(text: b.grade.text), min: TextEditingController(text: b.min.text))]);
+                      groups.add(copy);
+                    }),
+                  ),
               ]),
             ),
-          if (bands.length < 20)
-            OutlinedButton.icon(
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Add grade'),
-              onPressed: () => refresh(() => bands.add((grade: TextEditingController(), min: TextEditingController(text: bands.isEmpty ? '0' : '')))),
-            ),
-          const SizedBox(height: 12),
-        ],
-        const Note('Results already published keep the grades they were published with.'),
-      ],
+          const Note('Results already published keep the grades they were published with.'),
+        ];
+      },
       save: () async {
-        final p = num.tryParse(pass.text.trim());
-        if (p == null) throw ApiException(0, 'Please give the pass percentage.');
         await api.put('/grading', {
-          'mode': mode,
-          'passPercent': p,
-          'bands': mode == 'custom' ? [for (final b in bands) {'grade': b.grade.text.trim(), 'minPercent': num.tryParse(b.min.text.trim()) ?? 0}] : <Object>[],
+          ...school.body(),
+          'groups': [for (final x in groups) {...x.body(), 'name': x.name.text.trim(), 'fromGrade': x.from, 'toGrade': x.to}],
         });
         return true;
       },
@@ -156,11 +260,15 @@ class _ExamScreenState extends State<ExamScreen> {
         if (names.isNotEmpty) F('picked', 'Subjects', kind: Kind.multi, options: {for (final n in names) n: n}, optional: true),
         F('typed', names.isEmpty ? 'Subjects (comma separated)' : 'Other subjects (comma separated)', optional: names.isNotEmpty, initial: names.isEmpty ? 'English, Hindi, Mathematics, Science, Social Studies' : ''),
         const F('maxMarks', 'Maximum marks', kind: Kind.number, initial: 80, hint: 'Adding an existing subject again changes its maximum marks.'),
+        const F('parts', 'Split into parts (optional)', optional: true, hint: 'e.g. Theory 80, Internal 20. The maximum is then their total.'),
       ],
       send: (v) async {
         final all = {...(v['picked'] as List? ?? const []).cast<String>(), ...'${v['typed'] ?? ''}'.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty)};
         if (all.isEmpty) throw ApiException(0, 'Write at least one subject.');
-        await api.put('/exams/$id/papers', {'classIds': v['classIds'], 'subjects': [for (final s in all) {'subject': s, 'maxMarks': v['maxMarks']}]});
+        final parts = _readParts('${v['parts'] ?? ''}');
+        if (parts == null || parts.length == 1) throw ApiException(0, 'Write at least two parts, each with its marks: Theory 80, Internal 20');
+        final max = parts.isEmpty ? v['maxMarks'] : parts.fold<int>(0, (n, p) => n + (p['max'] as int));
+        await api.put('/exams/$id/papers', {'classIds': v['classIds'], 'subjects': [for (final s in all) {'subject': s, 'maxMarks': max, if (parts.isNotEmpty) 'parts': parts}]});
       },
     );
     if (ok) await reload();
@@ -292,7 +400,7 @@ class _ExamScreenState extends State<ExamScreen> {
                         await push(context, SheetScreen(api: api, paperId: '${s['paperId']}', sectionId: current));
                         await reload();
                       },
-                      child: RowText('${s['subject']}', lines: ['Out of ${s['maxMarks']}']),
+                      child: RowText('${s['subject']}', lines: ['Out of ${s['maxMarks']}', if (s['parts'] != null) _partsLine(s['parts'])]),
                     ),
                 ]),
               ),
@@ -318,13 +426,24 @@ class _SheetScreenState extends State<SheetScreen> {
   /// Only what was changed is sent.
   final _edited = <String>{};
 
+  /// The paper's parts; empty when the subject has one total. A box is keyed by
+  /// the student, or by student and part.
+  List<Json> _parts = const [];
+  List<String> _keys(String id) => _parts.isEmpty ? [id] : [for (var i = 0; i < _parts.length; i++) '$id:$i'];
+  String _shown(dynamic v) => v == null ? '' : '${numberOf(v)}'.replaceFirst(RegExp(r'\.0$'), '');
+
   Future<Json> _load() async {
     final s = await widget.api.get('/exams/papers/${widget.paperId}/marks', {'sectionId': widget.sectionId}) as Json;
     _edited.clear();
     _absent.clear();
+    _parts = rows(s['parts']);
     for (final x in rows(s['students'])) {
       final id = '${x['id']}';
-      (_text[id] ??= TextEditingController()).text = x['marks'] == null ? '' : '${numberOf(x['marks'])}'.replaceFirst(RegExp(r'\.0$'), '');
+      final given = x['parts'] as List?;
+      final keys = _keys(id);
+      for (var i = 0; i < keys.length; i++) {
+        (_text[keys[i]] ??= TextEditingController()).text = _shown(_parts.isEmpty ? x['marks'] : (given != null && i < given.length ? given[i] : null));
+      }
       if (x['absent'] == true) _absent.add(id);
     }
     return s;
@@ -342,14 +461,64 @@ class _SheetScreenState extends State<SheetScreen> {
     final entries = <Map<String, Object?>>[];
     for (final id in _edited) {
       final absent = _absent.contains(id);
-      final raw = _text[id]!.text.trim();
-      final n = num.tryParse(raw);
-      if (!absent && raw.isNotEmpty && (n == null || n < 0 || n > max || n * 2 != (n * 2).roundToDouble())) {
-        return say(context, 'Marks must be between 0 and $max, in steps of 0.5.');
+      final keys = _keys(id);
+      final typed = [for (final k in keys) _text[k]!.text.trim()];
+      final values = <num?>[];
+      for (var i = 0; i < keys.length; i++) {
+        final top = _parts.isEmpty ? max : numberOf(_parts[i]['max']);
+        final n = num.tryParse(typed[i]);
+        if (!absent && typed[i].isNotEmpty && (n == null || n < 0 || n > top || n * 2 != (n * 2).roundToDouble())) {
+          return say(context, '${_parts.isEmpty ? 'Marks' : '${_parts[i]['name']} marks'} must be between 0 and $top, in steps of 0.5.');
+        }
+        values.add(absent || typed[i].isEmpty ? null : n);
       }
-      entries.add({'studentId': id, 'absent': absent, 'marks': absent || raw.isEmpty ? null : n});
+      if (!absent && values.any((v) => v != null) && values.contains(null)) return say(context, 'Enter every part, or leave all of them empty.');
+      entries.add({'studentId': id, 'absent': absent, 'marks': _parts.isEmpty ? values.first : null, if (_parts.isNotEmpty) 'parts': values});
     }
     if (await attempt(context, () => widget.api.put('/exams/papers/${widget.paperId}/marks', {'sectionId': widget.sectionId, 'entries': entries}), done: 'Marks saved')) await reload();
+  }
+
+  Widget _studentRow(BuildContext context, Json s, bool editable) {
+    final t = Tk.of(context);
+    final id = '${s['id']}';
+    Widget box(String key, {String? label}) => SizedBox(
+          width: 76,
+          child: TextField(
+            controller: _text[key],
+            enabled: editable && !_absent.contains(id),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textAlign: TextAlign.center,
+            style: inter(16, color: t.text),
+            decoration: label == null ? null : InputDecoration(labelText: label),
+            onChanged: (_) => _edited.add(id),
+          ),
+        );
+    final absent = FilterChip(
+      label: const Text('AB'),
+      selected: _absent.contains(id),
+      onSelected: !editable
+          ? null
+          : (v) => setState(() {
+                v ? _absent.add(id) : _absent.remove(id);
+                if (v) {
+                  for (final k in _keys(id)) {
+                    _text[k]!.clear();
+                  }
+                }
+                _edited.add(id);
+              }),
+    );
+    final text = RowText(fullName(s), titleLines: 1, lines: ['Roll ${s['rollNo'] ?? '–'} · ${s['admissionNo']}']);
+    if (_parts.isEmpty) return ListRow(trailing: Row(mainAxisSize: MainAxisSize.min, children: [box(id), const SizedBox(width: 8), absent]), child: text);
+    final keys = _keys(id);
+    return ListRow(
+      trailing: absent,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        text,
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [for (var i = 0; i < keys.length; i++) box(keys[i], label: '${_parts[i]['name']}')]),
+      ]),
+    );
   }
 
   @override
@@ -362,7 +531,7 @@ class _SheetScreenState extends State<SheetScreen> {
           final students = rows(sheet['students']);
           final max = numberOf(sheet['maxMarks']);
           return [
-            Padding(padding: const EdgeInsets.fromLTRB(2, 0, 2, 12), child: Text('${sheet['subject']} · ${sheet['sectionLabel']} · ${sheet['examName']} · out of $max', style: inter(12.5, color: t.text2))),
+            Padding(padding: const EdgeInsets.fromLTRB(2, 0, 2, 12), child: Text('${sheet['subject']} · ${sheet['sectionLabel']} · ${sheet['examName']} · out of $max${_parts.isEmpty ? '' : ' (${_partsLine(_parts)})'}', style: inter(12.5, color: t.text2))),
             if (!editable) const Note('Results are published, so marks are locked.'),
             if (editable && widget.api.can('exams.manage'))
               Align(
@@ -382,36 +551,7 @@ class _SheetScreenState extends State<SheetScreen> {
               CardBox(
                 pad: false,
                 child: RowList([
-                  for (final s in students)
-                    ListRow(
-                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        SizedBox(
-                          width: 76,
-                          child: TextField(
-                            controller: _text['${s['id']}'],
-                            enabled: editable && !_absent.contains('${s['id']}'),
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            textAlign: TextAlign.center,
-                            style: inter(16, color: t.text),
-                            onChanged: (_) => _edited.add('${s['id']}'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilterChip(
-                          label: const Text('AB'),
-                          selected: _absent.contains('${s['id']}'),
-                          onSelected: !editable
-                              ? null
-                              : (v) => setState(() {
-                                    final id = '${s['id']}';
-                                    v ? _absent.add(id) : _absent.remove(id);
-                                    if (v) _text[id]!.clear();
-                                    _edited.add(id);
-                                  }),
-                        ),
-                      ]),
-                      child: RowText(fullName(s), titleLines: 1, lines: ['Roll ${s['rollNo'] ?? '–'} · ${s['admissionNo']}']),
-                    ),
+                  for (final s in students) _studentRow(context, s, editable),
                 ]),
               ),
             if (editable && students.isNotEmpty) ...[

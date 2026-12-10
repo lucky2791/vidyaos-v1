@@ -51,6 +51,8 @@ export const reportsRoutes: FastifyPluginAsyncZod = async (app) => {
         .orderBy(asc(classes.grade), asc(sections.name), sql`${students.rollNo} nulls last`, asc(students.firstName));
       // How many days of the period have any mark: without it an average of one day reads like the whole period.
       const [span] = await orm(tx).select({ days: sql<number>`count(distinct ${attendance.date})::int` }).from(students)
+        // A teacher's limit is put on sections, so they have to be part of this query too.
+        .innerJoin(sections, eq(sections.id, students.sectionId))
         .innerJoin(attendance, and(eq(attendance.studentId, students.id), between(attendance.date, from, to)))
         .where(chosen);
       const items = rows.map((r) => {

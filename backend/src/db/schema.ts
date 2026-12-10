@@ -483,6 +483,7 @@ export const examMarks = pgTable('exam_marks', {
   absent: boolean().notNull().default(sql``),
   enteredBy: uuid('entered_by'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(sql``),
+  parts: jsonb(),
 });
 
 export const examPapers = pgTable('exam_papers', {
@@ -495,6 +496,7 @@ export const examPapers = pgTable('exam_papers', {
   examDate: date('exam_date', { mode: 'string' }),
   startTime: text('start_time'),
   endTime: text('end_time'),
+  parts: jsonb(),
 });
 
 export const examRemarks = pgTable('exam_remarks', {
@@ -610,6 +612,7 @@ export const gradingSchemes = pgTable('grading_schemes', {
   bands: jsonb().notNull().default(sql``),
   passPercent: integer('pass_percent').notNull().default(sql``),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(sql``),
+  groups: jsonb().notNull().default(sql``),
 });
 
 export const guardians = pgTable('guardians', {

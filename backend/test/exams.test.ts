@@ -95,3 +95,62 @@ describe('exams and marks', () => {
     await call(admin, 'PUT', '/api/grading', { mode: 'cbse', passPercent: 33, bands: [] });
   });
 });
+
+describe('subject parts and class groups', () => {
+  let admin: string, parent: string, child: any, student: any, examId: string, paperId: string;
+  const subjects = (list: unknown[]) => call(admin, 'PUT', `/api/exams/${examId}/papers`, { classIds: [student.classId], subjects: list });
+  const save = (entry: Record<string, unknown>) =>
+    call(admin, 'PUT', `/api/exams/papers/${paperId}/marks`, { sectionId: student.sectionId, entries: [{ studentId: child.id, absent: false, ...entry }] });
+  const parts = [{ name: 'Theory', max: 80 }, { name: 'Internal', max: 20 }];
+  const rules = { mode: 'cbse', passPercent: 33, bands: [] };
+
+  beforeAll(async () => {
+    admin = await login('admin@kvp.school');
+    parent = await parentLogin();
+    child = (await call(parent, 'GET', '/api/parent/home')).body.children[0];
+    student = (await call(admin, 'GET', `/api/students/${child.id}`)).body;
+    examId = (await call(admin, 'POST', '/api/exams', { name: 'Term Parts' })).body.id;
+  });
+  afterAll(async () => {
+    // Hidden again, so other test files do not count these marks.
+    await call(admin, 'POST', `/api/exams/${examId}/unpublish`);
+    await call(admin, 'PUT', '/api/grading', { ...rules, groups: [] });
+    await closeApp();
+  });
+
+  it('adds up the parts and refuses a wrong split', async () => {
+    expect((await subjects([{ subject: 'Botany', maxMarks: 90, parts }])).status).toBe(400);
+    expect((await subjects([{ subject: 'Botany', maxMarks: 100, parts }])).status).toBe(200);
+    paperId = (await call(admin, 'GET', `/api/exams/${examId}`)).body.sheets.find((s: any) => s.sectionId === student.sectionId).paperId;
+    expect((await save({ marks: 50 })).status).toBe(400);
+    expect((await save({ marks: null, parts: [30, null] })).status).toBe(400);
+    expect((await save({ marks: null, parts: [30, 21] })).status).toBe(400);
+    expect((await save({ marks: null, parts: [30, 8] })).status).toBe(200);
+    const sheet = (await call(admin, 'GET', `/api/exams/papers/${paperId}/marks?sectionId=${student.sectionId}`)).body;
+    expect(sheet.parts).toEqual(parts);
+    expect(sheet.students.find((s: any) => s.id === child.id)).toMatchObject({ parts: [30, 8] });
+    expect(Number(sheet.students.find((s: any) => s.id === child.id).marks)).toBe(38);
+    // The split cannot change once marks are in, but leaving it out keeps it.
+    expect((await subjects([{ subject: 'Botany', maxMarks: 100, parts: [] }])).status).toBe(409);
+    expect((await subjects([{ subject: 'Botany', maxMarks: 100 }])).status).toBe(200);
+  });
+
+  it('grades a class by its group, in results and in promotion', async () => {
+    const grade = (await call(admin, 'GET', '/api/classes')).body.find((c: any) => c.id === student.classId).grade;
+    const group = { name: 'Mine', fromGrade: grade, toGrade: grade, mode: 'custom', passPercent: 40, bands: [{ grade: 'Star', minPercent: 0 }] };
+    expect((await call(admin, 'PUT', '/api/grading', { ...rules, groups: [group, { ...group, name: 'Two' }] })).status).toBe(400);
+    expect((await call(admin, 'PUT', '/api/grading', { ...rules, groups: [group] })).status).toBe(200);
+    // A save without groups, as an older app sends, keeps them.
+    expect((await call(admin, 'PUT', '/api/grading', rules)).body.groups).toHaveLength(1);
+    expect((await call(admin, 'POST', `/api/exams/${examId}/publish`)).status).toBe(200);
+    const result = (await call(parent, 'GET', `/api/parent/children/${child.id}/results`)).body.find((r: any) => r.examId === examId);
+    // 38% passes at the school's 33 but not at this group's 40.
+    expect(result.subjects[0]).toMatchObject({ grade: 'Star', passed: false });
+    expect(result.subjects[0].parts).toMatchObject([{ name: 'Theory', marks: 30 }, { name: 'Internal', marks: 8 }]);
+    const promotion = (await call(admin, 'GET', `/api/academic/promotion?sectionId=${student.sectionId}`)).body;
+    expect(promotion.rules.passPercent).toBe(40);
+    expect(promotion.items.find((i: any) => i.studentId === child.id).failedPapers).toBeGreaterThanOrEqual(1);
+    const pdf = await call(admin, 'GET', `/api/exams/${examId}/report-cards.pdf?sectionId=${student.sectionId}`);
+    expect(pdf.status).toBe(200);
+  });
+});

@@ -373,7 +373,9 @@ class ResultsScreen extends StatelessWidget {
                       ListTile(
                         dense: true,
                         title: Text('${s['subject']}'),
-                        subtitle: Text(s['absent'] == true ? 'Absent' : '${s['marks'] ?? '—'} / ${s['maxMarks']}'),
+                        subtitle: Text(s['absent'] == true
+                            ? 'Absent'
+                            : '${s['marks'] ?? '—'} / ${s['maxMarks']}${s['parts'] == null ? '' : '\n${rows(s['parts']).map((p) => '${p['name']} ${p['marks'] ?? '—'}/${p['max']}').join(' · ')}'}'),
                         trailing: Tag('${s['grade'] ?? '—'}', tone: s['passed'] == true ? Tone.ok : Tone.bad),
                       ),
                     TextButton.icon(

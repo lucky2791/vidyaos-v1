@@ -6,8 +6,10 @@ import type { Tx } from '../../core/db.js';
 import { badRequest, conflict, forbidden, notFound } from '../../core/errors.js';
 import { orm, report } from '../../core/orm.js';
 import { audit, enqueue, isoDate } from '../../core/util.js';
+import { gradeFor, percentOf, rulesFor, type Grading } from '../exams/grading.domain.js';
+import { currentGrading } from '../exams/exams.routes.js';
 import {
-  academicYears, doubts, guardians, observations, promotionDecisions, remedialGroups, remedialMembers, sections, students, users,
+  classes,  academicYears, doubts, guardians, observations, promotionDecisions, remedialGroups, remedialMembers, sections, students, users,
 } from '../../db/schema.js';
 
 const uuid = z.string().uuid();
@@ -41,7 +43,6 @@ export const childDoubts = (tx: Tx, studentId: string) =>
     .from(doubts).where(eq(doubts.studentId, studentId)).orderBy(desc(doubts.createdAt)).limit(50);
 
 // ── Promotion rules ──
-const PASS_PERCENT = 33;
 const MIN_ATTENDANCE = 75;
 const REVIEW_ATTENDANCE = 85;
 
@@ -195,13 +196,24 @@ export const academicRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req) => withTenant(req, async (tx) => {
       const [yr] = await orm(tx).select().from(academicYears).where(eq(academicYears.isCurrent, true));
       if (!yr) throw badRequest('Set the current academic year first.');
-      const [sec] = await orm(tx).select({ id: sections.id }).from(sections).where(eq(sections.id, req.query.sectionId));
+      const [sec] = await orm(tx).select({ id: sections.id, classGrade: classes.grade }).from(sections)
+        .innerJoin(classes, eq(classes.id, sections.classId)).where(eq(sections.id, req.query.sectionId));
       if (!sec) throw notFound('Section');
-      const rows = await report<{ id: string; firstName: string; lastName: string; rollNo: number | null; att: string | null; failed: number; avg: string | null; decision: string | null; remark: string | null }>(tx, sql`
+      // Each paper is judged by the pass mark its result was published with.
+      const marks = await report<{ studentId: string; marks: string; maxMarks: number; grading: Grading | null }>(tx, sql`
+        select m.student_id as "studentId", m.marks, p.max_marks as "maxMarks", e.grading from exam_marks m
+          join exam_papers p on p.id = m.paper_id join exams e on e.id = p.exam_id join students st on st.id = m.student_id
+        where st.section_id = ${req.query.sectionId} and e.status = 'published' and e.academic_year_id = ${yr.id} and not m.absent`);
+      const now = await currentGrading(tx);
+      const failedPapers = new Map<string, number>();
+      for (const m of marks) {
+        const result = gradeFor(rulesFor(m.grading ?? now, sec.classGrade), percentOf(Number(m.marks), m.maxMarks)!);
+        if (!result.passed) failedPapers.set(m.studentId, (failedPapers.get(m.studentId) ?? 0) + 1);
+      }
+      const passPercent = rulesFor(now, sec.classGrade).passPercent;
+      const rows = await report<{ id: string; firstName: string; lastName: string; rollNo: number | null; att: string | null; avg: string | null; decision: string | null; remark: string | null }>(tx, sql`
         select st.id, st.first_name, st.last_name, st.roll_no,
           (select round(100.0 * count(*) filter (where a.status in ('P','L','H')) / nullif(count(*), 0), 1) from attendance a where a.student_id = st.id and a.date between ${yr.startsOn}::date and ${yr.endsOn}::date) as att,
-          (select count(*)::int from exam_marks m join exam_papers p on p.id = m.paper_id join exams e on e.id = p.exam_id
-             where m.student_id = st.id and e.status = 'published' and e.academic_year_id = ${yr.id} and not m.absent and 100.0 * m.marks / p.max_marks < ${PASS_PERCENT}) as failed,
           (select round(avg(100.0 * m.marks / p.max_marks), 1) from exam_marks m join exam_papers p on p.id = m.paper_id join exams e on e.id = p.exam_id
              where m.student_id = st.id and e.status = 'published' and e.academic_year_id = ${yr.id} and not m.absent) as avg,
           d.decision, d.remark
@@ -209,12 +221,13 @@ export const academicRoutes: FastifyPluginAsyncZod = async (app) => {
         where st.section_id = ${req.query.sectionId} and st.status = 'active' order by st.roll_no nulls last, st.first_name, st.id`);
       const items = rows.map((r) => {
         const attendance = r.att === null ? null : Number(r.att);
+        const failed = failedPapers.get(r.id) ?? 0;
         return {
-          studentId: r.id, name: `${r.firstName} ${r.lastName}`.trim(), rollNo: r.rollNo, attendancePercent: attendance, failedPapers: r.failed,
-          averagePercent: r.avg === null ? null : Number(r.avg), suggestion: promotionSuggestion(r.failed, attendance), decision: r.decision, remark: r.remark,
+          studentId: r.id, name: `${r.firstName} ${r.lastName}`.trim(), rollNo: r.rollNo, attendancePercent: attendance, failedPapers: failed,
+          averagePercent: r.avg === null ? null : Number(r.avg), suggestion: promotionSuggestion(failed, attendance), decision: r.decision, remark: r.remark,
         };
       });
-      return { year: yr.name, rules: { passPercent: PASS_PERCENT, minAttendance: MIN_ATTENDANCE, reviewAttendance: REVIEW_ATTENDANCE }, decided: items.filter((i) => i.decision).length, items };
+      return { year: yr.name, rules: { passPercent, minAttendance: MIN_ATTENDANCE, reviewAttendance: REVIEW_ATTENDANCE }, decided: items.filter((i) => i.decision).length, items };
     }));
 
   app.put('/academic/promotion/:id', { preHandler: promo, schema: { tags, summary: 'Record the decision for one student. A hold needs a reason; the parent is not told automatically', params: id, body: z.object({

@@ -7,16 +7,26 @@ import { badRequest, conflict, forbidden, notFound } from '../../core/errors.js'
 import { orm, type Orm } from '../../core/orm.js';
 import { audit, enqueue } from '../../core/util.js';
 import { academicYears, classes, examMarks, examPapers, exams, gradingSchemes, guardians, sections, students, timetableEntries } from '../../db/schema.js';
-import { CBSE_GRADING, bandProblem, gradeFor, percentOf, type Grading } from './grading.domain.js';
+import { CBSE_GRADING, bandProblem, gradeFor, groupProblem, percentOf, rulesFor, type Grading, type Group, type Rules } from './grading.domain.js';
 import { loadReportCards, printReportCards } from './reportcard.js';
 
 const id = z.object({ id: z.string().uuid() });
 
+const band = z.object({ grade: z.string().trim().min(1).max(12), minPercent: z.number().int().min(0).max(100) });
+const rulesBody = z.object({ mode: z.enum(['cbse', 'custom', 'marks']), passPercent: z.number().int().min(0).max(100), bands: z.array(band).max(20).default([]) });
+const groupBody = rulesBody.extend({ name: z.string().trim().min(1).max(30), fromGrade: z.number().int().min(-5).max(12), toGrade: z.number().int().min(-5).max(12) });
+
+interface Part { name: string; max: number }
+const partList = z.array(z.object({ name: z.string().trim().min(1).max(20), max: z.number().int().min(1).max(1000) })).max(4);
+
+/** A table is only stored for custom grades; CBSE's is always the one in the code. */
+const resolved = <T extends Rules>(r: T): T => ({ ...r, bands: r.mode === 'cbse' ? CBSE_GRADING.bands : r.bands });
+const stored = <T extends Rules>(r: T): T => ({ ...r, bands: r.mode === 'custom' ? r.bands : [] });
+
 export async function currentGrading(tx: Tx): Promise<Grading> {
   const [row] = await orm(tx).select().from(gradingSchemes);
   if (!row) return CBSE_GRADING;
-  const mode = row.mode as Grading['mode'];
-  return { mode, passPercent: row.passPercent, bands: mode === 'cbse' ? CBSE_GRADING.bands : row.bands };
+  return { ...resolved({ mode: row.mode as Grading['mode'], passPercent: row.passPercent, bands: row.bands }), groups: (row.groups as Group[]).map(resolved) };
 }
 
 /**
@@ -49,7 +59,7 @@ async function draftExam(tx: Tx, examId: string) {
 async function paperAccess(tx: Tx, a: AuthContext, paperId: string, sectionId: string) {
   const q = orm(tx);
   const [row] = await q.select({
-    examId: examPapers.examId, examName: exams.name, status: exams.status, subject: examPapers.subject, maxMarks: examPapers.maxMarks,
+    examId: examPapers.examId, examName: exams.name, status: exams.status, subject: examPapers.subject, maxMarks: examPapers.maxMarks, parts: examPapers.parts,
     sectionLabel: sql<string>`${classes.name} || '-' || ${sections.name}`,
   }).from(examPapers)
     .innerJoin(exams, eq(exams.id, examPapers.examId))
@@ -74,25 +84,30 @@ export async function studentResults(tx: Tx, studentId: string) {
   const rows = await orm(tx).select({
     examId: exams.id, examName: exams.name, publishedAt: exams.publishedAt, grading: exams.grading,
     subject: examPapers.subject, maxMarks: examPapers.maxMarks, marks: examMarks.marks, absent: examMarks.absent,
+    parts: examPapers.parts, partMarks: examMarks.parts, classGrade: classes.grade,
   }).from(examMarks)
     .innerJoin(examPapers, eq(examPapers.id, examMarks.paperId))
     .innerJoin(exams, eq(exams.id, examPapers.examId))
+    .innerJoin(classes, eq(classes.id, examPapers.classId))
     .where(and(eq(examMarks.studentId, studentId), eq(exams.status, 'published')))
     .orderBy(desc(exams.publishedAt), asc(exams.id), asc(examPapers.subject));
   const byExam = new Map<string, typeof rows>();
   for (const r of rows) byExam.set(r.examId, [...(byExam.get(r.examId) ?? []), r]);
   return [...byExam.values()].map((list) => {
-    const g = list[0].grading;
+    const g = rulesFor(list[0].grading as Grading, list[0].classGrade);
     const subjects = list.map((r) => {
       const percent = percentOf(r.marks ?? 0, r.maxMarks)!;
       const result = gradeFor(g, percent);
-      return { subject: r.subject, maxMarks: r.maxMarks, marks: r.marks, absent: r.absent, percent, grade: r.absent ? null : result.grade, passed: !r.absent && result.passed };
+      const parts = (r.parts as Part[] | null)?.map((p, i) => ({ ...p, marks: r.absent ? null : ((r.partMarks as number[] | null)?.[i] ?? null) })) ?? null;
+      return { subject: r.subject, maxMarks: r.maxMarks, marks: r.marks, absent: r.absent, percent, grade: r.absent ? null : result.grade, passed: !r.absent && result.passed, parts };
     });
     const marks = subjects.reduce((s, x) => s + Number(x.marks ?? 0), 0);
     const maxMarks = subjects.reduce((s, x) => s + x.maxMarks, 0);
     const percent = percentOf(marks, maxMarks)!;
     return {
       examId: list[0].examId, examName: list[0].examName, publishedAt: list[0].publishedAt, subjects,
+      /** The rules this class was graded by, for the scale on the report card. */
+      grading: g,
       total: { marks, maxMarks, percent, grade: gradeFor(g, percent).grade, passed: subjects.every((x) => x.passed) },
     };
   });
@@ -114,25 +129,20 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
   app.put('/grading', {
     preHandler: manage,
     schema: {
-      tags, summary: 'Choose CBSE grades, a custom table, or marks only',
-      body: z.object({
-        mode: z.enum(['cbse', 'custom', 'marks']),
-        passPercent: z.number().int().min(0).max(100),
-        bands: z.array(z.object({ grade: z.string().trim().min(1).max(12), minPercent: z.number().int().min(0).max(100) })).max(20).default([]),
-      }),
+      tags, summary: 'Choose CBSE grades, a custom table, or marks only; class groups may differ',
+      // Groups left out are kept, so an older app that does not know them cannot wipe them.
+      body: rulesBody.extend({ groups: z.array(groupBody).max(8).optional() }),
     },
   }, async (req) => {
     const schoolId = schoolOf(req);
-    const { mode, passPercent, bands } = req.body;
-    if (mode === 'custom') {
-      const problem = bandProblem(bands);
-      if (problem) throw badRequest(problem);
-    }
+    const { groups, ...base } = req.body;
+    const problem = (base.mode === 'custom' ? bandProblem(base.bands) : null) ?? (groups ? groupProblem(groups) : null);
+    if (problem) throw badRequest(problem);
     return withTenant(req, async (tx) => {
-      const stored = mode === 'custom' ? bands : [];
-      await orm(tx).insert(gradingSchemes).values({ schoolId, mode, bands: stored, passPercent })
-        .onConflictDoUpdate({ target: gradingSchemes.schoolId, set: { mode, bands: stored, passPercent, updatedAt: sql`now()` } });
-      await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'grading.updated', entity: 'grading', meta: { mode, passPercent } });
+      const values = { ...stored(base), ...(groups ? { groups: groups.map(stored) } : {}) };
+      await orm(tx).insert(gradingSchemes).values({ schoolId, ...values })
+        .onConflictDoUpdate({ target: gradingSchemes.schoolId, set: { ...values, updatedAt: sql`now()` } });
+      await audit(tx, req, { schoolId, userId: authOf(req).userId, action: 'grading.updated', entity: 'grading', meta: { mode: base.mode, passPercent: base.passPercent, groups: groups?.length } });
       return currentGrading(tx);
     });
   });
@@ -184,7 +194,7 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
         .innerJoin(students, eq(students.id, examMarks.studentId))
         .where(and(eq(examMarks.paperId, examPapers.id), inSection));
       const sheets = await q.select({
-        paperId: examPapers.id, subject: examPapers.subject, maxMarks: examPapers.maxMarks, classId: examPapers.classId, className: classes.name,
+        paperId: examPapers.id, subject: examPapers.subject, maxMarks: examPapers.maxMarks, parts: examPapers.parts, classId: examPapers.classId, className: classes.name,
         sectionId: sections.id, sectionLabel: sql<string>`${classes.name} || '-' || ${sections.name}`,
         total: sql<number>`${total}`.mapWith(Number),
         entered: sql<number>`${entered}`.mapWith(Number),
@@ -202,7 +212,8 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
       tags, summary: 'Add subjects (or change max marks) for one or more classes', params: id,
       body: z.object({
         classIds: z.array(z.string().uuid()).min(1).max(30),
-        subjects: z.array(z.object({ subject: z.string().trim().min(1).max(40), maxMarks: z.number().int().min(1).max(1000) })).min(1).max(20),
+        // parts: left out keeps what is there, an empty list marks the subject as one number.
+        subjects: z.array(z.object({ subject: z.string().trim().min(1).max(40), maxMarks: z.number().int().min(1).max(1000), parts: partList.optional() })).min(1).max(20),
       }),
     },
   }, async (req) => {
@@ -221,8 +232,19 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
             .where(and(eq(examPapers.examId, exam.id), eq(examPapers.classId, classId), eq(examPapers.subject, s.subject), gt(examMarks.marks, s.maxMarks)))
             .limit(1);
           if (over) throw conflict(`${s.subject}: some marks already entered are higher than ${s.maxMarks}.`);
-          await q.insert(examPapers).values({ schoolId, examId: exam.id, classId, subject: s.subject, maxMarks: s.maxMarks })
-            .onConflictDoUpdate({ target: [examPapers.examId, examPapers.classId, examPapers.subject], set: { maxMarks: s.maxMarks } });
+          const [old] = await q.select({ id: examPapers.id, parts: examPapers.parts }).from(examPapers)
+            .where(and(eq(examPapers.examId, exam.id), eq(examPapers.classId, classId), eq(examPapers.subject, s.subject)));
+          const total = (list: Part[]) => list.reduce((n, p) => n + p.max, 0);
+          const before = (old?.parts as Part[] | null) ?? null;
+          const parts = s.parts === undefined ? (before && total(before) === s.maxMarks ? before : null) : s.parts.length ? s.parts : null;
+          if (parts && (parts.length < 2 || total(parts) !== s.maxMarks)) throw badRequest(`${s.subject}: give at least two parts that add up to ${s.maxMarks}.`);
+          // Marks already entered are tied to the parts they were entered in.
+          const shape = (list: Part[] | null) => JSON.stringify(list?.map((p) => [p.name, p.max]) ?? null);
+          if (old && shape(before) !== shape(parts) && await hasMarks(tx, { paperId: old.id })) {
+            throw conflict(`${s.subject}: marks are already entered, so its parts cannot be changed.`);
+          }
+          await q.insert(examPapers).values({ schoolId, examId: exam.id, classId, subject: s.subject, maxMarks: s.maxMarks, parts })
+            .onConflictDoUpdate({ target: [examPapers.examId, examPapers.classId, examPapers.subject], set: { maxMarks: s.maxMarks, parts } });
         }
       }
       await log(req, tx, 'exam.subjects_updated', exam.id, { classes: classIds.length, subjects: subjects.length });
@@ -249,7 +271,7 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
     const paper = await paperAccess(tx, authOf(req), req.params.id, req.query.sectionId);
     const list = await orm(tx).select({
       id: students.id, firstName: students.firstName, lastName: students.lastName, rollNo: students.rollNo, admissionNo: students.admissionNo,
-      marks: examMarks.marks, absent: sql<boolean>`coalesce(${examMarks.absent}, false)`,
+      marks: examMarks.marks, parts: examMarks.parts, absent: sql<boolean>`coalesce(${examMarks.absent}, false)`,
     }).from(students)
       .leftJoin(examMarks, and(eq(examMarks.studentId, students.id), eq(examMarks.paperId, req.params.id)))
       .where(and(eq(students.sectionId, req.query.sectionId), eq(students.status, 'active')))
@@ -263,7 +285,11 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
       tags, summary: 'Save marks. A blank entry (no marks, not absent) clears the student.', params: id,
       body: z.object({
         sectionId: z.string().uuid(),
-        entries: z.array(z.object({ studentId: z.string().uuid(), marks: z.number().min(0).max(1000).multipleOf(0.5).nullable(), absent: z.boolean().default(false) })).min(1).max(200),
+        entries: z.array(z.object({
+          studentId: z.string().uuid(), marks: z.number().min(0).max(1000).multipleOf(0.5).nullable(), absent: z.boolean().default(false),
+          /** For a subject marked in parts; the total is worked out here. */
+          parts: z.array(z.number().min(0).max(1000).multipleOf(0.5).nullable()).max(4).optional(),
+        })).min(1).max(200),
       }),
     },
   }, async (req) => {
@@ -274,18 +300,30 @@ export const examsRoutes: FastifyPluginAsyncZod = async (app) => {
       const paper = await paperAccess(tx, a, req.params.id, sectionId);
       await draftExam(tx, paper.examId);
       const q = orm(tx);
-      const [fresh] = await q.select({ maxMarks: examPapers.maxMarks }).from(examPapers).where(eq(examPapers.id, req.params.id));
-      if (entries.some((e) => !e.absent && e.marks !== null && e.marks > fresh!.maxMarks)) throw badRequest(`Marks cannot be more than ${fresh!.maxMarks}.`);
+      const [fresh] = await q.select({ maxMarks: examPapers.maxMarks, parts: examPapers.parts }).from(examPapers).where(eq(examPapers.id, req.params.id));
+      const split = fresh!.parts as Part[] | null;
+      const rows = entries.map((e) => {
+        if (!split || e.absent) return { ...e, parts: null };
+        const given = e.parts ?? [];
+        if (given.every((m) => m === null) && (e.parts !== undefined || e.marks === null)) return { ...e, marks: null, parts: null };
+        if (given.length !== split.length || given.some((m) => m === null)) {
+          throw badRequest(`Enter the marks of every part: ${split.map((p) => p.name).join(', ')}.${e.parts === undefined ? ' Update the app to enter them.' : ''}`);
+        }
+        const high = split.find((p, i) => given[i]! > p.max);
+        if (high) throw badRequest(`${high.name} marks cannot be more than ${high.max}.`);
+        return { ...e, marks: (given as number[]).reduce((n, m) => n + m, 0), parts: given as number[] };
+      });
+      if (rows.some((e) => !e.absent && e.marks !== null && e.marks > fresh!.maxMarks)) throw badRequest(`Marks cannot be more than ${fresh!.maxMarks}.`);
       const ids = entries.map((e) => e.studentId);
       const inSection = await q.select({ id: students.id }).from(students)
         .where(and(inArray(students.id, ids), eq(students.sectionId, sectionId), eq(students.status, 'active')));
       if (inSection.length !== new Set(ids).size) throw badRequest('Some students do not belong to this section.');
-      for (const e of entries) {
+      for (const e of rows) {
         if (!e.absent && e.marks === null) {
           await q.delete(examMarks).where(and(eq(examMarks.paperId, req.params.id), eq(examMarks.studentId, e.studentId)));
           continue;
         }
-        const entry = { marks: e.absent ? null : e.marks, absent: e.absent, enteredBy: a.userId };
+        const entry = { marks: e.absent ? null : e.marks, parts: e.parts, absent: e.absent, enteredBy: a.userId };
         await q.insert(examMarks).values({ paperId: req.params.id, studentId: e.studentId, schoolId, ...entry })
           .onConflictDoUpdate({ target: [examMarks.paperId, examMarks.studentId], set: { ...entry, updatedAt: sql`now()` } });
       }

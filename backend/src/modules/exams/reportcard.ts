@@ -91,14 +91,18 @@ function draw(doc: PDFKit.PDFDocument, r: Card) {
 
   const graded = r.subjects.some((s: any) => s.grade);
   // Long subject lists use tighter rows and may continue on a second page.
+  // A break-up column only when some subject is marked in parts.
+  const split = r.subjects.some((s: any) => s.parts);
+  const breakUp = (s: any) => (!s.parts || s.absent ? '-' : s.parts.map((p: any) => `${p.name} ${Number(p.marks)}/${p.max}`).join(', '));
   y = table(doc, [
-    { label: 'Subject', width: 40 }, { label: 'Max marks', width: 15, align: 'right' }, { label: 'Obtained', width: 15, align: 'right' },
-    { label: 'Percent', width: 14, align: 'right' }, { label: graded ? 'Grade' : 'Result', width: 16, align: 'center' },
+    { label: 'Subject', width: split ? 24 : 40 }, ...(split ? [{ label: 'Break-up', width: 34 }] : []),
+    { label: split ? 'Max' : 'Max marks', width: split ? 8 : 15, align: 'right' as const }, { label: 'Obtained', width: split ? 12 : 15, align: 'right' as const },
+    { label: 'Percent', width: split ? 11 : 14, align: 'right' as const }, { label: graded ? 'Grade' : 'Result', width: split ? 11 : 16, align: 'center' as const },
   ], r.subjects.map((s: any) => [
-    s.subject, String(s.maxMarks), s.absent ? 'AB' : String(Number(s.marks)), s.absent ? '-' : `${s.percent}%`, s.grade ?? (s.passed ? 'Pass' : 'Not passed'),
+    s.subject, ...(split ? [breakUp(s)] : []), String(s.maxMarks), s.absent ? 'AB' : String(Number(s.marks)), s.absent ? '-' : `${s.percent}%`, s.grade ?? (s.passed ? 'Pass' : 'Not passed'),
   ]), M, y, W, {
     brand, rowHeight: r.subjects.length > 10 ? 18 : 22, size: 10, bottom: 70,
-    footer: ['Total', String(r.total.maxMarks), String(Number(r.total.marks)), `${r.total.percent}%`, r.total.grade ?? '-'],
+    footer: ['Total', ...(split ? [''] : []), String(r.total.maxMarks), String(Number(r.total.marks)), `${r.total.percent}%`, r.total.grade ?? '-'],
   }) + 16;
 
   // Everything below the marks stays together.
