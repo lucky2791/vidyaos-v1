@@ -69,6 +69,7 @@ const IntegrationsPage = lazy(() => import('./features/platform/IntegrationsPage
 const DriverPage = lazy(() => import('./features/transport/DriverPage'));
 const TransportPage = lazy(() => import('./features/transport/TransportPage'));
 const ParentBus = lazy(() => import('./features/transport/ParentBus'));
+import { AskDock } from './features/ask/AskDock';
 const AskPage = lazy(() => import('./features/ask/AskPage'));
 const HealthPage = lazy(() => import('./features/platform/HealthPage'));
 const OverviewPage = lazy(() => import('./features/platform/OverviewPage'));
@@ -241,6 +242,7 @@ export function App() {
           <Route path="*" element={<Navigate to="/home" replace />} />
         </Routes>
       </Suspense>
+      <AskDock />
     </Shell>
   );
 }

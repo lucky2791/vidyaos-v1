@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vidyaos_teacher/api.dart';
 import 'package:vidyaos_teacher/screens/classroom.dart';
+import 'package:vidyaos_teacher/screens/home.dart';
 import 'package:vidyaos_teacher/screens/marks.dart';
 import 'package:vidyaos_teacher/theme.dart';
 
@@ -133,6 +134,19 @@ void main() {
     expect((body as Map)['title'], 'Fractions sheet');
     expect(body['dueDate'], '2026-12-20');
     expect(body['sectionId'], 's1');
+  });
+
+  test('the menu gives a teacher the same screens as the web menu', () async {
+    final a = await api();
+    a.me = {...a.me!, 'permissions': [
+      'dashboard.read', 'academics.read', 'students.read', 'attendance.read', 'attendance.mark', 'circulars.read', 'homework.write',
+      'leave.decide', 'marks.enter', 'messages.use', 'pickup.verify', 'sports.manage',
+    ]};
+    expect(features.where((f) => f.allowed(a)).map((f) => f.label).toList(), [
+      'My class', 'Students', 'Attendance', 'Timetable', 'Homework', 'Exams & marks', 'Academic desk', 'Leave requests',
+      'Circulars', 'Notice to parents', 'Messages', 'Parent services', 'Pickup check', 'Sports & clubs', 'Reports',
+      'Staff desk', 'Staff leave', 'Classes & calendar',
+    ]);
   });
 
   test('a parent account is refused by the teacher app', () async {

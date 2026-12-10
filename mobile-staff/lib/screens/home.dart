@@ -7,23 +7,81 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../theme.dart';
 import '../ui.dart';
+import 'ask.dart';
 import 'contact.dart';
 import 'desk.dart';
+import 'web.dart';
 
 /// One screen the staff member can open from the menu or the home grid.
 /// [module] hides it when the school's plan leaves it out.
+/// [needs]: the person needs one of these permissions (as the web menu asks).
 class Feature {
-  const Feature(this.label, this.icon, this.page, {this.module});
+  const Feature(this.label, this.icon, this.page, {this.group = 'School', this.module, this.needs = const [], this.unless}) : path = null;
+  /// A screen of the web app, shown inside the app.
+  const Feature.web(this.label, this.icon, String this.path, {required this.group, this.module, this.needs = const [], this.unless}) : page = null;
   final String label;
+  /// The heading it sits under in the menu.
+  final String group;
   final IconData icon;
-  final Widget Function(Api api) page;
+  final Widget Function(Api api)? page;
+  final String? path;
   final String? module;
+  final List<String> needs;
+  final String? unless;
+
+  Widget open(Api api) => page?.call(api) ?? WebScreen(title: label, path: path!);
+  bool allowed(Api api) => api.hasModule(module) && (needs.isEmpty || needs.any(api.can)) && (unless == null || !api.can(unless!));
 }
 
+/// The web app's menu, with the same names, headings and order.
 final features = <Feature>[
-  Feature('My leave', Icons.event_busy, (a) => LeaveScreen(api: a)),
-  Feature('Circulars', Icons.campaign, (a) => CircularsScreen(api: a)),
-  Feature('Payments', Icons.receipt_long, (a) => PaymentsScreen(api: a)),
+  Feature('Ask Vidya', Icons.auto_awesome_outlined, (a) => AskScreen(api: a), group: 'Overview', module: 'ai', needs: ['reports.read']),
+
+  const Feature.web('My class', Icons.groups_outlined, '/my-class', group: 'Academics', needs: ['attendance.mark'], unless: 'attendance.mark_any'),
+  const Feature.web('Students', Icons.school_outlined, '/students', group: 'Academics', needs: ['students.read']),
+  const Feature.web('Attendance', Icons.how_to_reg, '/attendance', group: 'Academics', needs: ['attendance.read']),
+  const Feature.web('Timetable', Icons.schedule, '/timetable', group: 'Academics', module: 'timetable', needs: ['academics.read']),
+  const Feature.web('Homework', Icons.edit_note, '/homework', group: 'Academics', module: 'homework', needs: ['academics.read']),
+  const Feature.web('Exams & marks', Icons.emoji_events_outlined, '/exams', group: 'Academics', module: 'exams', needs: ['marks.enter', 'exams.manage']),
+  const Feature.web('Academic desk', Icons.assignment_outlined, '/academic', group: 'Academics', module: 'exams', needs: ['marks.enter', 'exams.manage', 'observation.manage']),
+  const Feature.web('Exam incidents', Icons.gpp_maybe_outlined, '/incidents', group: 'Academics', module: 'exams', needs: ['exams.manage']),
+  const Feature.web('Leave requests', Icons.fact_check_outlined, '/leaves', group: 'Academics', needs: ['leave.decide']),
+  const Feature.web('Counsellor desk', Icons.monitor_heart_outlined, '/counsellor', group: 'Academics', module: 'counsellor', needs: ['counsellor.manage']),
+
+  const Feature.web('Fees & invoices', Icons.currency_rupee, '/fees', group: 'Fees & Accounts', needs: ['fees.read']),
+  Feature('Payments', Icons.receipt_long, (a) => PaymentsScreen(api: a), group: 'Fees & Accounts', needs: ['fees.read']),
+  const Feature.web('Accounts', Icons.receipt_long_outlined, '/accounts', group: 'Fees & Accounts', needs: ['reports.read', 'fees.write']),
+
+  Feature('Circulars', Icons.campaign, (a) => CircularsScreen(api: a), group: 'Communication', needs: ['circulars.read']),
+  const Feature.web('Messages', Icons.chat_outlined, '/messages', group: 'Communication', module: 'messages', needs: ['messages.use']),
+  const Feature.web('Parent services', Icons.layers_outlined, '/family', group: 'Communication', module: 'comms', needs: ['circulars.write', 'fees.write', 'marks.enter', 'library.manage']),
+  const Feature.web('Pickup check', Icons.qr_code_scanner, '/pickup', group: 'Communication', module: 'pickup', needs: ['pickup.verify']),
+
+  const Feature.web('School buses', Icons.directions_bus_outlined, '/transport', group: 'Transport', module: 'transport', needs: ['transport.manage']),
+  const Feature.web('Fuel & service', Icons.local_gas_station_outlined, '/fuel', group: 'Transport', module: 'transport', needs: ['transport.manage']),
+
+  const Feature.web('Front office', Icons.phone_in_talk_outlined, '/office', group: 'Campus', needs: ['office.manage', 'pettycash.manage']),
+  const Feature.web('Library', Icons.menu_book_outlined, '/library', group: 'Campus', module: 'library', needs: ['library.manage']),
+  const Feature.web('Hostel', Icons.bed_outlined, '/hostel', group: 'Campus', module: 'hostel', needs: ['hostel.manage']),
+  const Feature.web('Canteen', Icons.restaurant_outlined, '/canteen', group: 'Campus', module: 'canteen', needs: ['canteen.manage']),
+  const Feature.web('Store & maintenance', Icons.inventory_2_outlined, '/store', group: 'Campus', module: 'store', needs: ['store.manage']),
+  const Feature.web('Sports & clubs', Icons.sports_soccer_outlined, '/sports', group: 'Campus', module: 'sports', needs: ['sports.manage']),
+  const Feature.web('Health camp', Icons.health_and_safety_outlined, '/camp', group: 'Campus', module: 'health', needs: ['health.manage']),
+  const Feature.web('Security patrol', Icons.shield_outlined, '/patrol', group: 'Campus', module: 'security', needs: ['security.patrol']),
+
+  const Feature.web('Reports', Icons.bar_chart_outlined, '/reports', group: 'Reports', needs: ['reports.read', 'attendance.read']),
+
+  const Feature.web('Leadership', Icons.speed_outlined, '/leader', group: 'Administration', module: 'leader', needs: ['leader.read']),
+  const Feature.web('Staff desk', Icons.how_to_reg_outlined, '/desk', group: 'Administration', module: 'hr'),
+  Feature('Staff leave', Icons.event_busy, (a) => LeaveScreen(api: a), group: 'Administration', module: 'hr'),
+  const Feature.web('Staff & roles', Icons.group_outlined, '/staff', group: 'Administration', needs: ['users.read']),
+  const Feature.web('Master entry', Icons.checklist_outlined, '/master', group: 'Administration', needs: ['academics.write']),
+  const Feature.web('Classes & calendar', Icons.calendar_month_outlined, '/academics', group: 'Administration', needs: ['academics.read']),
+  const Feature.web('Settings', Icons.settings_outlined, '/settings', group: 'Administration', needs: ['settings.read']),
+  const Feature.web('ID & admit cards', Icons.badge_outlined, '/id-cards', group: 'Administration', needs: ['settings.write', 'students.write', 'users.write', 'exams.manage']),
+  const Feature.web('Attendance machines', Icons.fingerprint, '/biometric', group: 'Administration', module: 'biometric', needs: ['settings.write']),
+  const Feature.web('Plan & billing', Icons.credit_card_outlined, '/subscription', group: 'Administration', needs: ['settings.write']),
+  const Feature.web('Audit log', Icons.verified_user_outlined, '/audit', group: 'Administration', needs: ['audit.read']),
 ];
 
 /// The school's logo, or its initials on the school colour (the web app's .school-mark).
@@ -134,7 +192,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final leaves = rows(hr?['leaves']);
         final pending = leaves.where((l) => l['status'] == 'pending').length;
         final notices = rows((d['circulars'] as Json?)?['items']);
-        final quick = [for (final f in features) if (f.label != 'Payments' || api.can('fees.read')) f];
+        final quick = [for (final f in features.where((f) => f.page != null && f.allowed(api))) f];
         return [
           Container(
             padding: const EdgeInsets.all(18),
@@ -174,7 +232,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Tk.rLg), side: BorderSide(color: t.border)),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(Tk.rLg),
-                    onTap: () => _open(f.page(api), reload),
+                    onTap: () => _open(f.open(api), reload),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                       IconBox(f.icon),
                       const SizedBox(height: 6),

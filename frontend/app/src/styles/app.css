@@ -274,3 +274,25 @@
 .card-part[data-movable]:hover, .card-part[data-movable]:focus-visible { border-color: var(--brand, #2d5bff); outline: none; background: rgba(45, 91, 255, .06); }
 .card-part[data-active] { cursor: grabbing; border-color: var(--brand, #2d5bff); background: rgba(45, 91, 255, .1); z-index: 3; }
 .card-photo-box { width: 100%; height: 100%; border: 1px dashed #9ca3af; display: flex; align-items: center; justify-content: center; color: #9ca3af; font-size: .8em; }
+
+/* ── Ask Vidya: the chat box at the side ─────────────────────────────────── */
+.ask-fab { position: fixed; right: 20px; bottom: 20px; z-index: 35; width: 52px; height: 52px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: var(--brand); color: #fff; box-shadow: var(--shadow-lg); }
+.ask-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100vw); z-index: 55; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: fade 0.15s ease; }
+.ask-panel > header { display: flex; align-items: center; gap: 8px; padding: calc(var(--safe-top) + 10px) 10px 10px 16px; border-bottom: 1px solid var(--border); }
+.ask-panel > header > svg { width: 18px; height: 18px; color: var(--brand); }
+.ask-panel .ask-chat { flex: 1; min-height: 0; padding: 12px 14px calc(12px + var(--safe-bottom)); }
+.ask-chat { display: flex; flex-direction: column; gap: 10px; }
+.ask-page { max-width: 720px; }
+.ask-page .ask-chat { height: min(70vh, 640px); }
+.ask-log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.ask-start { margin: auto 0; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.ask-start > svg { color: var(--brand); width: 28px; height: 28px; }
+.ask-idea { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 99px; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.ask-msg { align-self: flex-start; max-width: 90%; padding: 9px 12px; border-radius: 14px 14px 14px 4px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; }
+.ask-msg.me { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: var(--brand); color: #fff; }
+.ask-form { display: flex; gap: 8px; align-items: flex-end; }
+.ask-form textarea { flex: 1; resize: none; min-height: 52px; }
+/* On phones: left of the bottom bar, so it does not cover a screen's own add button. */
+.m-shell .ask-fab { right: auto; left: 18px; bottom: calc(100px + var(--safe-bottom)); }
+.m-shell .ask-panel { width: 100vw; border-left: 0; }
+@media print { .ask-fab, .ask-panel { display: none !important; } }

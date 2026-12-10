@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vidyaos_admin/api.dart';
+import 'package:vidyaos_admin/screens/ask.dart';
 import 'package:vidyaos_admin/screens/home.dart';
 import 'package:vidyaos_admin/screens/office.dart';
 import 'package:vidyaos_admin/theme.dart';
@@ -21,6 +22,8 @@ void main() {
       ],
     },
     '/hr/leaves': [],
+    '/ai/status': {'enabled': true, 'remaining': 7},
+    '/ai/ask': {'answer': 'Class 5-A has the lowest attendance.'},
     '/dashboard': {
       'today': '2026-12-09',
       'fees': {'collectedTodayPaise': 150000, 'collectedMonthPaise': 900000, 'outstandingPaise': 5000000, 'overduePaise': 120000, 'monthly': [], 'recent': [], 'defaulters': []},
@@ -33,7 +36,7 @@ void main() {
       final path = r.url.path.replaceFirst('/api', '');
       if (r.method == 'POST') {
         posts.add((path, jsonDecode(r.body)));
-        return _json({'ok': true});
+        return _json(answers[path] ?? {'ok': true});
       }
       if (path == '/auth/me') return _json({...(answers['/auth/me']! as Map), 'role': {'key': role}});
       final body = answers[path];
@@ -47,18 +50,38 @@ void main() {
   Widget app(Widget home) => MaterialApp(theme: buildTheme(Tk.light(Tk.defaultBrand)), home: home);
   setUp(posts.clear);
 
-  test('the menu groups screens under the web menu headings, each name used once', () {
+  test('the menu has every web menu entry of the school admin, under the web headings', () {
     final byGroup = <String, List<String>>{};
     for (final f in features) {
       (byGroup[f.group] ??= []).add(f.label);
     }
-    expect(byGroup, {
-      'Academics': ['Attendance', 'Leave requests', 'Students'],
-      'Fees & Accounts': ['Fees'],
-      'Communication': ['Circulars'],
-    });
+    expect(byGroup.keys.toList(), ['Overview', 'Academics', 'Fees & Accounts', 'Communication', 'Transport', 'Campus', 'Reports', 'Administration']);
+    expect(byGroup['Fees & Accounts'], ['Fees & invoices', 'Payments', 'Accounts']);
+    expect(byGroup['Administration'], hasLength(11));
     final labels = features.map((f) => f.label).toList();
     expect(labels.toSet().length, labels.length);
+    expect(features, hasLength(39)); // the web menu without Dashboard and Notifications, which the menu adds itself
+  });
+
+  test('a menu entry is shown only with the permission the web asks for', () async {
+    final a = await api('school_admin');
+    a.me = {...a.me!, 'permissions': ['library.manage'], 'excludedModules': ['hr']};
+    final shown = features.where((f) => f.allowed(a)).map((f) => f.label).toList();
+    expect(shown, ['Parent services', 'Library']);
+  });
+
+  testWidgets('a question to Ask Vidya is sent and the answer shows as a chat', (tester) async {
+    tester.view.physicalSize = const Size(412 * 3, 892 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app(AskScreen(api: await api('school_admin'))));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('7 left this month'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Which class has the lowest attendance?');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pumpAndSettle();
+    expect(posts.single.$1, '/ai/ask');
+    expect(find.text('Class 5-A has the lowest attendance.'), findsOneWidget);
   });
 
   testWidgets('a student leave is approved with a note', (tester) async {

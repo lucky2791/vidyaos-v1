@@ -113,9 +113,8 @@ class _ShellState extends State<Shell> {
 
   void _openFeature(Feature f) {
     if (f.label == 'Attendance') return _goTab(1);
-    if (f.label == 'Fees') return _goTab(2);
     if (f.label == 'Circulars') return _goTab(3);
-    _open(f.page(api), f.label);
+    _open(f.open(api), f.label);
   }
 
   @override
@@ -130,7 +129,10 @@ class _ShellState extends State<Shell> {
         if (didPop) return;
         if (_menu) return setState(() => _menu = false);
         final n = _nav.currentState!;
-        if (n.canPop()) return n.pop();
+        if (n.canPop()) {
+          n.maybePop(); // a web page first goes back inside itself
+          return;
+        }
         if (_active.value != 0) return _goTab(0);
         SystemNavigator.pop();
       },
@@ -428,7 +430,7 @@ class _LauncherState extends State<_Launcher> {
     final items = <(String, IconData, VoidCallback, String)>[
       ('Home', Icons.home_outlined, widget.onHome, 'Overview'),
       ('Notifications', Icons.notifications_none_rounded, widget.onNotifications, 'Overview'),
-      for (final f in features.where((f) => api.hasModule(f.module))) (f.label, f.icon, () => widget.onFeature(f), f.group),
+      for (final f in features.where((f) => f.allowed(api))) (f.label, f.icon, () => widget.onFeature(f), f.group),
     ];
     final headings = <String>[for (final i in items) i.$4].toSet().toList();
     final shown = items.where((i) => i.$1.toLowerCase().contains(_q.trim().toLowerCase())).toList();

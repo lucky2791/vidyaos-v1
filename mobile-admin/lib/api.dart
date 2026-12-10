@@ -93,6 +93,8 @@ class Api {
 
   List<Json> get children => (me?['children'] as List? ?? const []).cast<Json>();
 
+  bool can(String permission) => (me?['permissions'] as List? ?? const []).contains(permission);
+
   bool hasModule(String? module) =>
       module == null || !((me?['excludedModules'] as List? ?? const []).contains(module));
 

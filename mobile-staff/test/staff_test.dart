@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vidyaos_staff/api.dart';
 import 'package:vidyaos_staff/screens/desk.dart';
+import 'package:vidyaos_staff/screens/home.dart';
 import 'package:vidyaos_staff/theme.dart';
 
 http.Response _json(Object body) => http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json; charset=utf-8'});
@@ -50,6 +51,18 @@ void main() {
     final api = await _api('accountant', permissions: ['fees.read']);
     expect(api.can('fees.read'), isTrue);
     expect(api.can('fees.write'), isFalse);
+  });
+
+  test('the menu gives an accountant and a counsellor their web screens', () async {
+    List<String> menu(Api a) => features.where((f) => f.allowed(a)).map((f) => f.label).toList();
+    final accountant = await _api('accountant', permissions: [
+      'dashboard.read', 'academics.read', 'students.read', 'students.export', 'fees.read', 'fees.write', 'fees.collect', 'circulars.read', 'reports.read',
+    ]);
+    expect(menu(accountant), containsAll(['Ask Vidya', 'Students', 'Fees & invoices', 'Payments', 'Accounts', 'Reports', 'Staff desk', 'Staff leave', 'Classes & calendar']));
+    expect(menu(accountant), isNot(contains('Counsellor desk')));
+    final counsellor = await _api('counsellor', permissions: ['dashboard.read', 'academics.read', 'students.read', 'counsellor.manage']);
+    expect(menu(counsellor), contains('Counsellor desk'));
+    expect(menu(counsellor), isNot(contains('Fees & invoices')));
   });
 
   test('teachers, admins and parents are refused by the staff app', () async {

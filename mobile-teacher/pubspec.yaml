@@ -1,7 +1,7 @@
 name: vidyaos_teacher
 description: VidyaOS teacher app (Flutter). Uses the same API as the web app.
 publish_to: none
-version: 0.1.1+2
+version: 0.2.0+3
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
@@ -14,6 +14,7 @@ dependencies:
   image_picker: ^1.1.2
   printing: ^5.14.2
   url_launcher: ^6.3.1
+  webview_flutter: ^4.13.0
 
 dev_dependencies:
   flutter_test:
