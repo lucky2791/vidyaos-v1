@@ -1,3 +1,4 @@
+import { useAuth } from '@/lib/auth';
 import { Link } from 'react-router-dom';
 import { Download, FileText } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -42,6 +43,7 @@ const money = (key: string, header: string, get: (r: Row) => number): Column<Row
 const pdf = (id: string) => <Button size="sm" variant="ghost" icon={<FileText />} onClick={() => openPdf(`/platform/accounts/invoices/${id}.pdf`)}>PDF</Button>;
 
 function Received({ f, setF }: FP) {
+  const { can } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
   const { ask, dialog } = useConfirm();
@@ -69,7 +71,7 @@ function Received({ f, setF }: FP) {
       {d.tests > 0 && <Alert tone="info">{d.tests} test payments are listed below but not counted.</Alert>}
       {d.withoutInvoice > 0 && (
         <Alert tone="warn">
-          {d.withoutInvoice} payments have no tax invoice. <Button size="sm" onClick={issue}>Raise missing invoices</Button>
+          {d.withoutInvoice} payments have no tax invoice. {can('platform.billing.manage') && <Button size="sm" onClick={issue}>Raise missing invoices</Button>}
         </Alert>
       )}
       <div className="grid grid-2">

@@ -1,3 +1,4 @@
+import { useAuth } from '@/lib/auth';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useApi } from '@/lib/query';
@@ -21,6 +22,7 @@ export default function HealthPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const { can } = useAuth();
   const q = useApi<Health>(['health'], '/platform/health', undefined, { staleTime: 0, gcTime: 0, refetchInterval: 30_000 });
   const h = q.data;
 
@@ -49,7 +51,7 @@ export default function HealthPage() {
             <Stat label="Waiting jobs" value={h.jobs.pending} sub={`${h.jobs.failed} failed`} />
             <Stat label="Last backup" value={h.backup ? timeAgo(h.backup.at) : 'None'} sub={h.backup ? `${h.backup.sizeKb} KB · ${h.backup.count} kept` : undefined} />
           </div>
-          <Card title="Failed jobs" pad={false} actions={h.jobs.failed > 0 ? <Button size="sm" loading={busy} onClick={retry}>Try again</Button> : undefined}>
+          <Card title="Failed jobs" pad={false} actions={h.jobs.failed > 0 && can('platform.health.manage') ? <Button size="sm" loading={busy} onClick={retry}>Try again</Button> : undefined}>
             {h.failedJobs.length === 0 ? <Empty title="Nothing has failed" /> : h.failedJobs.map((j) => (
               <div key={j.id} className="m-item" style={{ cursor: 'default' }}>
                 <div className="grow" style={{ minWidth: 0 }}>

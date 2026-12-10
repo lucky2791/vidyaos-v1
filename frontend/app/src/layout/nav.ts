@@ -22,13 +22,21 @@ const MODULE_OF: Record<string, string> = {
 };
 const inPlan = (auth: Auth) => (item: NavItem) => !auth.me?.excludedModules?.includes(MODULE_OF[item.to] ?? '');
 
+/** The platform screens a role may open; the server refuses the rest anyway. */
+const PLATFORM_NEEDS: Record<string, string[]> = {
+  '/plans': ['billing.view', 'website.view'], '/billing': ['billing.view'], '/revenue': ['billing.view'], '/announcements': ['announce'],
+  '/website': ['website.view'], '/admins': ['admins'], '/platform-audit': ['audit'], '/integrations': ['integrations'], '/health': ['health.view'],
+};
+const platformMenu = (auth: Auth, items: NavItem[]) =>
+  items.filter((i) => !PLATFORM_NEEDS[i.to] || auth.can(...PLATFORM_NEEDS[i.to]!.map((a) => `platform.${a}`)));
+
 export function navFor(auth: Auth): NavItem[] {
   return allNav(auth).filter(inPlan(auth));
 }
 
 function allNav(auth: Auth): NavItem[] {
   if (auth.isPlatform) {
-    return [
+    return platformMenu(auth, [
       { to: '/home', label: 'Schools', icon: Building2, group: 'Platform' },
       { to: '/overview', label: 'Overview', icon: LayoutDashboard, group: 'Platform' },
       { to: '/plans', label: 'Plans & sales', icon: Tags, group: 'Platform' },
@@ -41,7 +49,7 @@ function allNav(auth: Auth): NavItem[] {
       { to: '/integrations', label: 'Integrations', icon: KeyRound, group: 'Control' },
       { to: '/health', label: 'System health', icon: Activity, group: 'Control' },
       { to: '/account', label: 'My account', icon: User, group: 'Account' },
-    ];
+    ]);
   }
   if (auth.isParent) {
     return [
@@ -127,7 +135,7 @@ export function tabsFor(auth: Auth): NavItem[] {
 
 function allTabs(auth: Auth): NavItem[] {
   if (auth.isPlatform) {
-    return [{ to: '/home', label: 'Schools', icon: Building2 }, { to: '/overview', label: 'Overview', icon: LayoutDashboard }, { to: '/billing', label: 'Billing', icon: IndianRupee }, { to: '/health', label: 'Health', icon: Activity }];
+    return platformMenu(auth, [{ to: '/home', label: 'Schools', icon: Building2 }, { to: '/overview', label: 'Overview', icon: LayoutDashboard }, { to: '/billing', label: 'Billing', icon: IndianRupee }, { to: '/website', label: 'Website', icon: Globe }, { to: '/health', label: 'Health', icon: Activity }, { to: '/account', label: 'Profile', icon: User }]).slice(0, 4);
   }
   if (auth.isParent) {
     return [

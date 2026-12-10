@@ -1,3 +1,4 @@
+import { useAuth } from '@/lib/auth';
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus } from 'lucide-react';
@@ -21,11 +22,12 @@ interface Signup {
 }
 
 export default function PlansPage() {
+  const { can } = useAuth();
   const [tab, setTab] = useState<'plans' | 'signups'>('plans');
   return (
     <Page title="Plans & sales" sub="What schools can buy, and who bought from the website">
       <div className="stack">
-        <Tabs value={tab} onChange={setTab} items={[{ value: 'plans', label: 'Plans' }, { value: 'signups', label: 'Website signups' }]} />
+        <Tabs value={tab} onChange={setTab} items={[{ value: 'plans' as const, label: 'Plans' }, ...(can('platform.website.view') ? [{ value: 'signups' as const, label: 'Website signups' }] : [])]} />
         {tab === 'plans' ? <Plans /> : <Signups />}
       </div>
     </Page>
@@ -33,6 +35,8 @@ export default function PlansPage() {
 }
 
 function Plans() {
+  const { can } = useAuth();
+  const edit = can('platform.billing.manage');
   const qc = useQueryClient();
   const toast = useToast();
   const q = useApi<{ plans: Plan[]; gstPercent: number; modules: Record<string, string>; seller: Seller }>(['platform-plans'], '/platform/plans', undefined, { staleTime: 0 });
@@ -52,10 +56,10 @@ function Plans() {
       <div className="row-wrap between">
         <form className="row" onSubmit={saveGst}>
           <label htmlFor="gst" className="small muted">GST on website purchases (%)</label>
-          <Input id="gst" type="number" min={0} max={40} step="0.01" style={{ width: 90 }} value={gst ?? String(d.gstPercent)} onChange={(e) => setGst(e.target.value)} />
+          <Input id="gst" disabled={!edit} type="number" min={0} max={40} step="0.01" style={{ width: 90 }} value={gst ?? String(d.gstPercent)} onChange={(e) => setGst(e.target.value)} />
           {gst !== null && <Button type="submit" size="sm" variant="primary">Save</Button>}
         </form>
-        <Button variant="primary" icon={<Plus />} onClick={() => setEditing('new')}>New plan</Button>
+        {edit && <Button variant="primary" icon={<Plus />} onClick={() => setEditing('new')}>New plan</Button>}
       </div>
       {d.plans.some((p) => p.isPublic && p.pricePaise === 0 && !p.selfServe) && (
         <Alert tone="info">A plan without a price shows “Contact us” or “Book demo” on the website. Set a price per student to sell it online.</Alert>
@@ -63,7 +67,7 @@ function Plans() {
       <div className="grid grid-3">
         {d.plans.map((p) => (
           <Card key={p.key} title={<div className="row"><h2>{p.name}</h2>{p.popular && <Badge tone="brand">Most popular</Badge>}</div>}
-            actions={<Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>Edit</Button>}>
+            actions={edit && <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>Edit</Button>}>
             <div className="col gap-12">
               <div><span style={{ fontSize: 24, fontWeight: 750 }}>{p.pricePaise ? inr(p.pricePaise) : p.trialDays ? 'Free' : '—'}</span>{p.pricePaise > 0 && <span className="small muted"> / student / year</span>}</div>
               <div className="row-wrap">
@@ -78,7 +82,7 @@ function Plans() {
           </Card>
         ))}
       </div>
-      <InvoiceDetails seller={d.seller} />
+      {edit && <InvoiceDetails seller={d.seller} />}
       {editing && <PlanForm plan={editing === 'new' ? null : editing} modules={d.modules} onClose={() => setEditing(null)} />}
     </>
   );

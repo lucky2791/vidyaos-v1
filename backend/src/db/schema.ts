@@ -1595,6 +1595,7 @@ export const users = pgTable('users', {
   totpSecret: text('totp_secret'),
   totpEnabledAt: timestamp('totp_enabled_at', { withTimezone: true }),
   totpLastStep: bigint('totp_last_step', { mode: 'number' }),
+  platformRole: text('platform_role').notNull().default(sql``),
 });
 
 export const vehicleLogs = pgTable('vehicle_logs', {

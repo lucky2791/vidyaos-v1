@@ -155,7 +155,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
   // ── Authentication: verify JWT, then load the current user fresh from the DB ──
   app.decorateRequest('auth', null as unknown as AuthContext);
   const lookup = (userId: string) => db.system((tx) => orm(tx).select({
-    id: users.id, schoolId: users.schoolId, name: users.name, status: users.status, isPlatformAdmin: users.isPlatformAdmin, totpEnabledAt: users.totpEnabledAt,
+    id: users.id, schoolId: users.schoolId, name: users.name, status: users.status, isPlatformAdmin: users.isPlatformAdmin, platformRole: users.platformRole, totpEnabledAt: users.totpEnabledAt,
     paidUntil: schools.paidUntil, excludedModules: plans.excludedModules, disabledModules: schools.disabledModules, roleKey: roles.key,
     permissions: sql<string[]>`coalesce(${roles.permissions}, '{}')`, schoolStatus: schools.status,
   }).from(users)
@@ -211,6 +211,7 @@ export async function buildApp(config: Config, opts: { db?: Db; logger?: boolean
       roleKey: row.roleKey,
       permissions: new Set(row.permissions),
       isPlatformAdmin: row.isPlatformAdmin,
+      platformRole: row.isPlatformAdmin ? row.platformRole : null,
       isParent: row.roleKey === PARENT_ROLE,
     };
   });

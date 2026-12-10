@@ -73,6 +73,48 @@ describe('platform console', () => {
     expect((await call(token, 'GET', '/api/platform/overview')).status).toBe(401);
   });
 
+  it('gives each platform role only its own areas', async () => {
+    const add = async (role: string) => {
+      const email = `${role}.team@ethersoftex.org`;
+      const r = await call(platform, 'POST', '/api/platform/admins', { name: `${role} person`, email, role });
+      expect(r.status).toBe(201);
+      return { id: r.body.id as string, token: await login(email, r.body.tempPassword) };
+    };
+    const status = async (token: string, method: string, url: string, body?: unknown) => (await call(token, method, url, body)).status;
+    const may: Record<string, string[]> = {
+      support: ['schools', 'audit', 'health'], sales: ['schools', 'leads'], accounts: ['schools', 'billing', 'audit'],
+      technical: ['schools', 'audit', 'health', 'integrations'], viewer: ['schools', 'billing', 'leads', 'audit', 'health'],
+    };
+    for (const [role, open] of Object.entries(may)) {
+      const { token } = await add(role);
+      for (const area of ['schools', 'billing', 'leads', 'audit', 'health', 'integrations', 'admins']) {
+        expect([role, area, await status(token, 'GET', `/api/platform/${area}`)]).toEqual([role, area, open.includes(area) ? 200 : 403]);
+      }
+      // Nobody but a Super Admin can add administrators or change a role.
+      expect(await status(token, 'POST', '/api/platform/admins', { name: 'X Y', email: 'x@y.in', role: 'owner' })).toBe(403);
+    }
+
+    const second = await call(platform, 'POST', '/api/platform/admins', { name: 'Second Seller', email: 'sales2.team@ethersoftex.org', role: 'sales' });
+    const id = second.body.id as string;
+    const token = await login('sales2.team@ethersoftex.org', second.body.tempPassword);
+    expect(await status(token, 'PATCH', `/api/platform/schools/${school.id}`, { status: 'suspended' })).toBe(403);
+    expect((await call(token, 'GET', '/api/auth/me')).body.permissions).toContain('platform.website.manage');
+    expect((await call(platform, 'PUT', `/api/platform/admins/${id}/role`, { role: 'accounts' })).status).toBe(200);
+    expect(await status(token, 'GET', '/api/platform/billing')).toBe(200);
+    expect(await status(token, 'GET', '/api/platform/leads')).toBe(403);
+  });
+
+  it('lets a Super Admin correct administrator details', async () => {
+    const added = await call(platform, 'POST', '/api/platform/admins', { name: 'Old Name', email: 'rename@ethersoftex.org' });
+    const url = `/api/platform/admins/${added.body.id}`;
+    expect((await call(platform, 'PUT', url, { name: 'New Name', email: 'admin@ethersoftex.org' })).status).toBe(409);
+    expect((await call(platform, 'PUT', url, { name: 'New Name', email: 'Renamed@ethersoftex.org', phone: '98765 00011' })).status).toBe(200);
+    const row = (await get('/api/platform/admins')).body.find((a: any) => a.id === added.body.id);
+    expect(row).toMatchObject({ name: 'New Name', email: 'renamed@ethersoftex.org', phone: '+919876500011' });
+    const token = await login('renamed@ethersoftex.org', added.body.tempPassword);
+    expect((await call(token, 'PUT', url, { name: 'Self Change', email: 'renamed@ethersoftex.org' })).status).toBe(403);
+  });
+
   it('estimates yearly amounts from the plan prices', async () => {
     expect((await get('/api/platform/billing')).body.totalPaise).toBe(0);
     const plans = (await get('/api/platform/plans')).body.plans;

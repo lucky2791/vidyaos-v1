@@ -4,6 +4,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { authOf, requirePlatform } from '../../core/context.js';
 import type { Tx } from '../../core/db.js';
+import { PLATFORM_ROLES, PLATFORM_ROLE_KEYS } from '../../core/platformroles.js';
 import { badRequest, conflict, notFound } from '../../core/errors.js';
 import { audit, enqueue, offsetOf, pageQuery } from '../../core/util.js';
 import { hashPassword, normalizePhone } from '../auth/auth.service.js';
@@ -173,11 +174,12 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/platform/admins', { schema: { tags, summary: 'Platform administrators' } }, async (req) => db.system(async (tx) => {
     const rows = await orm(tx).select({
       id: users.id, name: users.name, email: users.email, phone: users.phone, status: users.status, lastLoginAt: users.lastLoginAt, createdAt: users.createdAt,
+      role: users.platformRole,
     }).from(users).where(eq(users.isPlatformAdmin, true)).orderBy(asc(users.status), asc(users.name));
-    return rows.map((r) => ({ ...r, me: r.id === authOf(req).userId }));
+    return rows.map((r) => ({ ...r, roleName: PLATFORM_ROLES[r.role as keyof typeof PLATFORM_ROLES]?.name ?? r.role, me: r.id === authOf(req).userId }));
   }));
 
-  app.post('/platform/admins', { schema: { tags, summary: 'Add a platform administrator (returns a one-time password)', body: newAdmin } }, async (req, reply) => {
+  app.post('/platform/admins', { schema: { tags, summary: 'Add a platform administrator (returns a one-time password)', body: newAdmin.extend({ role: z.enum(PLATFORM_ROLE_KEYS).default('viewer') }) } }, async (req, reply) => {
     const result = await db.system(async (tx) => {
       const email = req.body.email.toLowerCase();
       const q = orm(tx);
@@ -186,10 +188,10 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
       const password = temporaryPassword();
       const [created] = await q.insert(users).values({
         name: req.body.name, email, phone: req.body.phone ? normalizePhone(req.body.phone) : null, passwordHash: await hashPassword(password),
-        isPlatformAdmin: true, designation: 'Platform Administrator',
+        isPlatformAdmin: true, platformRole: req.body.role, designation: 'Platform Administrator',
       }).returning({ id: users.id });
       const u = created!;
-      await log(tx, req, 'platform.admin_added', null, u.id, { email });
+      await log(tx, req, 'platform.admin_added', null, u.id, { email, role: req.body.role });
       return { id: u.id, tempPassword: password };
     });
     return reply.status(201).send(result);
@@ -208,6 +210,29 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
       await orm(tx).update(users).set({ status: req.body.status }).where(eq(users.id, req.params.id));
       if (req.body.status === 'disabled') await signOut(tx, req.params.id);
       await log(tx, req, 'platform.admin_status', null, req.params.id, { status: req.body.status });
+      return { ok: true };
+    }));
+
+  app.put('/platform/admins/:id', { schema: { tags, summary: 'Correct the name, email or mobile of a platform administrator (also your own)', params: id, body: newAdmin } },
+    async (req) => db.system(async (tx) => {
+      const q = orm(tx);
+      const [u] = await q.select({ id: users.id }).from(users).where(and(eq(users.id, req.params.id), eq(users.isPlatformAdmin, true))).for('update');
+      if (!u) throw notFound('Platform administrator');
+      const email = req.body.email.toLowerCase();
+      const phone = req.body.phone ? normalizePhone(req.body.phone) : null;
+      const [taken] = await q.select({ id: users.id }).from(users)
+        .where(and(isNull(users.schoolId), ne(users.id, u.id), or(sql`lower(${users.email}) = ${email}`, phone ? eq(users.phone, phone) : undefined)));
+      if (taken) throw conflict('Another platform administrator already uses that email or mobile.');
+      await q.update(users).set({ name: req.body.name, email, phone }).where(eq(users.id, u.id));
+      await log(tx, req, 'platform.admin_updated', null, u.id, { email });
+      return { ok: true };
+    }));
+
+  app.put('/platform/admins/:id/role', { schema: { tags, summary: 'Change the platform role of another administrator', params: id, body: z.object({ role: z.enum(PLATFORM_ROLE_KEYS) }) } },
+    async (req) => db.system(async (tx) => {
+      await otherAdmin(tx, req, req.params.id);
+      await orm(tx).update(users).set({ platformRole: req.body.role }).where(eq(users.id, req.params.id));
+      await log(tx, req, 'platform.admin_role', null, req.params.id, { role: req.body.role });
       return { ok: true };
     }));
 

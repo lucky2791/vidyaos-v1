@@ -1,3 +1,4 @@
+import { useAuth } from '@/lib/auth';
 import { useQueryClient } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -25,6 +26,8 @@ export default function WebsitePage() {
   const qc = useQueryClient();
   const toast = useToast();
   const { ask, dialog } = useConfirm();
+  const { can } = useAuth();
+  const edit = can('platform.website.manage');
   const q = useApi<Overview>(['website'], '/platform/website', undefined, { staleTime: 0 });
   const leads = useApi<Lead[]>(['website-leads'], '/platform/leads', undefined, { staleTime: 0 });
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['website'] }), qc.invalidateQueries({ queryKey: ['website-leads'] })]);
@@ -61,11 +64,11 @@ export default function WebsitePage() {
                   { key: 'contact', header: 'Contact', value: (l) => `${l.name} (${l.role}) ${l.phone} ${l.email}`, cell: (l) => <><div className="small">{l.name} · {l.role}</div><div className="tiny muted"><a href={`tel:${l.phone}`}>{l.phone}</a>{l.email ? ` · ${l.email}` : ''}{l.callTime ? ` · ${l.callTime}` : ''}</div>{l.message && <div className="tiny" style={{ overflowWrap: 'anywhere' }}>{l.message}</div>}</> },
                   { key: 'source', header: 'Came from', sortBy: cameFrom, value: cameFrom, cell: (l) => <><div className="small">{cameFrom(l)}</div><div className="tiny muted">{l.landingPage}</div></> },
                   { key: 'status', header: 'Status', sortBy: (l) => l.status, value: (l) => l.status, cell: (l) => (
-                    <select className="select" aria-label={`Status of ${l.school}`} value={l.status} onChange={(e) => change(() => api(`/platform/leads/${l.id}`, { method: 'PATCH', body: { status: e.target.value } }), 'Saved')}>
+                    <select className="select" disabled={!edit} aria-label={`Status of ${l.school}`} value={l.status} onChange={(e) => change(() => api(`/platform/leads/${l.id}`, { method: 'PATCH', body: { status: e.target.value } }), 'Saved')}>
                       {STATUSES.map((s) => <option key={s}>{s}</option>)}
                     </select>
                   ) },
-                  { key: 'remove', header: '', cell: (l) => <Button size="sm" variant="ghost" iconOnly aria-label={`Delete ${l.school}`} icon={<Trash2 />} onClick={() => remove(l)} /> },
+                  { key: 'remove', header: '', cell: (l) => edit && <Button size="sm" variant="ghost" iconOnly aria-label={`Delete ${l.school}`} icon={<Trash2 />} onClick={() => remove(l)} /> },
                 ]}
               />
             )}

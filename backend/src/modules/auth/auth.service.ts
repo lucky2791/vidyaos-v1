@@ -8,6 +8,7 @@ import { subscriptionState } from '../../core/subscription.js';
 import { todayIn } from '../../core/util.js';
 import { badRequest, forbidden, tooMany, unauthorized } from '../../core/errors.js';
 import { audit, enqueue } from '../../core/util.js';
+import { platformRole } from '../../core/platformroles.js';
 import { resetCodeMail } from '../../jobs/mailtemplates.js';
 import { getSetting, getSettings } from '../settings/settings.service.js';
 import { and, asc, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
@@ -305,7 +306,7 @@ export async function loadMe(db: Db, userId: string, config: Config) {
     const q = orm(tx);
     const [u] = await q.select({
       id: users.id, name: users.name, email: users.email, phone: users.phone, designation: users.designation, schoolId: users.schoolId,
-      isPlatformAdmin: users.isPlatformAdmin, lastLoginAt: users.lastLoginAt, totpEnabledAt: users.totpEnabledAt,
+      isPlatformAdmin: users.isPlatformAdmin, platformRole: users.platformRole, lastLoginAt: users.lastLoginAt, totpEnabledAt: users.totpEnabledAt,
       roleKey: roles.key, roleName: sql<string | null>`${roles.name}`, permissions: sql<string[]>`coalesce(${roles.permissions}, '{}')`,
       schoolName: sql<string | null>`${schools.name}`, schoolCode: schools.code, schoolCity: schools.city, schoolBoard: schools.board,
       schoolAddress: schools.address, schoolPhone: schools.phone, schoolEmail: schools.email, subdomain: schools.subdomain, paidUntil: schools.paidUntil,
@@ -345,8 +346,8 @@ export async function loadMe(db: Db, userId: string, config: Config) {
       : [];
     return {
       user: { id: u.id, name: u.name, email: u.email, phone: u.phone, designation: u.designation, lastLoginAt: u.lastLoginAt, twoStep: !!u.totpEnabledAt },
-      role: u.isPlatformAdmin ? { key: 'platform_admin', name: 'Platform Admin' } : { key: u.roleKey, name: u.roleName },
-      permissions: u.isPlatformAdmin ? ['platform.manage'] : u.permissions,
+      role: u.isPlatformAdmin ? { key: 'platform_admin', name: platformRole(u.platformRole).name } : { key: u.roleKey, name: u.roleName },
+      permissions: u.isPlatformAdmin ? ['platform.manage', ...platformRole(u.platformRole).areas.map((a) => `platform.${a}`)] : u.permissions,
       paymentSetupPending,
       excludedModules: [...new Set([...(u.excludedModules ?? []), ...(u.disabledModules ?? [])])] as string[],
       subscription: u.schoolId ? subscriptionState(u.paidUntil, todayIn('Asia/Kolkata'), config.SUBSCRIPTION_GRACE_DAYS) : null,

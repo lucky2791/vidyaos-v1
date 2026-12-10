@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { IndianRupee, KeyRound, Pencil, UserPlus } from 'lucide-react';
+import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/query';
 import { api } from '@/lib/api';
 import { fmtDate, inr, rupeesToPaise, timeAgo, todayLocal } from '@/lib/format';
@@ -20,6 +21,9 @@ export default function SchoolDetail() {
   const { id = '' } = useParams();
   const qc = useQueryClient();
   const toast = useToast();
+  const { can } = useAuth();
+  const manage = can('platform.schools.manage');
+  const billing = can('platform.billing.manage');
   const { ask, dialog } = useConfirm();
   const [modal, setModal] = useState<'edit' | 'admin' | 'payment' | null>(null);
   const [password, setPassword] = useState<{ who: string; password: string } | null>(null);
@@ -47,13 +51,13 @@ export default function SchoolDetail() {
 
   return (
     <Page title={s.name} back="/home" sub={`${s.code} · ${[s.city, s.state].filter(Boolean).join(', ')} · ${s.board} · since ${fmtDate(s.createdAt)}`}
-      actions={<Button icon={<Pencil />} onClick={() => setModal('edit')}>Edit profile</Button>}>
+      actions={manage && <Button icon={<Pencil />} onClick={() => setModal('edit')}>Edit profile</Button>}>
       <div className="stack">
         <div className="row-wrap"><Badge tone="brand">{s.plan}</Badge><Badge tone={s.status === 'active' ? 'ok' : 'bad'}>{s.status}</Badge></div>
-        <Card title="Plan period" actions={<Button size="sm" icon={<IndianRupee />} onClick={() => setModal('payment')}>Record payment</Button>}>
+        <Card title="Plan period" actions={billing && <Button size="sm" icon={<IndianRupee />} onClick={() => setModal('payment')}>Record payment</Button>}>
           <div className="row-wrap gap-12">
             <label className="small" htmlFor="paid-until">Paid until</label>
-            <input id="paid-until" type="date" className="input" style={{ maxWidth: 190 }} key={s.paidUntil ?? 'none'} defaultValue={s.paidUntil ?? ''} onBlur={(e) => { if (e.target.value !== (s.paidUntil ?? '')) void setPaidUntil(e.target.value); }} />
+            <input id="paid-until" type="date" disabled={!billing} className="input" style={{ maxWidth: 190 }} key={s.paidUntil ?? 'none'} defaultValue={s.paidUntil ?? ''} onBlur={(e) => { if (e.target.value !== (s.paidUntil ?? '')) void setPaidUntil(e.target.value); }} />
             <span className="tiny muted">Empty means no end date. For money received outside the app use "Record payment": it moves this date and goes into your books.</span>
           </div>
         </Card>
@@ -67,7 +71,7 @@ export default function SchoolDetail() {
           <div className="small">{s.address ?? <span className="muted">No address</span>}</div>
           <div className="small muted mt-4">{[s.phone, s.email].filter(Boolean).join(' · ') || 'No phone or email'}</div>
         </Card>
-        <Card title="School administrators" pad={false} actions={<Button size="sm" icon={<UserPlus />} onClick={() => setModal('admin')}>Add admin</Button>}>
+        <Card title="School administrators" pad={false} actions={manage && <Button size="sm" icon={<UserPlus />} onClick={() => setModal('admin')}>Add admin</Button>}>
           {s.admins.map((a) => (
             <div key={a.id} className="m-item" style={{ cursor: 'default', flexWrap: 'wrap' }}>
               <Avatar name={a.name} />
@@ -75,10 +79,12 @@ export default function SchoolDetail() {
                 <div className="t">{a.name}{a.status === 'disabled' && <> <Badge>disabled</Badge></>}</div>
                 <div className="s">{a.email ?? a.phone} · {a.lastLoginAt ? `signed in ${timeAgo(a.lastLoginAt)}` : 'never signed in'}</div>
               </div>
-              <div className="row">
-                <Button size="sm" icon={<KeyRound />} onClick={() => reset(a)}>Reset password</Button>
-                <Button size="sm" variant="ghost" onClick={() => setStatus(a)}>{a.status === 'active' ? 'Disable' : 'Enable'}</Button>
-              </div>
+              {manage && (
+                <div className="row">
+                  <Button size="sm" icon={<KeyRound />} onClick={() => reset(a)}>Reset password</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setStatus(a)}>{a.status === 'active' ? 'Disable' : 'Enable'}</Button>
+                </div>
+              )}
             </div>
           ))}
         </Card>
@@ -146,13 +152,14 @@ function EditSchool({ school, onClose, onSaved }: { school: School; onClose: () 
   );
 }
 
-export function PersonForm({ title, path, onClose, onSaved }: { title: string; path: string; onClose: () => void; onSaved: (who: string, password: string) => void }) {
+export function PersonForm({ title, path, roles, onClose, onSaved }: { title: string; path: string; roles?: { key: string; name: string; can: string }[]; onClose: () => void; onSaved: (who: string, password: string) => void }) {
   const [f, setF] = useState({ name: '', email: '', phone: '' });
+  const [role, setRole] = useState('support');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null);
-    try { const r = await api<{ tempPassword: string }>(path, { body: { name: f.name, email: f.email, phone: f.phone || undefined } }); onSaved(f.name, r.tempPassword); }
+    try { const r = await api<{ tempPassword: string }>(path, { body: { name: f.name, email: f.email, phone: f.phone || undefined, ...(roles ? { role } : {}) } }); onSaved(f.name, r.tempPassword); }
     catch (e2) { setErr(errorMessage(e2)); setBusy(false); }
   };
   return (
@@ -162,6 +169,7 @@ export function PersonForm({ title, path, onClose, onSaved }: { title: string; p
         <Field label="Name" htmlFor="pf-name"><Input id="pf-name" required minLength={2} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Email" htmlFor="pf-email" hint="Used to sign in."><Input id="pf-email" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         <Field label="Mobile (optional)" htmlFor="pf-phone"><Input id="pf-phone" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+        {roles && <Field label="Role" htmlFor="pf-role" hint={roles.find((r) => r.key === role)?.can}><Select id="pf-role" value={role} onChange={(e) => setRole(e.target.value)}>{roles.map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}</Select></Field>}
       </form>
     </Modal>
   );

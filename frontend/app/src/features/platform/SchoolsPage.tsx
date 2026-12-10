@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Building2, Pause, Play, Plus, Search } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/query';
 import { api } from '@/lib/api';
 import { useDebounced, useIsMobile } from '@/lib/hooks';
@@ -15,6 +16,8 @@ export default function SchoolsPage() {
   const mobile = useIsMobile();
   const qc = useQueryClient();
   const toast = useToast();
+  const { can } = useAuth();
+  const billing = can('platform.billing.manage');
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
   const res = useApi<any[]>(['platform-schools', dq], '/platform/schools', { q: dq });
@@ -33,7 +36,7 @@ export default function SchoolsPage() {
   const totals = items.reduce((t, s) => ({ students: t.students + s.students, staff: t.staff + s.staff, collected: t.collected + s.collected30dPaise }), { students: 0, staff: 0, collected: 0 });
 
   return (
-    <Page title="Schools" sub="All tenants on the VidyaOS platform" actions={<Button variant="primary" icon={<Plus />} onClick={() => setAdding(true)}>Onboard school</Button>}>
+    <Page title="Schools" sub="All tenants on the VidyaOS platform" actions={can('platform.schools.add') && <Button variant="primary" icon={<Plus />} onClick={() => setAdding(true)}>Onboard school</Button>}>
       {dialog}
       <div className="stack">
         <div className={mobile ? 'm-kpis' : 'grid grid-4'}>
@@ -59,13 +62,13 @@ export default function SchoolsPage() {
               columns={[
                 { key: 'school', header: 'School', required: true, sortBy: (s) => s.name, value: (s) => s.name, cell: (s) => <><div className="bold">{s.name}</div><div className="tiny muted">{s.city}, {s.state} · {s.board}</div></> },
                 { key: 'code', header: 'Code', sortBy: (s) => s.code, value: (s) => s.code, cell: (s) => <span className="mono">{s.code}</span> },
-                { key: 'plan', header: 'Plan', sortBy: (s) => s.plan, value: (s) => s.plan, cell: (s) => <Select value={s.plan} onClick={(e) => e.stopPropagation()} onChange={(e) => update(s.id, { plan: e.target.value })} aria-label="Plan" style={{ height: 32, width: 120 }}>{plans.data?.plans.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}</Select> },
+                { key: 'plan', header: 'Plan', sortBy: (s) => s.plan, value: (s) => s.plan, cell: (s) => !billing ? <span className="small">{s.plan}</span> : <Select value={s.plan} onClick={(e) => e.stopPropagation()} onChange={(e) => update(s.id, { plan: e.target.value })} aria-label="Plan" style={{ height: 32, width: 120 }}>{plans.data?.plans.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}</Select> },
                 { key: 'students', header: 'Students', align: 'right', sortBy: (s) => s.students, value: (s) => s.students, cell: (s) => s.students },
                 { key: 'staff', header: 'Staff', align: 'right', sortBy: (s) => s.staff, value: (s) => s.staff, cell: (s) => s.staff },
                 { key: 'fees', header: 'Fees (30d)', align: 'right', sortBy: (s) => Number(s.collected30dPaise), value: (s) => Number(s.collected30dPaise) / 100, cell: (s) => inrShort(s.collected30dPaise) },
                 { key: 'since', header: 'Since', sortBy: (s) => s.createdAt, value: (s) => fmtDate(s.createdAt), cell: (s) => <span className="small">{fmtDate(s.createdAt)}</span> },
                 { key: 'status', header: 'Status', sortBy: (s) => s.status, value: (s) => s.status, cell: (s) => <Badge tone={s.status === 'active' ? 'ok' : 'bad'}>{s.status}</Badge> },
-                { key: 'actions', header: 'Actions', required: true, cell: (s) => s.status === 'active' ? <Button size="sm" variant="ghost" icon={<Pause />} onClick={(e) => { e.stopPropagation(); void suspend(s); }}>Suspend</Button> : <Button size="sm" variant="ghost" icon={<Play />} onClick={(e) => { e.stopPropagation(); void update(s.id, { status: 'active' }); }}>Activate</Button> },
+                { key: 'actions', header: 'Actions', required: true, cell: (s) => !billing ? null : s.status === 'active' ? <Button size="sm" variant="ghost" icon={<Pause />} onClick={(e) => { e.stopPropagation(); void suspend(s); }}>Suspend</Button> : <Button size="sm" variant="ghost" icon={<Play />} onClick={(e) => { e.stopPropagation(); void update(s.id, { status: 'active' }); }}>Activate</Button> },
               ]}
             />
           )}

@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Db, Tx } from './db.js';
 import { forbidden, unauthorized } from './errors.js';
 import type { Permission } from './permissions.js';
+import { areaOf, platformRole } from './platformroles.js';
 import type { Config } from '../config.js';
 import type { SchoolCache } from './cache.js';
 import type { ErrorLog } from './errorlog.js';
@@ -14,6 +15,7 @@ export interface AuthContext {
   roleKey: string | null;
   permissions: Set<string>;
   isPlatformAdmin: boolean;
+  platformRole: string | null;
   isParent: boolean;
 }
 
@@ -59,9 +61,14 @@ export function requirePerm(...perms: Permission[]) {
   };
 }
 
-/** preHandler: only platform (Ethersoftex) admins. */
+/** preHandler: only platform (Ethersoftex) admins, and only the areas their platform role holds. */
 export async function requirePlatform(req: FastifyRequest) {
-  if (!authOf(req).isPlatformAdmin) throw forbidden('Only platform administrators can do this.');
+  const a = authOf(req);
+  if (!a.isPlatformAdmin) throw forbidden('Only platform administrators can do this.');
+  const role = platformRole(a.platformRole);
+  if (!role.areas.includes(areaOf(req.method, req.routeOptions.url ?? ''))) {
+    throw forbidden(`Your platform role (${role.name}) does not include this.`);
+  }
 }
 
 /** Runs fn in the caller's tenant transaction. */
